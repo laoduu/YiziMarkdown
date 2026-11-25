@@ -99,6 +99,40 @@ test('空行不产生标记，但保留位置', () => {
   assert.equal(apply(doc, edit), '- a\n\n- b')
 })
 
+test('光标停在空行：标题 / 列表 / 任务 / 引用都能写入标记', () => {
+  const doc = 'a\n\nb'
+  const pos = 2 // 中间那个空行
+
+  const h1 = planBlockToggle(doc, pos, pos, { kind: 'heading', level: 1 })
+  assert.equal(apply(doc, h1), 'a\n# \nb')
+  assert.equal(h1.selFrom, pos + 2)
+
+  const ul = planBlockToggle(doc, pos, pos, { kind: 'unordered' })
+  assert.equal(apply(doc, ul), 'a\n- \nb')
+
+  const ol = planBlockToggle(doc, pos, pos, { kind: 'ordered' })
+  assert.equal(apply(doc, ol), 'a\n1. \nb')
+
+  const task = planBlockToggle(doc, pos, pos, { kind: 'task' })
+  assert.equal(apply(doc, task), 'a\n- [ ] \nb')
+
+  const quote = planBlockToggle(doc, pos, pos, { kind: 'quote' })
+  assert.equal(apply(doc, quote), 'a\n> \nb')
+})
+
+test('空行上再点一次：取消刚写入的标记，回到空行', () => {
+  const h = planBlockToggle('a\n\nb', 2, 2, { kind: 'heading', level: 2 })
+  const withMarker = apply('a\n\nb', h)
+  const off = planBlockToggle(withMarker, h.selFrom, h.selTo, { kind: 'heading', level: 2 })
+  assert.equal(apply(withMarker, off), 'a\n\nb')
+})
+
+test('整个选区都是空行时逐行写入标记（与原「插入前缀」行为一致）', () => {
+  const doc = 'a\n\n\nb' // 第 2、3 行都是空行
+  const edit = planBlockToggle(doc, 2, 4, { kind: 'ordered' })
+  assert.equal(apply(doc, edit), 'a\n1. \n2. \nb')
+})
+
 test('加一次再去掉一次，回到原文档', () => {
   const doc = 'one\ntwo'
   const on = planBlockToggle(doc, 0, 7, { kind: 'unordered' })

@@ -163,14 +163,18 @@ export function planBlockToggle(
 
   const parsed = lines.map(parseLine)
   const isBlank = (i: number): boolean => lines[i].trim() === ''
-  const targets = lines.map((_, i) => i).filter((i) => !isBlank(i))
+  // 空行在多行选区里跳过（避免选中一段时把段落间空行也变成列表项）；
+  // 但整个范围都是空行时不能跳过 —— 典型场景是光标停在新建的空行上点标题 / 列表，
+  // 否则「没有文字就不触发」。此时空行就是唯一的目标行，照常写入标记。
+  const allBlank = lines.every((_, i) => isBlank(i))
+  const targets = lines.map((_, i) => i).filter((i) => allBlank || !isBlank(i))
   const allHave = targets.length > 0 && targets.every((i) => hasFormat(parsed[i], spec))
   const removing = allHave
   const keepQuote = spec.kind !== 'quote'
 
   let orderedIndex = 0
   const newLines = lines.map((line, i) => {
-    if (isBlank(i)) return line
+    if (isBlank(i) && !allBlank) return line
     const p = parsed[i]
     const quote = keepQuote ? p.quote : (removing ? '' : '> ')
     let heading = p.heading
