@@ -22,6 +22,7 @@ import Dialog from './Dialog'
 import { openContextMenu, type ContextMenuItem } from './ContextMenu'
 import { invokeTauriOrThrow } from '../lib/tauri'
 import { clampSidebarWidth, useSettingsStore } from '../stores/settingsStore'
+import { useEditorStore } from '../stores/editorStore'
 
 interface SidebarProps {
   visible: boolean
@@ -122,6 +123,20 @@ export default function Sidebar({ visible, currentFile, currentFolder, content, 
   const [activeTab, setActiveTab] = useState<'files' | 'outline' | 'cloud'>('outline')
   const [fileTree, setFileTree] = useState<FileNode[]>([])
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(new Set())
+
+  // 打开 / 切换到另一篇文档后自动回到「大纲」：文件树只是入口，
+  // 正文的目录才是编辑时最常看的。首次挂载不强制（保留用户上次停留的 tab）。
+  const activeTabId = useEditorStore(s => s.activeTabId)
+  const remoteDocPath = useEditorStore(s => {
+    const tab = s.tabs.find(t => t.id === s.activeTabId)
+    return tab?.remote?.path ?? null
+  })
+  const prevActiveTabIdRef = useRef<string | null>(activeTabId)
+  useEffect(() => {
+    const prev = prevActiveTabIdRef.current
+    prevActiveTabIdRef.current = activeTabId
+    if (activeTabId && activeTabId !== prev) setActiveTab('outline')
+  }, [activeTabId])
 
   // 拖拽调节侧栏宽度：拖动中的宽度只放本地 state，松手才写回设置存档，
   // 避免每帧触发整棵文件树重渲染、也避免把拖动过程写进 localStorage。
@@ -348,7 +363,7 @@ export default function Sidebar({ visible, currentFile, currentFolder, content, 
         {activeTab === 'outline' ? (
           <OutlineView items={outlineItems} onNavigate={onNavigateToLine} activeHeadingId={activeHeadingId} />
         ) : activeTab === 'cloud' ? (
-          <CloudBrowser onOpenRemote={onOpenRemote} onRequestSettings={onRequestSettings} />
+          <CloudBrowser onOpenRemote={onOpenRemote} onRequestSettings={onRequestSettings} revealPath={remoteDocPath} />
         ) : (
           <div className="min-h-full" onContextMenu={openBlankMenu}>
             {/* 目录导航栏 */}

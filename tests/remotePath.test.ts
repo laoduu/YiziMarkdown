@@ -22,6 +22,7 @@ import {
   isRemotePathWithin,
   remoteTooltipPath,
   formatSize,
+  resolveRevealTarget,
 } from '../src/lib/remotePath.ts'
 
 test('normalizeBaseUrl 补结尾斜杠且幂等', () => {
@@ -176,4 +177,26 @@ test('remoteTooltipPath 用 ☁️ + 正斜杠显示云端路径', () => {
   assert.equal(remoteTooltipPath('//yizimarkdown//assets/a.png'), '☁️/yizimarkdown/assets/a.png')
   assert.equal(remoteTooltipPath('/'), '☁️')
   assert.equal(remoteTooltipPath('/yizimarkdown/'), '☁️/yizimarkdown')
+})
+
+test('resolveRevealTarget：树根内逐级展开，树根外切换树根', () => {
+  assert.deepEqual(
+    resolveRevealTarget('/yizimarkdown', '/yizimarkdown/Notes/sub/doc.md'),
+    { dir: '/yizimarkdown/Notes/sub', mode: 'expand' },
+  )
+  // 文件正好在树根下：目录就是树根，不需要展开
+  assert.deepEqual(
+    resolveRevealTarget('/yizimarkdown', '/yizimarkdown/doc.md'),
+    { dir: '/yizimarkdown', mode: 'expand' },
+  )
+  // 不在当前树根内：把树根切到文档所在目录
+  assert.deepEqual(
+    resolveRevealTarget('/yizimarkdown/Notes', '/yizimarkdown/Other/doc.md'),
+    { dir: '/yizimarkdown/Other', mode: 'reroot' },
+  )
+  // 前缀相似但不是子目录（/Notes2 不能算在 /Notes 内）
+  assert.deepEqual(
+    resolveRevealTarget('/Notes', '/Notes2/doc.md'),
+    { dir: '/Notes2', mode: 'reroot' },
+  )
 })

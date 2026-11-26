@@ -91,6 +91,27 @@ export function remoteTooltipPath(remotePath: string): string {
   return body ? `☁️/${body}` : '☁️'
 }
 
+/**
+ * 云端「定位当前文档」的落点（侧边栏切到云端 tab 时用）。
+ *
+ * 文档在当前树根内 ⇒ 逐级展开到它的父目录（mode = 'expand'，保留工作区上下文）；
+ * 不在树根内 ⇒ 把树根切到它的父目录（mode = 'reroot'），至少文件本身立即可见。
+ */
+export interface RevealTargetPlan {
+  /** 文档的父目录（规范化、不带结尾斜杠） */
+  dir: string
+  mode: 'expand' | 'reroot'
+}
+
+export function resolveRevealTarget(rootPath: string, filePath: string): RevealTargetPlan {
+  const root = normalizeRemotePath(rootPath)
+  const dir = parentPath(normalizeRemotePath(filePath))
+  return {
+    dir,
+    mode: dir === root || isRemotePathWithin(dir, root) ? 'expand' : 'reroot',
+  }
+}
+
 /** 人类可读的文件大小。 */
 export function formatSize(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) return '—'

@@ -4,7 +4,7 @@
  * 只负责「浏览 + 打开 + 云端侧管理操作」；文档的读写（含图片镜像）由
  * `lib/webdav` 与 `App.tsx` 的打开/保存流程处理。
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ChevronDown, ChevronRight, ChevronUp, ChevronsDown, ChevronsUp, Cloud, CloudOff, FileCode, FilePlus2, Folder,
   FolderOpen, FolderPlus, Home, Info, Loader2, Lock, MoreHorizontal, Move, Pencil, RefreshCw, Trash2,
@@ -20,7 +20,7 @@ import {
   type RemoteEntry,
 } from '../lib/webdav'
 import {
-  joinPath, parentPath, normalizeRemotePath, formatSize, isRemotePathWithin,
+  joinPath, parentPath, normalizeRemotePath, formatSize, isRemotePathWithin, resolveRevealTarget,
 } from '../lib/remotePath'
 import { ensureRemoteAssetsReadme } from '../lib/docAssets'
 
@@ -67,9 +67,14 @@ interface CloudBrowserProps {
   onOpenRemote: (remotePath: string) => void
   /** 未配置时引导到设置界面 */
   onRequestSettings: () => void
+  /**
+   * 当前打开的云端文档（远程路径）。切到云端 tab 时自动展开到它所在目录并高亮，
+   * 便于用户在树里定位当前文档；本地文档传 null。
+   */
+  revealPath?: string | null
 }
 
-export default function CloudBrowser({ onOpenRemote, onRequestSettings }: CloudBrowserProps) {
+export default function CloudBrowser({ onOpenRemote, onRequestSettings, revealPath = null }: CloudBrowserProps) {
   const { t } = useI18n()
   const baseUrl = useSettingsStore((s) => s.webdavBaseUrl)
   const rootPath = useSettingsStore((s) => s.webdavRootPath)
@@ -109,6 +114,18 @@ export default function CloudBrowser({ onOpenRemote, onRequestSettings }: CloudB
   /** 移动弹窗的目标条目 */
   const [moveEntry, setMoveEntry] = useState<RemoteEntry | null>(null)
 
+  // ===== 定位当前文档（侧边栏切到云端 tab 时）=====
+  /** 首次目录加载完成前不定位：此时 entries 还是空，展开/选中都会被打回 */
+  const [initialLoadDone, setInitialLoadDone] = useState(false)
+  /** 已处理过的定位目标（同一文档不重复展开） */
+  const revealedRef = useRef<string | null>(null)
+  /** 为了定位而切换树根时，等新目录加载后在 path 副作用里补上高亮 */
+  const pendingRevealRef = useRef<string | null>(null)
+  /** 树列表容器：定位后把高亮行滚进可视区 */
+  const listRef = useRef<HTMLDivElement>(null)
+  /** 已经滚动到位的目标（避免树刷新时反复滚动） */
+  const scrolledRevealRef = useRef<string | null>(null)
+
   const load = useCallback(async (target: string) => {
     if (!baseUrl) {
       setEntries([])
@@ -131,6 +148,7 @@ export default function CloudBrowser({ onOpenRemote, onRequestSettings }: CloudB
       setEntries([])
     }
     setLoading(false)
+    setInitialLoadDone(true)
   }, [baseUrl, setField])
 
   // 服务器地址变化（首次配置 / 更换服务器）时也重新加载
@@ -138,10 +156,15 @@ export default function CloudBrowser({ onOpenRemote, onRequestSettings }: CloudB
     load(path)
   }, [path, load])
 
-  // 切换树根（上级 / 根目录 / 主目录）后清空选中状态，新建目标回到新根目录
+  // 切换树根（上级 / 根目录 / 主目录）后清空选中状态，新建目标回到新根目录。
+  // 例外：为「定位当前文档」而切换树根时，等新目录加载好后把高亮补上。
   useEffect(() => {
-    setSelectedEntryPath(null)
+    const pending = pendingRevealRef.current
+    pendingRevealRef.current = null
     setTargetDir(normalizeRemotePath(path))
+    setSelectedEntryPath(
+      pending && normalizeRemotePath(path) === parentPath(pending) ? pending : null,
+    )
   }, [path])
 
   // 「保存到云端」等外部动作新建了远程文件 → 自动刷新当前目录，
@@ -213,7 +236,8 @@ export default function CloudBrowser({ onOpenRemote, onRequestSettings }: CloudB
 
   /** 点击条目：文件夹 = 选中并展开/收折；文件 = 选中并打开 */
   const activateEntry = useCallback((entry: RemoteEntry) => {
-    setSelectedEntryPath(entry.path)
+    // 选中态统一存规范路径（目录条目来自服务器 href，带结尾斜杠）
+    setSelectedEntryPath(normalizeRemotePath(entry.path))
     setTargetDir(entry.isDir ? normalizeRemotePath(entry.path) : parentPath(entry.path))
     if (entry.isDir) {
       void toggleDir(entry.path)
@@ -333,6 +357,35 @@ export default function CloudBrowser({ onOpenRemote, onRequestSettings }: CloudB
       return next
     })
   }, [baseUrl, path])
+
+  /** 切到云端 tab 时定位当前云端文档：展开到它所在目录并高亮文件名 */
+  useEffect(() => {
+    if (!revealPath || !baseUrl || !initialLoadDone || loading) return
+    const goal = normalizeRemotePath(revealPath)
+    if (revealedRef.current === goal) return
+    revealedRef.current = goal
+    const plan = resolveRevealTarget(path, goal)
+    if (plan.mode === 'reroot') {
+      // 不在当前树根内：把树根切到文档所在目录；高亮交给 path 副作用（path 变化会清选中）
+      pendingRevealRef.current = goal
+      setPath(plan.dir)
+      return
+    }
+    // 在当前树内：逐级展开祖先目录，再高亮文件
+    void revealDir(plan.dir).then(() => setSelectedEntryPath(goal))
+  }, [revealPath, baseUrl, initialLoadDone, loading, path, revealDir])
+
+  /** 高亮行可能藏在展开的子树下面：等行渲染出来后滚进可视区 */
+  useEffect(() => {
+    if (!selectedEntryPath || scrolledRevealRef.current === selectedEntryPath) return
+    const raf = requestAnimationFrame(() => {
+      const el = listRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')
+      if (!el) return
+      scrolledRevealRef.current = selectedEntryPath
+      el.scrollIntoView({ block: 'nearest' })
+    })
+    return () => cancelAnimationFrame(raf)
+  }, [selectedEntryPath, rows])
 
   const openDialog = (kind: DialogKind, entry?: RemoteEntry) => {
     setDialogError(null)
@@ -487,6 +540,7 @@ export default function CloudBrowser({ onOpenRemote, onRequestSettings }: CloudB
 
       {/* 内容（空白处右键 = 在选中文件夹中新建 / 刷新；行右键由 CloudRow 自行 stopPropagation 接管） */}
       <div
+        ref={listRef}
         className="flex-1 overflow-auto min-h-0"
         onContextMenu={(e) => {
           e.preventDefault()
@@ -527,7 +581,7 @@ export default function CloudBrowser({ onOpenRemote, onRequestSettings }: CloudB
                     entry={row.entry}
                     depth={row.depth}
                     expanded={expanded.has(row.entry.path)}
-                    selected={row.entry.path === selectedEntryPath}
+                    selected={normalizeRemotePath(row.entry.path) === selectedEntryPath}
                     system={row.entry.isDir && isSystemAssetsDir(row.entry.path, assetsDirPath)}
                     onActivate={() => activateEntry(row.entry)}
                     onMenu={openEntryMenu}
