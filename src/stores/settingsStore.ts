@@ -242,8 +242,8 @@ export interface SettingsState {
   // AI 面板运行时状态（不持久化）
   /** AI 面板是否打开 */
   aiPanelOpen: boolean
-  /** 文档内 AI 创作浮层的快捷键：双击 Ctrl / Ctrl+Enter / 关闭 */
-  inlineAIShortcut: 'doubleCtrl' | 'ctrlEnter' | 'off'
+  /** 文档内 AI 创作浮层的快捷键：双击 Ctrl / 关闭 */
+  inlineAIShortcut: 'doubleCtrl' | 'off'
   /** 来自划词助手的待执行动作 */
   aiPendingAction: { type: 'skill'; skillId: string; fromSelection?: boolean; selectedText?: string } | { type: 'chat'; text: string } | null
 
@@ -417,7 +417,8 @@ export const useSettingsStore = create<SettingsState>()(
       // v24: 划词助手可配置 —— 新增 selectionActions（默认旧版 6 个按钮）
       // v25: PPTX 导出范围持久化 —— 新增 pptxRangeMode / pptxRangeStart / pptxRangeEnd
       // v26: 划词格式条 —— 新增 selectionBarMode（工具条/格式条）与 selectionFormats
-      version: 26,
+      // v27: 文档内 AI 快捷键去掉 Ctrl+Enter（与「发送」的惯性语义冲突），历史值迁移为双击 Ctrl
+      version: 27,
       migrate: (persisted: unknown) => {
         // 自动迁移旧字体栈到 MiSans 方案
         const oldFont = "'DengXian', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif"
@@ -522,6 +523,10 @@ export const useSettingsStore = create<SettingsState>()(
           }
           state.selectionFormats = normalizeSelectionFormats(state.selectionFormats)
           if (typeof state.selectionModeHintSeen !== 'boolean') state.selectionModeHintSeen = false
+          // v27：文档内 AI 快捷键去掉 Ctrl+Enter —— Ctrl+Enter 在各类 AI / 聊天应用里
+          // 普遍是「发送」，用它打开浮层违背惯性。历史值统一迁移为双击 Ctrl（功能保留），
+          // 非法值回落到默认；「关闭」保持不变。
+          if (state.inlineAIShortcut !== 'off') state.inlineAIShortcut = 'doubleCtrl'
           // v14：PPTX 导出。存量存档没有这四个键 ⇒ 补默认值。
           // 超页策略只认枚举值（手改 localStorage 写入非法值会让分段按钮全灭）。
           if (typeof state.pptxExportHintSeen !== 'boolean') state.pptxExportHintSeen = false

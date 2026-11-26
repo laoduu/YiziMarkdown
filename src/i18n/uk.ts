@@ -404,7 +404,6 @@ export const uk = {
     shortcutConfig: 'Налаштування гарячих клавіш',
     inlineAIShortcut: 'Комбінація клавіш ШІ в документі',
     inlineAIShortcutDoubleCtrl: 'Подвійний Ctrl',
-    inlineAIShortcutCtrlEnter: 'Ctrl + Enter',
     inlineAIShortcutOff: 'Вимкнено',
     inlineAIShortcutHint: 'Працює, коли курсор у документі; відкриває вбудований редактор ШІ.',
     shortcutHint: 'Натисніть кнопку і натисніть нову комбінацію. Esc скасовує.',

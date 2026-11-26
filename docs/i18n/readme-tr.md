@@ -226,7 +226,7 @@ Web sayfaları, Word / DOCX, Google Docs, Notion gibi kaynaklardan kopyalanan ze
 
 ### Belge içi AI (doğrudan düzenleme)
 
-Yan sohbetten kopyalayıp yapıştırmaya gerek yok: metni seçin ve yüzen çubuğun en solundaki yıldıza tıklayın — ya da `Ctrl` tuşuna iki kez basın (`Ctrl+Enter` olarak değiştirilebilir veya Ayarlar → Kısayollar'dan kapatılabilir) — AI doğrudan belgenin içinde yeniden yazsın veya devam etsin; sonuç yerinde kalır.
+Yan sohbetten kopyalayıp yapıştırmaya gerek yok: metni seçin ve yüzen çubuğun en solundaki yıldıza tıklayın — ya da `Ctrl` tuşuna iki kez basın (Ayarlar → Kısayollar'dan kapatılabilir) — AI doğrudan belgenin içinde yeniden yazsın veya devam etsin; sonuç yerinde kalır.
 
 - **Seçimi yeniden yazma**: seçimin yanına bir komut yazın; değiştir, altına ekle, kopyala veya bırak; «Orijinalle karşılaştır» diff'i (kırmızı/silinen, yeşil/eklenen) metnin içinde gösterir
 - **Ek bağlam**: «geçerli bölüm / tüm belge / yok» ekleyin; AI kısaltmaları, terimleri ve tonu bilsin
@@ -308,7 +308,7 @@ Ayarlar → Seçim asistanı altında araç çubuğunu yapılandırın: skill ve
 
 Kısayollar Ayarlar → Kısayollar bölümünde özelleştirilebilir: 36 action için görsel bağlama, tuş kaydı, çakışma algılama ve varsayılana dönme.
 
-Belge içi AI'nın kendi hareketi var: `Ctrl` tuşuna iki kez basın (`Ctrl+Enter` olarak değiştirilebilir veya kapatılabilir); yukarıdaki tablodan hiçbir tuşu kullanmaz.
+Belge içi AI'nın kendi hareketi var: `Ctrl` tuşuna iki kez basın (kapatılabilir); yukarıdaki tablodan hiçbir tuşu kullanmaz.
 
 ---
 

@@ -226,7 +226,7 @@ Il testo formattato copiato da pagine web, Word / DOCX, Google Docs, Notion e si
 
 ### IA nel documento (riscrittura diretta)
 
-Niente più copia-incolla dal pannello laterale: seleziona il testo e clicca la stella all'estrema sinistra della barra flottante — oppure premi due volte `Ctrl` (modificabile in `Ctrl+Enter` o disattivabile in Impostazioni → Scorciatoie) — e l'IA riscrive o continua direttamente nel documento, con il risultato scritto sul posto.
+Niente più copia-incolla dal pannello laterale: seleziona il testo e clicca la stella all'estrema sinistra della barra flottante — oppure premi due volte `Ctrl` (disattivabile in Impostazioni → Scorciatoie) — e l'IA riscrive o continua direttamente nel documento, con il risultato scritto sul posto.
 
 - **Riscrittura della selezione**: digita un'istruzione accanto alla selezione; sostituisci, inserisci sotto, copia o scarta; «Confronta con l'originale» mostra il diff (rosso/eliminato, verde/aggiunto) nel testo
 - **Contesto aggiuntivo**: allega «sezione corrente / intero documento / nessuno» così l'IA conosce abbreviazioni, termini e tono
@@ -308,7 +308,7 @@ In Impostazioni → Assistente di selezione puoi configurare la barra: aggiunger
 
 I tasti si personalizzano in Impostazioni → Tasti di scelta rapida: assegnazione visiva di 36 action, registrazione dei tasti, rilevamento dei conflitti e ripristino dei valori predefiniti.
 
-L'IA nel documento ha un gesto dedicato: premi due volte `Ctrl` (modificabile in `Ctrl+Enter` o disattivabile); non occupa alcun tasto della tabella sopra.
+L'IA nel documento ha un gesto dedicato: premi due volte `Ctrl` (disattivabile); non occupa alcun tasto della tabella sopra.
 
 ---
 

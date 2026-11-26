@@ -404,7 +404,6 @@ export const ko = {
     shortcutConfig: '단축키 설정',
     inlineAIShortcut: '문서 내 AI 단축키',
     inlineAIShortcutDoubleCtrl: 'Ctrl 두 번',
-    inlineAIShortcutCtrlEnter: 'Ctrl + Enter',
     inlineAIShortcutOff: '사용 안 함',
     inlineAIShortcutHint: '커서가 본문에 있을 때 동작합니다. 문서 내 AI 입력창을 엽니다.',
     shortcutHint: '단축키 버튼을 클릭하고 새 조합을 누르면 변경됩니다. Esc로 취소.',

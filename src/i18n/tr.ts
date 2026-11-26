@@ -404,7 +404,6 @@ export const tr = {
     shortcutConfig: 'Kısayol yapılandırması',
     inlineAIShortcut: 'Belge içi AI kısayolu',
     inlineAIShortcutDoubleCtrl: 'Çift Ctrl',
-    inlineAIShortcutCtrlEnter: 'Ctrl + Enter',
     inlineAIShortcutOff: 'Kapalı',
     inlineAIShortcutHint: 'İmleç belgedeyken çalışır; belge içi AI düzenleyicisini açar.',
     shortcutHint: 'Bir butona tıklayıp yeni kombinasyona basın. Esc iptal eder.',

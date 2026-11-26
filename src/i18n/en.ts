@@ -349,7 +349,6 @@ export const en = {
     shortcutConfig: 'Shortcut Configuration',
     inlineAIShortcut: 'Document AI shortcut',
     inlineAIShortcutDoubleCtrl: 'Double Ctrl',
-    inlineAIShortcutCtrlEnter: 'Ctrl + Enter',
     inlineAIShortcutOff: 'Off',
     inlineAIShortcutHint: 'Active while the cursor is in the document; opens the inline AI composer.',
     shortcutHint: 'Click a shortcut button, then press the new combination. Press Esc to cancel.',

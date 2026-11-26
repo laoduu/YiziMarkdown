@@ -404,7 +404,6 @@ export const pt = {
     shortcutConfig: 'Configuração de atalhos',
     inlineAIShortcut: 'Atalho de IA no documento',
     inlineAIShortcutDoubleCtrl: 'Ctrl duplo',
-    inlineAIShortcutCtrlEnter: 'Ctrl + Enter',
     inlineAIShortcutOff: 'Desativado',
     inlineAIShortcutHint: 'Ativo quando o cursor está no documento; abre o editor de IA embutido.',
     shortcutHint: 'Clique em um botão e pressione a nova combinação. Esc cancela.',

@@ -404,7 +404,6 @@ export const fr = {
     shortcutConfig: 'Configuration des raccourcis',
     inlineAIShortcut: 'Raccourci IA dans le document',
     inlineAIShortcutDoubleCtrl: 'Double Ctrl',
-    inlineAIShortcutCtrlEnter: 'Ctrl + Enter',
     inlineAIShortcutOff: 'Désactivé',
     inlineAIShortcutHint: 'Actif lorsque le curseur est dans le document ; ouvre l’éditeur IA intégré.',
     shortcutHint: 'Cliquez sur un bouton puis appuyez sur la nouvelle combinaison. Échap annule.',

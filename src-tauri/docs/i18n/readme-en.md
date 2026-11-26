@@ -226,7 +226,7 @@ Rich text copied from web pages, Word / DOCX, Google Docs or Notion is converted
 
 ### In-Document AI (Direct Editing)
 
-No more "chat on the side, then copy and paste": select text and click the star at the far left of the floating bar — or double-press `Ctrl` (configurable to `Ctrl+Enter`, or off, in Settings → Shortcuts) — and let AI rewrite or continue right in the document, with the result written back in place.
+No more "chat on the side, then copy and paste": select text and click the star at the far left of the floating bar — or double-press `Ctrl` (turn it off in Settings → Shortcuts) — and let AI rewrite or continue right in the document, with the result written back in place.
 
 - **Selection rewrite**: type an instruction next to the selection; replace the selection, insert below, copy or discard; "Compare with original" shows a red/green diff in place
 - **Extra context**: attach "current section / whole document / none" so the AI knows your abbreviations, terms and tone
@@ -308,7 +308,7 @@ Configure the selection toolbar under Settings → Selection Assistant — add, 
 
 Shortcuts can be customized in Settings → Shortcuts: 36 actions, visual binding, key recording, conflict detection and restore-defaults.
 
-Document AI has its own gesture: double-press `Ctrl` (changeable to `Ctrl+Enter` or off) — it does not occupy any key in the table above.
+Document AI has its own gesture: double-press `Ctrl` (can be turned off) — it does not occupy any key in the table above.
 
 ---
 

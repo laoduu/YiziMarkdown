@@ -342,7 +342,6 @@ export const ru = {
     shortcutConfig: 'Настройка сочетаний клавиш',
     inlineAIShortcut: 'Сочетание клавиш ИИ в документе',
     inlineAIShortcutDoubleCtrl: 'Двойной Ctrl',
-    inlineAIShortcutCtrlEnter: 'Ctrl + Enter',
     inlineAIShortcutOff: 'Выключено',
     inlineAIShortcutHint: 'Работает, когда курсор в документе; открывает встроенный редактор ИИ.',
     shortcutHint: 'Нажмите кнопку сочетания, затем нажмите новую комбинацию. Esc — отмена.',

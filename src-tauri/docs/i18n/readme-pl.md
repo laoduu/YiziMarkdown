@@ -226,7 +226,7 @@ Tekst sformatowany skopiowany ze stron internetowych, Word / DOCX, Google Docs, 
 
 ### AI w dokumencie (bezpośrednia edycja)
 
-Koniec z kopiowaniem z bocznego czatu: zaznacz tekst i kliknij gwiazdkę na skrajnej lewej stronie paska — albo naciśnij dwukrotnie `Ctrl` (można zmienić na `Ctrl+Enter` lub wyłączyć w Ustawienia → Skróty) — a AI przepisze lub dopisze bezpośrednio w dokumencie, a wynik trafi na miejsce.
+Koniec z kopiowaniem z bocznego czatu: zaznacz tekst i kliknij gwiazdkę na skrajnej lewej stronie paska — albo naciśnij dwukrotnie `Ctrl` (można wyłączyć w Ustawienia → Skróty) — a AI przepisze lub dopisze bezpośrednio w dokumencie, a wynik trafi na miejsce.
 
 - **Przepisywanie zaznaczenia**: wpisz polecenie obok zaznaczenia; zamień, wstaw poniżej, skopiuj lub odrzuć; „Porównaj z oryginałem” pokazuje diff (czerwone/usunięte, zielone/nowe) w tekście
 - **Dodatkowy kontekst**: dołącz „bieżąca sekcja / cały dokument / brak”, aby AI znała skróty, terminy i ton
@@ -308,7 +308,7 @@ W Ustawieniach → Asystent zaznaczania skonfiguruj pasek: dodawaj, usuwaj i por
 
 Skróty można dostosować w Ustawienia → Skróty: wizualne wiązanie 36 akcji, nagrywanie klawiszy, wykrywanie konfliktów i przywracanie domyślnych.
 
-AI w dokumencie ma własny gest: naciśnij dwukrotnie `Ctrl` (można zmienić na `Ctrl+Enter` lub wyłączyć); nie zajmuje żadnego klawisza z powyższej tabeli.
+AI w dokumencie ma własny gest: naciśnij dwukrotnie `Ctrl` (można wyłączyć); nie zajmuje żadnego klawisza z powyższej tabeli.
 
 ---
 

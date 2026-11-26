@@ -435,7 +435,6 @@ export const de = {
     shortcutConfig: 'Tastenkürzel-Konfiguration',
     inlineAIShortcut: 'Tastenkürzel für Dokument-KI',
     inlineAIShortcutDoubleCtrl: 'Doppelt Ctrl',
-    inlineAIShortcutCtrlEnter: 'Ctrl + Enter',
     inlineAIShortcutOff: 'Aus',
     inlineAIShortcutHint: 'Aktiv, wenn der Cursor im Dokument steht; öffnet den Inline-KI-Editor.',
     shortcutHint: 'Tastenkürzel-Button klicken und neue Kombination drücken. Esc bricht ab.',

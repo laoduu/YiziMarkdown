@@ -404,7 +404,6 @@ export const es = {
     shortcutConfig: 'Configuración de atajos',
     inlineAIShortcut: 'Atajo de IA en el documento',
     inlineAIShortcutDoubleCtrl: 'Doble Ctrl',
-    inlineAIShortcutCtrlEnter: 'Ctrl + Enter',
     inlineAIShortcutOff: 'Desactivado',
     inlineAIShortcutHint: 'Activo cuando el cursor está en el documento; abre el editor de IA.',
     shortcutHint: 'Haz clic en un botón y pulsa la nueva combinación. Esc cancela.',

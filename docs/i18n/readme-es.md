@@ -226,7 +226,7 @@ El texto enriquecido copiado de páginas web, Word / DOCX, Google Docs, Notion y
 
 ### IA dentro del documento (edición directa)
 
-Sin pasar por el chat lateral para copiar y pegar: selecciona texto y pulsa la estrella del extremo izquierdo de la barra flotante, o pulsa dos veces `Ctrl` (se puede cambiar a `Ctrl+Enter` o desactivar en Ajustes → Atajos), y la IA reescribe o continúa directamente en el documento, con el resultado escrito en su sitio.
+Sin pasar por el chat lateral para copiar y pegar: selecciona texto y pulsa la estrella del extremo izquierdo de la barra flotante, o pulsa dos veces `Ctrl` (se puede desactivar en Ajustes → Atajos), y la IA reescribe o continúa directamente en el documento, con el resultado escrito en su sitio.
 
 - **Reescritura de la selección**: escribe una instrucción junto a la selección; sustituir, insertar debajo, copiar o descartar; «Comparar con el original» muestra el diff (rojo/eliminado, verde/nuevo) en el propio texto
 - **Contexto adicional**: adjunta «sección actual / documento completo / ninguno» para que la IA conozca abreviaturas, términos y tono
@@ -308,7 +308,7 @@ En Ajustes → Asistente de selección puedes configurar la barra: añadir, quit
 
 Los atajos se pueden personalizar en Configuración → Atajos: asignación visual de 36 acciones, grabación de teclas, detección de conflictos y restauración de los valores predeterminados.
 
-La IA dentro del documento tiene su propio gesto: pulsa `Ctrl` dos veces (se puede cambiar a `Ctrl+Enter` o desactivar); no ocupa ninguna tecla de la tabla anterior.
+La IA dentro del documento tiene su propio gesto: pulsa `Ctrl` dos veces (se puede desactivar); no ocupa ninguna tecla de la tabla anterior.
 
 ---
 

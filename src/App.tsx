@@ -2897,7 +2897,7 @@ function ShortcutsPanel() {
               ))}
             {cat === 'shortcuts.view' && inlineAIShortcut !== 'off' && (
               <Row
-                kbd={t(inlineAIShortcut === 'ctrlEnter' ? 'settings.inlineAIShortcutCtrlEnter' : 'settings.inlineAIShortcutDoubleCtrl')}
+                kbd={t('settings.inlineAIShortcutDoubleCtrl')}
                 label={t('settings.inlineAIShortcut')}
               />
             )}

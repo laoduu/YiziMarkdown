@@ -226,7 +226,7 @@ Formaterad text (rich text) som kopierats från webbsidor, Word / DOCX, Google D
 
 ### AI i dokumentet (direkt redigering)
 
-Slipp kopiera och klistra in från sidopanelen: markera text och klicka på stjärnan längst till vänster i den flytande listen — eller tryck `Ctrl` två gånger (kan ändras till `Ctrl+Enter` eller stängas av i Inställningar → Genvägar) — så skriver AI om eller vidare direkt i dokumentet, och resultatet hamnar på plats.
+Slipp kopiera och klistra in från sidopanelen: markera text och klicka på stjärnan längst till vänster i den flytande listen — eller tryck `Ctrl` två gånger (kan stängas av i Inställningar → Genvägar) — så skriver AI om eller vidare direkt i dokumentet, och resultatet hamnar på plats.
 
 - **Skriv om markeringen**: skriv en instruktion bredvid markeringen; ersätt, infoga nedan, kopiera eller förkasta; ”Jämför med originalet” visar diffen (rött/borttaget, grönt/nytt) i texten
 - **Extra kontext**: bifoga ”aktuellt avsnitt / hela dokumentet / ingen” så att AI:n känner till förkortningar, termer och ton
@@ -308,7 +308,7 @@ Under Inställningar → Urvalsassistent kan du konfigurera verktygsfältet: lä
 
 Genvägar kan anpassas i Inställningar → Genvägar: visuell bindning av 36 åtgärder, inspelning av tangenter, konfliktkontroll och återställning till standard.
 
-AI i dokumentet har en egen gest: tryck `Ctrl` två gånger (kan ändras till `Ctrl+Enter` eller stängas av) — den tar ingen tangent i tabellen ovan.
+AI i dokumentet har en egen gest: tryck `Ctrl` två gånger (kan stängas av) — den tar ingen tangent i tabellen ovan.
 
 ---
 

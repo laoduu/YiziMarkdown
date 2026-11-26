@@ -404,7 +404,6 @@ export const it = {
     shortcutConfig: 'Configurazione scorciatoie',
     inlineAIShortcut: 'Scorciatoia IA nel documento',
     inlineAIShortcutDoubleCtrl: 'Doppio Ctrl',
-    inlineAIShortcutCtrlEnter: 'Ctrl + Enter',
     inlineAIShortcutOff: 'Disattivato',
     inlineAIShortcutHint: 'Attivo quando il cursore è nel documento; apre l’editor IA in linea.',
     shortcutHint: 'Clicca un pulsante e premi la nuova combinazione. Esc annulla.',

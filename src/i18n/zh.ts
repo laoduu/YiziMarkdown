@@ -349,7 +349,6 @@ export const zh = {
     shortcutConfig: '快捷键配置',
     inlineAIShortcut: '文档内 AI 快捷键',
     inlineAIShortcutDoubleCtrl: '双击 Ctrl',
-    inlineAIShortcutCtrlEnter: 'Ctrl + Enter',
     inlineAIShortcutOff: '关闭',
     inlineAIShortcutHint: '光标在正文时生效，用于打开文档内 AI 创作浮层。',
     shortcutHint: '点击快捷键按钮，按下组合键即可修改。按 Esc 取消录制。',

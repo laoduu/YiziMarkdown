@@ -435,7 +435,6 @@ export const nl = {
     shortcutConfig: 'Sneltoetsconfiguratie',
     inlineAIShortcut: 'Sneltoets voor document-AI',
     inlineAIShortcutDoubleCtrl: 'Dubbel Ctrl',
-    inlineAIShortcutCtrlEnter: 'Ctrl + Enter',
     inlineAIShortcutOff: 'Uit',
     inlineAIShortcutHint: 'Actief wanneer de cursor in het document staat; opent de inline AI-editor.',
     shortcutHint: 'Klik op een knop en druk de nieuwe combinatie. Esc annuleert.',

@@ -226,7 +226,7 @@ Le texte enrichi copié depuis des pages web, Word / DOCX, Google Docs, Notion o
 
 ### IA dans le document (réécriture directe)
 
-Plus besoin de passer par le chat latéral pour copier-coller : sélectionnez du texte puis cliquez sur l'étoile à l'extrême gauche de la barre flottante — ou appuyez deux fois sur `Ctrl` (modifiable en `Ctrl+Enter` ou désactivable dans Réglages → Raccourcis) — et l'IA réécrit ou prolonge directement dans le document, le résultat est écrit sur place.
+Plus besoin de passer par le chat latéral pour copier-coller : sélectionnez du texte puis cliquez sur l'étoile à l'extrême gauche de la barre flottante — ou appuyez deux fois sur `Ctrl` (désactivable dans Réglages → Raccourcis) — et l'IA réécrit ou prolonge directement dans le document, le résultat est écrit sur place.
 
 - **Réécriture de la sélection** : saisissez une consigne à côté de la sélection ; remplacer, insérer en dessous, copier ou abandonner ; « Comparer à l'original » affiche le diff (rouge/supprimé, vert/ajouté) directement dans le texte
 - **Contexte supplémentaire** : joindre « section courante / document entier / aucun » pour que l'IA connaisse abréviations, termes et ton
@@ -308,7 +308,7 @@ Dans Réglages → Assistant de sélection, configurez la barre : ajouter, retir
 
 Les raccourcis se personnalisent dans Réglages → Raccourcis : attribution visuelle des 36 actions, enregistrement des touches, détection des conflits et restauration des valeurs par défaut.
 
-L'IA dans le document a son propre geste : appuyer deux fois sur `Ctrl` (modifiable en `Ctrl+Enter` ou désactivable) — elle n'occupe aucune touche du tableau ci-dessus.
+L'IA dans le document a son propre geste : appuyer deux fois sur `Ctrl` (désactivable) — elle n'occupe aucune touche du tableau ci-dessus.
 
 ---
 

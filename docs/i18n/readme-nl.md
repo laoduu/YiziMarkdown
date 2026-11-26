@@ -226,7 +226,7 @@ Rijke tekst die je kopieert uit webpagina's, Word / DOCX, Google Docs, Notion en
 
 ### AI in het document (direct herschrijven)
 
-Geen omweg meer via de chat rechts met kopiëren en plakken: selecteer tekst en klik op de ster helemaal links in de zwevende balk — of druk twee keer op `Ctrl` (aan te passen naar `Ctrl+Enter` of uit te zetten via Instellingen → Sneltoetsen) — en de AI herschrijft of schrijft verder direct in het document; het resultaat komt op zijn plaats terecht.
+Geen omweg meer via de chat rechts met kopiëren en plakken: selecteer tekst en klik op de ster helemaal links in de zwevende balk — of druk twee keer op `Ctrl` (uit te zetten via Instellingen → Sneltoetsen) — en de AI herschrijft of schrijft verder direct in het document; het resultaat komt op zijn plaats terecht.
 
 - **Selectie herschrijven**: typ een opdracht naast de selectie; vervangen, eronder invoegen, kopiëren of verwerpen; 'Vergelijk met origineel' toont de diff (rood/verwijderd, groen/nieuw) in de tekst
 - **Extra context**: voeg 'huidige sectie / hele document / geen' toe zodat de AI afkortingen, termen en toon kent
@@ -308,7 +308,7 @@ Configureer de werkbalk via Instellingen → Selectie-assistent: voeg acties uit
 
 Sneltoetsen zijn aan te passen onder Instellingen → Sneltoetsen: visuele binding voor 36 actions, toetsen opnemen, conflictdetectie en terugzetten naar de standaard.
 
-AI in het document heeft een eigen gebaar: druk twee keer op `Ctrl` (aan te passen naar `Ctrl+Enter` of uit te zetten); het gebruikt geen toets uit de tabel hierboven.
+AI in het document heeft een eigen gebaar: druk twee keer op `Ctrl` (uit te zetten); het gebruikt geen toets uit de tabel hierboven.
 
 ---
 

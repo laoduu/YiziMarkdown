@@ -404,7 +404,6 @@ export const ja = {
     shortcutConfig: 'ショートカット設定',
     inlineAIShortcut: '文書内 AI のショートカット',
     inlineAIShortcutDoubleCtrl: 'Ctrl 2 回',
-    inlineAIShortcutCtrlEnter: 'Ctrl + Enter',
     inlineAIShortcutOff: 'オフ',
     inlineAIShortcutHint: 'カーソルが本文内にあるときに有効。文書内 AI 入力パネルを開きます。',
     shortcutHint: 'ショートカットボタンをクリックして新しいキーを押すと変更できます。Esc でキャンセル。',

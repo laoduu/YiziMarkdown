@@ -4,6 +4,21 @@
 
 > **开发中**（2026-11-26 起）。
 
+### 文档内 AI：快捷键改为 toggle，移除 Ctrl+Enter 选项（2026-11-26）
+
+**问题**
+- 双击 Ctrl 打开浮层后，只能用 Esc 或点关闭按钮退出；再按一次同一个快捷键没有反应 —— 处理函数是无条件 `openInlineAICreate`。
+- 设置里另有 Ctrl+Enter 选项，但 Ctrl+Enter 在各类 AI / 聊天应用里普遍是「发送」，拿它「打开」浮层违背惯性；改成 toggle 后更糟：浮层内按 Ctrl+Enter 会把「发送」变成「关闭」，打断正在生成的内容。
+
+**实现**
+- 快捷键改为 toggle：未开 → 打开；已开 → `closeInlineAI`（撤正文 diff、清浮层状态、焦点还给正文）。「焦点在正文」只约束打开；浮层是 portal 到 body 的，收起时允许焦点在正文或浮层内。Esc 行为不变。
+- 移除 Ctrl+Enter 选项：设置只剩「双击 Ctrl / 关闭」，`inlineAIShortcut` 类型收敛为 `'doubleCtrl' | 'off'`；浮层内 Ctrl+Enter 不再拦截，恢复输入框默认的「发送」。
+- 存档迁移（v27）：历史值 `ctrlEnter` → `doubleCtrl`（功能保留、不擅自关闭），`off` 保持不变；F1 速查面板显示同步。
+- 清理 16 个语言里的 `inlineAIShortcutCtrlEnter`；更新 `help.md`（进包副本同步）、官网帮助页、中文 README 与 15 份多语言 README。
+
+**验证**
+- `check:i18n --strict`、`tsc --noEmit`、`npm test` 710 项、`check:docs`、`check:docs-site` 通过。
+
 ### 悬浮菜单：hover 图标变色慢半拍（2026-11-26）
 
 **问题**

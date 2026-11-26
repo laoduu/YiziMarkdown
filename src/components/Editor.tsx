@@ -1427,41 +1427,51 @@ const Editor = forwardRef<EditorRef, EditorProps>(({ content, onChange, onSearch
     })
   }, [])
 
-  // 文档内 AI 的快捷键：双击 Ctrl / Ctrl+Enter / 关闭（设置里可换）
+  const clearInlineDiff = useCallback(() => {
+    const view = viewRef.current
+    if (view) view.dispatch({ effects: setInlineDiff.of(null) })
+  }, [])
+
+  const closeInlineAI = useCallback(() => {
+    clearInlineDiff()
+    setInlineAI(null)
+    // 关掉浮层后把焦点还给正文，避免下一次快捷键落在已卸载的输入框上
+    viewRef.current?.focus()
+  }, [clearInlineDiff])
+
+  // 文档内 AI 的快捷键：双击 Ctrl 打开 / 收起（设置里可关）。
+  // 快捷键是 toggle：浮层没开就打开；已经打开就收起 —— 不要求用户先去按 Esc。
+  // 浮层打开时焦点在浮层输入框里，所以「焦点在正文」的限制只对打开时生效。
   useEffect(() => {
     if (inlineAIShortcut === 'off') return
+    const inlineAIOpen = inlineAI !== null
     let lastCtrl = 0
+    const toggleInlineAI = () => {
+      if (inlineAIOpen) closeInlineAI()
+      else openInlineAICreate()
+    }
     const onKeyDown = (e: KeyboardEvent) => {
       const view = viewRef.current
-      if (!view || !view.dom.contains(document.activeElement)) { lastCtrl = 0; return }
-
-      if (inlineAIShortcut === 'ctrlEnter') {
-        if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey) || e.isComposing) return
-        // 压过 CodeMirror 默认的 Mod-Enter（插入空行）
-        e.preventDefault()
-        e.stopPropagation()
-        openInlineAICreate()
-        return
-      }
+      if (!view) return
+      // 打开时要求焦点在正文；收起时允许焦点在正文或浮层输入框里（浮层是 portal 到 body 的）
+      const active = document.activeElement
+      const focusInEditor = !!active && view.dom.contains(active)
+      const focusInPanel = !!active && (active as Element).closest?.('.inline-ai-panel') != null
+      if (!focusInEditor && !(inlineAIOpen && focusInPanel)) { lastCtrl = 0; return }
 
       // 双击 Ctrl：只认单独的 Ctrl 连按，任何其他按键都会打断（避免和 Ctrl+C 等组合冲突）
       if (e.key !== 'Control' || e.repeat) { lastCtrl = 0; return }
       const now = Date.now()
       if (now - lastCtrl <= 420) {
         lastCtrl = 0
-        openInlineAICreate()
+        toggleInlineAI()
       } else {
         lastCtrl = now
       }
     }
     window.addEventListener('keydown', onKeyDown, true)
     return () => window.removeEventListener('keydown', onKeyDown, true)
-  }, [inlineAIShortcut, openInlineAICreate])
-
-  const clearInlineDiff = useCallback(() => {
-    const view = viewRef.current
-    if (view) view.dispatch({ effects: setInlineDiff.of(null) })
-  }, [])
+  }, [inlineAIShortcut, inlineAI, openInlineAICreate, closeInlineAI])
 
   /** 对比原文：把 diff 交给编辑器在正文里就地展示；面板下移到 diff 卡片下方 */
   const handleInlineDiff = useCallback((lines: DiffLine[] | null) => {
@@ -1479,13 +1489,6 @@ const Editor = forwardRef<EditorRef, EditorProps>(({ content, onChange, onSearch
       setInlineAI((prev) => (prev ? { ...prev, y: rect.bottom + 8 } : prev))
     })
   }, [inlineAI])
-
-  const closeInlineAI = useCallback(() => {
-    clearInlineDiff()
-    setInlineAI(null)
-    // 关掉浮层后把焦点还给正文，避免下一次快捷键落在已卸载的输入框上
-    viewRef.current?.focus()
-  }, [clearInlineDiff])
 
   /**
    * 把 AI 结果写回正文。

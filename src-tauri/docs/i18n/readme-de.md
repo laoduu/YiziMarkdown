@@ -226,7 +226,7 @@ Rich Text aus Webseiten, Word / DOCX, Google Docs, Notion und ähnlichen Quellen
 
 ### KI direkt im Dokument
 
-Kein Umweg mehr über den Chat rechts mit Kopieren und Einfügen: Text markieren und den Stern ganz links in der Auswahlleiste anklicken – oder `Ctrl` doppelt drücken (unter Einstellungen → Tastenkürzel auf `Ctrl+Enter` änderbar oder abschaltbar) – und die KI schreibt direkt im Dokument um oder weiter; das Ergebnis wird an Ort und Stelle übernommen.
+Kein Umweg mehr über den Chat rechts mit Kopieren und Einfügen: Text markieren und den Stern ganz links in der Auswahlleiste anklicken – oder `Ctrl` doppelt drücken (abschaltbar unter Einstellungen → Tastenkürzel) – und die KI schreibt direkt im Dokument um oder weiter; das Ergebnis wird an Ort und Stelle übernommen.
 
 - **Auswahl umschreiben**: Anweisung neben der Auswahl eingeben; Ergebnis ersetzen, darunter einfügen, kopieren oder verwerfen; „Mit Original vergleichen“ zeigt den Diff (rot/gelöscht, grün/neu) direkt im Text
 - **Zusätzlicher Kontext**: „aktueller Abschnitt / ganzes Dokument / keiner“ anhängen, damit die KI Abkürzungen, Fachbegriffe und Tonfall kennt
@@ -308,7 +308,7 @@ Unter Einstellungen → Auswahlassistent lässt sich die Werkzeugleiste konfigur
 
 Tastenkürzel lassen sich unter Einstellungen → Tastenkürzel anpassen: visuelle Belegung für 36 Actions, Tastenaufzeichnung, Konflikterkennung und Zurücksetzen auf den Standard.
 
-Die KI im Dokument hat eine eigene Geste: `Ctrl` doppelt drücken (änderbar auf `Ctrl+Enter` oder abschaltbar) – sie belegt keine Taste in der Tabelle oben.
+Die KI im Dokument hat eine eigene Geste: `Ctrl` doppelt drücken (abschaltbar) – sie belegt keine Taste in der Tabelle oben.
 
 ---
 

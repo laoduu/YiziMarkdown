@@ -404,7 +404,6 @@ export const pl = {
     shortcutConfig: 'Konfiguracja skrótów',
     inlineAIShortcut: 'Skrót AI w dokumencie',
     inlineAIShortcutDoubleCtrl: 'Dwukrotny Ctrl',
-    inlineAIShortcutCtrlEnter: 'Ctrl + Enter',
     inlineAIShortcutOff: 'Wyłączone',
     inlineAIShortcutHint: 'Działa, gdy kursor jest w dokumencie; otwiera edytor AI w treści.',
     shortcutHint: 'Kliknij przycisk i naciśnij nową kombinację. Esc anuluje.',

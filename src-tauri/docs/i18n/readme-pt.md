@@ -226,7 +226,7 @@ Texto rico copiado de páginas da web, Word / DOCX, Google Docs, Notion e afins 
 
 ### IA dentro do documento (edição direta)
 
-Sem passar pelo chat lateral para copiar e colar: selecione o texto e clique na estrela na extremidade esquerda da barra flutuante — ou pressione `Ctrl` duas vezes (pode virar `Ctrl+Enter` ou ser desativado em Configurações → Atalhos) — e a IA reescreve ou continua direto no documento, com o resultado gravado no local.
+Sem passar pelo chat lateral para copiar e colar: selecione o texto e clique na estrela na extremidade esquerda da barra flutuante — ou pressione `Ctrl` duas vezes (pode ser desativado em Configurações → Atalhos) — e a IA reescreve ou continua direto no documento, com o resultado gravado no local.
 
 - **Reescrita da seleção**: digite uma instrução ao lado da seleção; substituir, inserir abaixo, copiar ou descartar; «Comparar com o original» mostra o diff (vermelho/removido, verde/novo) no texto
 - **Contexto adicional**: anexe «seção atual / documento inteiro / nenhum» para a IA conhecer abreviações, termos e tom
@@ -308,7 +308,7 @@ Em Configurações → Assistente de seleção, configure a barra: adicione, rem
 
 Os atalhos podem ser personalizados em Configurações → Atalhos: 36 ações com vinculação visual, gravação de teclas, detecção de conflitos e restauração dos padrões.
 
-A IA dentro do documento tem um gesto próprio: pressione `Ctrl` duas vezes (pode virar `Ctrl+Enter` ou ser desativado); ele não ocupa nenhuma tecla da tabela acima.
+A IA dentro do documento tem um gesto próprio: pressione `Ctrl` duas vezes (pode ser desativado); ele não ocupa nenhuma tecla da tabela acima.
 
 ---
 

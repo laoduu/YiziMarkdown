@@ -349,7 +349,6 @@ export const zhTW = {
     shortcutConfig: '快捷鍵配置',
     inlineAIShortcut: '文件內 AI 快捷鍵',
     inlineAIShortcutDoubleCtrl: '連按兩次 Ctrl',
-    inlineAIShortcutCtrlEnter: 'Ctrl + Enter',
     inlineAIShortcutOff: '關閉',
     inlineAIShortcutHint: '游標在正文時生效，用於開啟文件內 AI 創作浮層。',
     shortcutHint: '點選快捷鍵按鈕，按下組合鍵即可修改。按 Esc 取消錄製。',

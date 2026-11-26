@@ -435,7 +435,6 @@ export const sv = {
     shortcutConfig: 'Genvägskonfiguration',
     inlineAIShortcut: 'Genväg för dokument-AI',
     inlineAIShortcutDoubleCtrl: 'Dubbel Ctrl',
-    inlineAIShortcutCtrlEnter: 'Ctrl + Enter',
     inlineAIShortcutOff: 'Av',
     inlineAIShortcutHint: 'Aktiv när markören är i dokumentet; öppnar AI-redigeraren.',
     shortcutHint: 'Klicka på en knapp och tryck den nya kombinationen. Esc avbryter.',

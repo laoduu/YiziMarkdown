@@ -1278,11 +1278,10 @@ function ShortcutsSettings() {
               <div>
                 <SettingsSelect
                   value={inlineAIShortcut}
-                  onChange={(v) => useSettingsStore.getState().setField('inlineAIShortcut', v as 'doubleCtrl' | 'ctrlEnter' | 'off')}
+                  onChange={(v) => useSettingsStore.getState().setField('inlineAIShortcut', v as 'doubleCtrl' | 'off')}
                   ariaLabel={t('settings.inlineAIShortcut')}
                   options={[
                     { value: 'doubleCtrl', label: t('settings.inlineAIShortcutDoubleCtrl') },
-                    { value: 'ctrlEnter', label: t('settings.inlineAIShortcutCtrlEnter') },
                     { value: 'off', label: t('settings.inlineAIShortcutOff') },
                   ]}
                 />
