@@ -115,6 +115,18 @@ export const zenEnterTotalMs = ZEN_TIMING.enterStatusDelay + ZEN_TIMING.fold
 /** 退出禅模式的整体时长（最后一块 = 面板展开） */
 export const zenExitTotalMs = ZEN_TIMING.exitPanelDelay + ZEN_TIMING.fold
 
+/**
+ * 禅模式滚动条的右缘（视口坐标）。
+ *
+ * 禅模式是「消隐」而不是「塌陷」：右侧 AI 面板视觉上被 clip 掉，但**布局宽度不变**
+ * （正文列全程不动）。此时细条若继续贴编辑器右缘，会悬在屏幕中间、离窗口右边一截。
+ * 所以面板处于收起态时把细条贴到窗口右缘；面板被边缘唤回（可见）时回到编辑器右缘，
+ * 避免压在面板自己的滚动区域上。
+ */
+export function zenScrollbarRight(editorRight: number, viewportWidth: number, panelFolded: boolean): number {
+  return panelFolded ? viewportWidth : editorRight
+}
+
 /** 缓动：easeInOutCubic（收折/展开都用它：起步柔和、中段利落、收尾缓缓落定） */
 export function easeInOutCubic(t: number): number {
   const x = Math.min(1, Math.max(0, t))

@@ -4,6 +4,19 @@
 
 > **开发中**（2026-11-26 起）。
 
+### 禅模式：AI 面板消隐时滚动条贴住窗口右缘（2026-11-26）
+
+**问题**
+- 进入禅模式前若 AI 助手面板是打开的，进入后面板被「消隐」但**布局宽度仍在**（禅模式不改变任何 width/height，正文列全程不动）。编辑器右缘停在面板左侧，自绘滚动条也跟着停在屏幕中间 —— 右侧留一条空白，细条不贴边。
+
+**实现**
+- `lib/zenMode.ts` 新增 `zenScrollbarRight(editorRight, viewportWidth, panelFolded)`：面板收起（视觉不可见）时右缘取窗口宽度；面板被边缘唤回（可见）时取编辑器右缘，避免压在面板自己的滚动区域上。
+- `ZenScrollIndicator` 新增 `stickRight`：细条的 `left` 与「指针贴近显形」的命中区都用这个右缘；开关切换时立即重排，不等 resize / 滚动。
+- `App.tsx` 传入 `zenMode && aiPanelOpen && zenAwake !== 'right'`；进出场动画期间仍由 `suppressed` 整体隐藏，不会看到跳位。
+
+**验证**
+- 新增 1 项单测（面板收起 / 唤回 / 未打开三种情形）；`npm test` 711 项、`tsc --noEmit` 通过。
+
 ### 文档内 AI：快捷键改为 toggle，移除 Ctrl+Enter 选项（2026-11-26）
 
 **问题**

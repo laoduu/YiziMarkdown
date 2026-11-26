@@ -2372,8 +2372,13 @@ function App() {
           <span className="zen-anchor-ripple" aria-hidden="true" />
         </button>
       )}
-      {/* 禅模式自绘滚动条：不占布局、鼠标动才显形（原生 overlay 滚动条做不到这点） */}
-      <ZenScrollIndicator active={zenScrollVisible} suppressed={zenTransitioning} />
+      {/* 禅模式自绘滚动条：不占布局、鼠标动才显形（原生 overlay 滚动条做不到这点）。
+          右侧 AI 面板被消隐时仍占布局，细条要贴窗口右缘，否则会悬在屏幕中间。 */}
+      <ZenScrollIndicator
+        active={zenScrollVisible}
+        suppressed={zenTransitioning}
+        stickRight={zenMode && aiPanelOpen && zenAwake !== 'right'}
+      />
 
       <Toolbar 
         onNew={handleNewFile}

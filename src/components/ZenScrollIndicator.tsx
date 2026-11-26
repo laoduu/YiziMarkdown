@@ -10,6 +10,7 @@
  * 交互：可以直接拖动细条滚动（触摸板用户也能用）；不抢编辑器焦点。
  */
 import { useEffect, useRef, useState } from 'react'
+import { zenScrollbarRight } from '../lib/zenMode'
 
 interface Geometry {
   /** 细条左边缘（视口坐标） */
@@ -30,9 +31,14 @@ interface ZenScrollIndicatorProps {
   active: boolean
   /** 进出场动画期间：完全不渲染（动画全程隐藏滚动条） */
   suppressed?: boolean
+  /**
+   * 右侧 AI 面板被禅模式「消隐」但仍占布局：细条改贴窗口右缘，
+   * 不再悬在编辑器与窗口之间的空白里（面板被边缘唤回时传 false）。
+   */
+  stickRight?: boolean
 }
 
-export default function ZenScrollIndicator({ active, suppressed = false }: ZenScrollIndicatorProps) {
+export default function ZenScrollIndicator({ active, suppressed = false, stickRight = false }: ZenScrollIndicatorProps) {
   const [geom, setGeom] = useState<Geometry | null>(null)
   const [dragging, setDragging] = useState(false)
   const [hovering, setHovering] = useState(false)
@@ -44,6 +50,10 @@ export default function ZenScrollIndicator({ active, suppressed = false }: ZenSc
   const dragRef = useRef<{ startY: number; startScroll: number } | null>(null)
   const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const nearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  /** 最新测量函数：让「贴边开关」切换时立刻重排，不必等 resize */
+  const measureRef = useRef<() => void>(() => {})
+  const stickRightRef = useRef(stickRight)
+  stickRightRef.current = stickRight
 
   // 找到编辑器滚动容器并持续测量（滚动 / 窗口尺寸 / 内容高度变化都会影响细条位置）
   useEffect(() => {
@@ -66,8 +76,9 @@ export default function ZenScrollIndicator({ active, suppressed = false }: ZenSc
         Math.round(trackHeight * (el.clientHeight / Math.max(1, el.scrollHeight))),
       )
       const ratio = maxScroll > 0 ? el.scrollTop / maxScroll : 0
+      const right = zenScrollbarRight(rect.right, window.innerWidth, stickRightRef.current)
       const next: Geometry = {
-        left: rect.right - 6,
+        left: right - 6,
         top: trackTop + ratio * (trackHeight - thumbHeight),
         height: thumbHeight,
         trackTop,
@@ -77,6 +88,7 @@ export default function ZenScrollIndicator({ active, suppressed = false }: ZenSc
       geomRef.current = next
       setGeom(next)
     }
+    measureRef.current = measure
 
     let ro: ResizeObserver | null = null
     let boundEl: HTMLElement | null = null
@@ -139,7 +151,9 @@ export default function ZenScrollIndicator({ active, suppressed = false }: ZenSc
       const el = scrollerRef.current
       if (!el) return
       const r = el.getBoundingClientRect()
-      const near = e.clientX >= r.right - 56 && e.clientY >= r.top && e.clientY <= r.bottom
+      // 贴边模式（右侧面板被消隐）下细条在窗口右缘，命中区也要跟过去
+      const edge = zenScrollbarRight(r.right, window.innerWidth, stickRightRef.current)
+      const near = e.clientX >= edge - 56 && e.clientY >= r.top && e.clientY <= r.bottom
       if (!near) return
       setNearEdge(true)
       if (nearTimerRef.current) clearTimeout(nearTimerRef.current)
@@ -151,6 +165,11 @@ export default function ZenScrollIndicator({ active, suppressed = false }: ZenSc
       if (nearTimerRef.current) clearTimeout(nearTimerRef.current)
     }
   }, [])
+
+  // 面板消隐 / 唤回的切换要立即重排细条：等 resize / 滚动会先悬在错误位置一瞬
+  useEffect(() => {
+    measureRef.current()
+  }, [stickRight])
 
   // 拖动：按比例改 scrollTop，松手结束（不抢焦点，避免打断输入）
   useEffect(() => {
