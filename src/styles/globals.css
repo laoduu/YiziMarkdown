@@ -2725,7 +2725,9 @@ a {
   background: transparent;
   color: var(--editor-text);
   cursor: pointer;
-  transition: background-color 0.1s, border-color 0.1s, color 0.1s;
+  /* 同划词工具条：color 不参与过渡 —— WebKit 下 svg 的 currentColor 描边
+     不会跟随插值中的颜色，等过渡结束才重绘，图标会比文字慢一拍。 */
+  transition: background-color 0.1s, border-color 0.1s;
 }
 
 .slash-menu-grid-item:hover,
@@ -2742,16 +2744,25 @@ a {
 }
 
 .slash-menu-grid-label {
-  font-size: 0.8125rem;
+  font-size: 0.75rem; /* 与划词工具条按钮文字一致 */
   line-height: 1.2;
   white-space: nowrap;
   text-align: center;
 }
 
+/* 图标与文字的颜色继承自按钮，按钮自身只过渡背景 / 边框，颜色一次到位。
+   这里再兜一层：图标内部的 path / g 不能吃到 `.theme-transition *` 的 0.3s
+   color 过渡（它们也会参与 currentColor 解析，否则描边仍会慢半拍）。 */
+.slash-menu-grid-item svg,
+.slash-menu-grid-item svg *,
+.slash-menu-grid-item > .slash-menu-grid-label {
+  transition: none;
+}
+
 .slash-menu-empty {
   padding: 16px 14px;
   text-align: center;
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   color: var(--sidebar-text);
 }
 
@@ -3051,7 +3062,7 @@ a {
   background: transparent;
   color: var(--sel-toolbar-accent);
   cursor: pointer;
-  transition: background 0.12s, color 0.12s;
+  transition: background 0.12s;
 }
 .selection-toolbar-mode-btn:hover {
   background: var(--sel-toolbar-hover);
@@ -3070,15 +3081,19 @@ a {
   font-size: 0.75rem;
   line-height: 1;
   cursor: pointer;
-  transition: background 0.12s, color 0.12s;
+  /* 只过渡背景：color 一走过渡，WebKit 下 svg 的 currentColor 描边要等到
+     过渡结束才重绘，图标会比文字慢一拍。颜色直接切换反而更跟手。 */
+  transition: background 0.12s;
   white-space: nowrap;
 }
 .selection-toolbar-btn:hover {
   background: var(--sel-toolbar-hover);
   color: var(--sel-toolbar-accent);
 }
-.selection-toolbar-btn svg {
+.selection-toolbar-btn svg,
+.selection-format-btn svg {
   flex-shrink: 0;
+  transition: none;
 }
 
 /* 星芒入口：固定在最左，点击进入文档内 AI（工具条 / 格式条的切换按钮在浮栏最右端）。
@@ -3185,7 +3200,7 @@ a {
   background: transparent;
   color: var(--sel-toolbar-text);
   cursor: pointer;
-  transition: background 0.12s, color 0.12s;
+  transition: background 0.12s;
 }
 .selection-format-btn:hover {
   background: var(--sel-toolbar-hover);

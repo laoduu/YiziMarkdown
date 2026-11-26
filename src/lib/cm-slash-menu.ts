@@ -23,7 +23,7 @@ export const showSlashMenu = StateEffect.define<{
   trigger: string        // 触发字符
   from: number           // 触发字符在文档中的位置
   cursorLine: number     // 光标所在行号
-  coords: { left: number; bottom: number }  // 光标屏幕坐标
+  coords: { left: number; top: number; bottom: number }  // 光标屏幕坐标（相对编辑器 DOM）
 }>()
 
 export const slashMenuAction = StateEffect.define<{
@@ -89,6 +89,7 @@ const slashMenuPlugin = ViewPlugin.fromClass(class {
           cursorLine: line,
           coords: {
             left: rect ? rect.left - editorRect.left : 0,
+            top: rect ? rect.top - editorRect.top : 0,
             bottom: rect ? rect.bottom - editorRect.top : 0,
           },
         }),
@@ -153,7 +154,7 @@ const slashMenuPlugin = ViewPlugin.fromClass(class {
           trigger: ch,
           from: f,
           cursorLine: this.view.state.doc.lineAt(f).number,
-          coords: { left: 0, bottom: 0 },
+          coords: { left: 0, top: 0, bottom: 0 },
         }),
       })
       this.measureMenu(f)
@@ -166,6 +167,7 @@ const slashMenuPlugin = ViewPlugin.fromClass(class {
     const editorRect = this.view.dom.getBoundingClientRect()
     return {
       left: rect ? rect.left - editorRect.left : 0,
+      top: rect ? rect.top - editorRect.top : 0,
       bottom: rect ? rect.bottom - editorRect.top : 0,
     }
   }
@@ -209,6 +211,7 @@ export function slashMenuExtension() {
             cursorLine: line,
             coords: {
               left: rect ? rect.left - editorRect.left : 0,
+              top: rect ? rect.top - editorRect.top : 0,
               bottom: rect ? rect.bottom - editorRect.top : 0,
             },
           }),

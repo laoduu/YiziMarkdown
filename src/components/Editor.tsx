@@ -829,7 +829,7 @@ const Editor = forwardRef<EditorRef, EditorProps>(({ content, onChange, onSearch
   const { fontFamily, fontSize, lineHeight, currentTheme, isDark, showLineNumbers, wordWrap, spellCheck, liveAnimationMode, cursorStyle, mouseSpotlight, enabledPlugins, pluginConfigs, inlineAIShortcut } = useSettingsStore()
   const viewMode = externalViewMode ?? 'preview'
   const [slashMenuVisible, setSlashMenuVisible] = useState(false)
-  const [slashMenuCoords, setSlashMenuCoords] = useState({ left: 0, bottom: 0 })
+  const [slashMenuCoords, setSlashMenuCoords] = useState({ left: 0, top: 0, bottom: 0 })
   const [slashMenuQuery, setSlashMenuQuery] = useState('')
   const [selToolbar, setSelToolbar] = useState<SelectionToolbarInfo & { visible: boolean; formats: SelectionFormatId[] }>({
     visible: false, x: 0, y: 0, text: '', from: 0, to: 0, source: 'editor', formats: [],
