@@ -202,18 +202,18 @@ node scripts/check-themes.mjs --strict # 发布前自查，告警也算失败
 
 由 `check-themes.mjs` 第 4 项校验，**不一致直接构建失败**。
 
-### 3.3 主题清单（共 12 个正式主题）
+### 3.3 主题清单（共 13 个正式主题）
 
-`src-tauri/themes/` 下现有 12 个 CSS 文件，全部在 `builtin.json` 注册：
+`src-tauri/themes/` 下现有 13 个 CSS 文件，全部在 `builtin.json` 注册：
 
 ```
-academic    cyberpunk  liquidglass-prism  lychee   magazine  minimal
-mint        nature    sakura             typewriter  vibrant  violet
+academic    brocade   cyberpunk  liquidglass-prism  lychee   magazine  minimal
+mint        nature    sakura     typewriter         vibrant  violet
 ```
 
 **默认主题** = `liquidglass-prism`，由 `src/lib/themeOrder.ts` 的 `DEFAULT_THEME` 常量定义，并在工具栏 / 设置面板 / 演示主题菜单三个消费点统一排到列表**第一位**。
 
-> **开发用样本**：`scripts/theme-samples/` 保存了不在预设里的主题——`brocade`（纹路 / 流光验证样本）以及 2026-11 精简掉的 `facebook` / `tech` / `matrix` / `sunset`。它们不随包分发、不进运行时目录；旧存档选中时会在设置迁移里回退到最接近的保留主题（v28 brocade → 默认；v29 四个精简主题 → academic / cyberpunk / vibrant）。
+> **开发用样本**：`scripts/theme-samples/` 保存了 2026-11 精简掉的 `facebook` / `tech` / `matrix` / `sunset`。它们不随包分发、不进运行时目录；旧存档选中时会在设置迁移里回退到最接近的保留主题（v29：academic / cyberpunk / vibrant）。`brocade` 已在 v0.4.6 以「织锦黄」恢复为正式主题，不再属于样本。
 
 ---
 
@@ -605,7 +605,7 @@ App.tsx
 
 得到「冰蓝光带在状态栏上缓慢往复流动」的效果（`liquidglass-prism` 的招牌视觉）。
 
-> **已验证通路**：纹路 / 流光能力已经真实渲染验证（计算样式 + 像素差分，验证样本为 `scripts/theme-samples/brocade.css`（开发样本，不随包分发））。纹路是**纯 CSS 渐变**（`background-image` 接受渐变，不需要图片资源）。
+> **已验证通路**：纹路 / 流光能力已经真实渲染验证（计算样式 + 像素差分，正式主题「织锦黄」`brocade` 即为常驻样本）。纹路是**纯 CSS 渐变**（`background-image` 接受渐变，不需要图片资源）。
 
 ---
 
@@ -635,15 +635,15 @@ App.tsx
 | `--ease-standard` | `cubic-bezier(0.2, 0, 0, 1)` | 已声明，**待接入** |
 | `--ease-out` | `ease-out` | 已声明，**待接入** |
 
-**纹理预设**（供 deco 令牌引用；开发样本 `brocade` 已实际引用 grid / dots / paper 三种）：
+**纹理预设**（供 deco 令牌引用；正式主题「织锦黄」已实际引用 grid / dots / paper 三种）：
 
 | 令牌 | 效果 | 已被引用 |
 |------|------|:----:|
 | `--texture-none` | 无 | — |
-| `--texture-diagonal` | 135° 斜线 | —（样本用了自写的加粗版） |
-| `--texture-grid` | 网格 | ✓ 样本标签栏 |
-| `--texture-dots` | 圆点 | ✓ 样本侧栏 |
-| `--texture-paper` | 细横纹（纸感） | ✓ 样本状态栏 |
+| `--texture-diagonal` | 135° 斜线 | —（织锦黄用了自写的加粗版） |
+| `--texture-grid` | 网格 | ✓ 织锦黄标签栏 |
+| `--texture-dots` | 圆点 | ✓ 织锦黄侧栏 |
+| `--texture-paper` | 细横纹（纸感） | ✓ 织锦黄状态栏 |
 | `--texture-shine` | 100° 高光斜带 | — |
 
 #### 设计指引
@@ -975,7 +975,7 @@ h1 { /* … */ }
 
 ```bash
 node scripts/check-themes.mjs           # 默认：只让真 bug（1、4、7、8、9、10、11）失败
-node scripts/check-themes.mjs --strict  # 发布前自查：告警也算失败（当前 12 个主题全绿）
+node scripts/check-themes.mjs --strict  # 发布前自查：告警也算失败（当前 13 个主题全绿）
 node scripts/check-themes.mjs --quiet   # 只输出失败与统计
 ```
 
@@ -1460,7 +1460,7 @@ node scripts/check-themes.mjs --strict
 
 ### A.4 装饰层
 
-> 消费点齐全（四个区域的 deco + 两个区域的 sheen），已实际启用并经渲染验证（计算样式 + 像素差分；启用者为开发样本 `brocade`）。
+> 消费点齐全（四个区域的 deco + 两个区域的 sheen），已实际启用并经渲染验证（计算样式 + 像素差分；启用者为正式主题「织锦黄」`brocade`）。
 
 | 区域 | 令牌 | 默认 | 状态 |
 |------|------|------|:----:|
@@ -1479,7 +1479,7 @@ node scripts/check-themes.mjs --strict
 | `--shadow-1` / `--shadow-2` / `--shadow-3` | V | 三级阴影 | ○ 待接入 |
 | `--dur-fast` / `--dur-normal` / `--dur-slow` | S | `0.15s` / `0.25s` / `0.4s` | ○ 待接入 |
 | `--ease-standard` / `--ease-out` | V | 缓动函数 | ○ 待接入 |
-| `--texture-none` / `-diagonal` / `-grid` / `-dots` / `-paper` / `-shine` | V | 纹理预设 | ● grid/dots/paper 已验证（样本） |
+| `--texture-none` / `-diagonal` / `-grid` / `-dots` / `-paper` / `-shine` | V | 纹理预设 | ● grid/dots/paper 已用于织锦黄 |
 
 ### A.6 代码 / 语法令牌
 
@@ -1574,7 +1574,7 @@ node scripts/check-themes.mjs --strict
 
 | 文件 | 角色 |
 |------|------|
-| `src-tauri/themes/*.css` | 12 个预设主题实现（运行时唯一读取目录） |
+| `src-tauri/themes/*.css` | 13 个预设主题实现（运行时唯一读取目录） |
 | `src-tauri/themes/builtin.json` | 内置主题元数据注册表（16 条） |
 | `~/Documents/yizimarkdown/themes/themes.user.json` | 用户层元数据（改名 / 排序 / 隐藏 / override 基准） |
 | `~/Documents/yizimarkdown/themes/custom/` | 用户自建主题目录（自动发现，无需注册） |

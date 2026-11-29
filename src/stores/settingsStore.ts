@@ -527,11 +527,7 @@ export const useSettingsStore = create<SettingsState>()(
           // 普遍是「发送」，用它打开浮层违背惯性。历史值统一迁移为双击 Ctrl（功能保留），
           // 非法值回落到默认；「关闭」保持不变。
           if (state.inlineAIShortcut !== 'off') state.inlineAIShortcut = 'doubleCtrl'
-          // v28：brocade（织锦）从预设主题移出，仅作开发样本（scripts/theme-samples/）。
-          // 存档若还选着它，回退到默认主题，否则 read_theme_css 取不到文件、主题整块空白；
-          // 自定义主题的基底若是 brocade 同理回退（基底缺失会让整个自定义主题空白）。
-          if (state.currentTheme === 'brocade') state.currentTheme = DEFAULT_THEME
-          if (state.customCssBase === 'brocade') state.customCssBase = DEFAULT_THEME
+          // v28 曾把 brocade 回退到默认主题；v0.4.6「织锦黄」恢复为正式主题，旧存档直接保留。
           // v29：精简预设主题（facebook / tech / matrix / sunset 移出，移入 scripts/theme-samples/）。
           // 选中过被删主题的存档按「最接近的保留主题」回退，避免 read_theme_css 取不到文件而空白。
           const retiredThemes: Record<string, string> = {

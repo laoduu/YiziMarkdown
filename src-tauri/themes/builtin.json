@@ -42,6 +42,16 @@
       ]
     },
     {
+      "id": "brocade",
+      "file": "brocade.css",
+      "name": "织锦黄",
+      "desc": "织锦纹样、琥珀金线与米色纸面，东方锦缎质感",
+      "swatch": [
+        "#faf6ee",
+        "#a16207"
+      ]
+    },
+    {
       "id": "nature",
       "file": "nature.css",
       "name": "自然风",

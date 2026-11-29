@@ -15,7 +15,7 @@ YiziMarkdown ist ein plattformübergreifender Markdown-Editor mit dem Schreiben 
 
 Warum noch ein Markdown-Editor? Was der Markt bietet, sieht entweder wenig ansprechend aus oder ist mit Funktionen überladen; ein Werkzeug, das zugleich schlicht, schön und angenehm zu bedienen ist, ist schwer zu finden. So entstand YiziMarkdown, mit drei festen Grundsätzen: **schöne Oberfläche**, **starke Funktionen**, **vielfältige Szenarien**.
 
-Daraus wurde das heutige `YiziMarkdown`: `3 Betriebssysteme`, `7 Nutzungsmodi`, `16 Oberflächensprachen`, `12 helle und dunkle Themes`, `5 AI-Skills`, `7 Exportformate` – dazu innovative Funktionen wie der integrierte KI-Assistent, KI-Umschreiben direkt im Dokument und Cloud-Speicher sowie offene Dokumentation zu Themes, Skills und Präsentationen, mit der Sie sich ganz eigene Arbeitsweisen zusammenstellen können.
+Daraus wurde das heutige `YiziMarkdown`: `3 Betriebssysteme`, `7 Nutzungsmodi`, `16 Oberflächensprachen`, `13 helle und dunkle Themes`, `5 AI-Skills`, `7 Exportformate` – dazu innovative Funktionen wie der integrierte KI-Assistent, KI-Umschreiben direkt im Dokument und Cloud-Speicher sowie offene Dokumentation zu Themes, Skills und Präsentationen, mit der Sie sich ganz eigene Arbeitsweisen zusammenstellen können.
 
 Das ist längst kein einfacher Markdown-Editor mehr, sondern eine vielseitige Anwendung, die alle Ihre Dokument-Szenarien beim Schreiben, bei der Arbeit und im Alltag wirklich abdeckt.
 
@@ -270,7 +270,7 @@ Unter Einstellungen → Auswahlassistent lässt sich die Werkzeugleiste konfigur
 
 ### Themes und Aussehen
 
-- **12 integrierte Themes**: Liquid Glass Prism (Standard), Academic Blue, Vibrant Orange, Minimalistisch, Magazin, Natur, Minze, Litschi-Rot, Violett, Cyberpunk, Retro-Schreibmaschine, Kirschblütenrosa – jedes mit heller und dunkler Farbpalette
+- **13 integrierte Themes**: Liquid Glass Prism (Standard), Academic Blue, Vibrant Orange, Minimalistisch, Magazin, Brokatgelb, Natur, Minze, Litschi-Rot, Violett, Cyberpunk, Retro-Schreibmaschine, Kirschblütenrosa – jedes mit heller und dunkler Farbpalette
 - **Dunkel- / Hellmodus**: Umschalten mit einem Tastendruck (`F2`)
 - **Schriften anpassen**: Schrift, Größe und Zeilenhöhe getrennt für Quelltext und Vorschau
 - **Eigenes Theme**: unter Einstellungen → Aussehen → Benutzerdefiniertes CSS schreiben und speichern; auf Basis des aktuellen Themes entsteht ein „eigenes Theme“ – ein komplettes Theme einfügen oder nur einzelne Farben anpassen, wirkt sofort
@@ -326,12 +326,13 @@ YiziMarkdown/
 ├── docs/                   # Dokumentation (THEME-DESIGN-SPEC.md, Theme-Design-Spezifikation usw.)
 ├── user.css                # Eigene Benutzerstile
 ├── keybindings.json        # Tastenkürzel-Konfiguration
-├── themes/                 # Theme-CSS-Dateien
+├── themes/
 │   ├── liquidglass-prism.css # Liquid Glass Prism (Standard)
 │   ├── academic.css          # Academic Blue
 │   ├── vibrant.css           # Vibrant Orange
 │   ├── minimal.css           # Minimalistisch
 │   ├── magazine.css          # Magazin
+│   ├── brocade.css           # Brokatgelb
 │   ├── nature.css            # Natur
 │   ├── mint.css              # Minze
 │   ├── lychee.css            # Litschi-Rot

@@ -57,13 +57,12 @@ const globals = read('src/styles/globals.css')
 const globalsLight = varsOf(globals, ':root')
 const globalsDark = varsOf(globals, '\\.dark')
 
-test('主题清单与文件一一对应（brocade 已移出预设）', () => {
+test('主题清单与文件一一对应（含织锦黄 brocade）', () => {
   const files = readdirSync(ROOT).filter((f) => f.endsWith('.css')).sort()
-  assert.equal(files.length, 12)
+  assert.equal(files.length, 13)
   assert.deepEqual(files, manifest.themes.map((t) => t.file).sort())
-  assert.ok(!files.includes('brocade.css'))
-  // 开发样本仍在仓库里，但不随运行时目录分发
-  assert.ok(existsSync('scripts/theme-samples/brocade.css'))
+  assert.ok(files.includes('brocade.css'))
+  assert.ok(!existsSync('scripts/theme-samples/brocade.css'))
 })
 
 for (const theme of manifest.themes) {
@@ -151,8 +150,8 @@ for (const theme of manifest.themes) {
   })
 }
 
-test('brocade 样本保留纹路/流光能力且结构健康', () => {
-  const text = read('scripts/theme-samples/brocade.css')
+test('brocade 正式主题保留纹路/流光能力且结构健康', () => {
+  const text = read(`${ROOT}/brocade.css`)
   const rules = parseRules(text)
   for (const rule of rules) assert.ok(rule.body.trim(), `空规则：${rule.selector}`)
   assert.match(text, /-deco-image:/)

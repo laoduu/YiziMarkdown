@@ -4,19 +4,35 @@
 
 > **开发中**（2026-11-26 起）。用户向说明见 `docs/changelog/CHANGELOG-V0.4.6.md`，发布前再整理。
 
+### 织锦黄恢复为正式主题 + 单独校准（2026-11-30）
+
+**需求**
+- 恢复此前移出的织锦主题，作为正式预设，中文名「织锦黄」；今天其他主题的优化没有覆盖它，需要单独做一次完整校准。
+
+**实现**
+- `brocade.css` 从 `scripts/theme-samples/` 回到 `src-tauri/themes/`，在 `builtin.json` 注册为「织锦黄」，排杂志感之后；预览描述「锦缎纹样、琥珀金线」。
+- 保留纹路 / 流光（工具栏斜纹、标签网格、侧栏点阵、状态栏纸纹 + 两处金线扫光），强度略降（工具栏 12% → 8%），避免抢正文。
+- 令牌补齐：`--strong-color / --em-color / --marker-color / --inline-code-* / --code-pre-* / --table-head-fg / --on-accent` 亮暗各一套；亮色侧栏文字 `#6b6150`、代码注释 `#675e4c`，暗色侧栏 `#95886f`、注释 `#a2977d`，四项对比度门禁从失败转为通过。
+- 标题改用宋体类衬线栈（`--font-heading`），H1 2.35em 起逐级递减，与杂志感、打字机区分；正文仍为无衬线。
+- 设置迁移 v28 不再把 `brocade` 回退到默认主题（主题已恢复）；`themeTokens` 由 12 个主题改为 13 个，样本断言改为正式文件断言。
+- 官网主题墙、帮助页与 16 份 README / 欢迎文档 / 帮助文档 / 主题规范同步为 13 套。
+
+**验证**
+- `check-themes --strict` 0 失败 0 告警；`themeTokens` 通过。
+
 ### 官网主题截图与帮助文档同步（2026-11-30）
 
 **需求**
-- 官网主题墙/帮助页的截图还是旧配色（活力橙、荔枝红、薄荷冰沙、自然风、杂志感），樱花粉只有占位图；图片要求统一 WebP 以控制体积。
+- 官网主题墙/帮助页的截图还是旧配色（活力橙、荔枝红、薄荷冰沙、自然风、杂志感），樱花粉只有占位图；图片要求统一 WebP 以控制体积。首轮 1141×600 截图在宽屏下预览内容太少，需要提高窗口分辨率重拍。
 
 **实现**
-- 12 套主题全部按 v0.4.6 的实际配色重拍：欢迎文档 + 并排视图、侧栏大纲、窗口 1141×600，2× 渲染后用 ImageMagick 缩到 1141×600、WebP q82（单张约 56–63 KB）。
-- `website/assets/js/main.js` 主题墙改为当前 12 套与真实强调色/描述；帮助页主题卡换成新截图，删除临时占位 SVG。
-- 删除已下线主题的 4 张截图（facebook / matrix / sunset / tech），`website/screenshots/` 现在正好 12 张。
+- 13 套主题全部按 v0.4.6 的实际配色重拍：欢迎文档 + 并排视图、侧栏大纲、窗口 1920×1080，2× 渲染后用 ImageMagick 缩到 1920×1080、WebP q82（单张约 160–180 KB）。预览区从「标题 + 一段」扩展到「标题 + 四段正文 + 小标题 + 表头」，更适合宽屏展示。
+- `website/assets/js/main.js` 主题墙改为当前 13 套与真实强调色/描述；帮助页主题卡换成新截图，删除临时占位 SVG。
+- 删除已下线主题的 4 张截图（facebook / matrix / sunset / tech），`website/screenshots/` 现在正好 13 张。
 - 顺带修掉 `welcome.md` / `help.md` 里仍是 15 套的主题表与目录树（此前只同步了 README），并同步 `src-tauri` 副本。
 
 **验证**
-- `check-docs` / `check-docs-site` / `check-themes --strict` 通过；`npm test` 774 项、`tsc --noEmit`、`npm run build` 通过。
+- `check-docs` / `check-docs-site` / `check-themes --strict` 通过；`npm test`、`tsc --noEmit`、`npm run build` 通过。
 
 ### 划词工具条 / 文档内 AI 浮层跟随主题（2026-11-29）
 

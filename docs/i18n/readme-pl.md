@@ -15,7 +15,7 @@ YiziMarkdown to wieloplatformowy edytor Markdown skoncentrowany na pisaniu. Ten 
 
 Po co tworzyć kolejny edytor Markdown? Dostępne na rynku rozwiązania albo brzydko wyglądają, albo są przeładowane funkcjami — trudno znaleźć narzędzie, które łączy prostotę i estetykę z komfortem pracy. Tak powstał YiziMarkdown, wierny trzem zasadom: **ładny interfejs**, **mocne możliwości**, **wiele zastosowań**.
 
-Tak narodził się obecny `YiziMarkdown`, obejmujący `3 systemy`, `7 trybów pracy`, `16 języków interfejsu`, `12 jasnych i ciemnych motywów`, `5 umiejętności AI (Skill)`, `7 formatów eksportu`, a do tego nowatorskie funkcje, takie jak asystent AI, przepisywanie AI bezpośrednio w dokumencie i pamięć w chmurze, oraz otwartą dokumentację motywów, umiejętności i prezentacji — dzięki niej możesz zbudować jeszcze bardziej wyjątkowe doświadczenia.
+Tak narodził się obecny `YiziMarkdown`, obejmujący `3 systemy`, `7 trybów pracy`, `16 języków interfejsu`, `13 jasnych i ciemnych motywów`, `5 umiejętności AI (Skill)`, `7 formatów eksportu`, a do tego nowatorskie funkcje, takie jak asystent AI, przepisywanie AI bezpośrednio w dokumencie i pamięć w chmurze, oraz otwartą dokumentację motywów, umiejętności i prezentacji — dzięki niej możesz zbudować jeszcze bardziej wyjątkowe doświadczenia.
 
 To już nie jest zwykły edytor Markdown, ale naprawdę wszechstronna aplikacja obejmująca wiele scenariuszy dokumentów — w twórczości, pracy i życiu codziennym.
 
@@ -270,7 +270,7 @@ W Ustawieniach → Asystent zaznaczania skonfiguruj pasek: dodawaj, usuwaj i por
 
 ### Motywy i wygląd
 
-- **12 wbudowanych motywów**: Liquid Glass Prism (domyślny), Akademicki błękit, Żywiołowy oranż, Minimalistyczny, Magazynowy, Natura, Mięta, Czerwone liczi, Fiolet, Cyberpunk, Retro maszyna do pisania, Różowa sakura — każdy w jasnej i ciemnej wersji
+- **13 wbudowanych motywów**: Liquid Glass Prism (domyślny), Akademicki błękit, Żywiołowy oranż, Minimalistyczny, Magazynowy, Złoty brokat, Natura, Mięta, Czerwone liczi, Fiolet, Cyberpunk, Retro maszyna do pisania, Różowa sakura — każdy w jasnej i ciemnej wersji
 - **Tryb ciemny / jasny**: przełączanie jednym klawiszem (`F2`)
 - **Personalizacja czcionek**: osobne ustawienia czcionki, rozmiaru i interlinii dla źródła i podglądu
 - **Motyw własny**: napisz i zapisz CSS w Ustawienia → Wygląd → Własny CSS, a na bazie obecnego motywu powstanie „motyw własny” — można wkleić cały nowy motyw lub zmienić kilka kolorów; zapis działa natychmiast
@@ -326,12 +326,13 @@ YiziMarkdown/
 ├── docs/                   # Dokumentacja (THEME-DESIGN-SPEC.md, specyfikacja designu motywów itp.)
 ├── user.css                # Własne style użytkownika
 ├── keybindings.json        # Konfiguracja skrótów klawiszowych
-├── themes/                 # Pliki CSS motywów
+├── themes/
 │   ├── liquidglass-prism.css # Liquid Glass Prism (domyślny)
 │   ├── academic.css          # Akademicki błękit
 │   ├── vibrant.css           # Żywiołowy oranż
 │   ├── minimal.css           # Minimalistyczny
 │   ├── magazine.css          # Magazynowy
+│   ├── brocade.css           # Złoty brokat
 │   ├── nature.css            # Natura
 │   ├── mint.css              # Mięta
 │   ├── lychee.css            # Czerwone liczi

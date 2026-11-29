@@ -9,7 +9,7 @@
     <meta name="author" content="YiziPaper">
     <meta name="robots" content="index, follow">
     <meta name="docs-src" content="docs/THEME-DESIGN-SPEC.md">
-    <meta name="docs-hash" content="1669aa831a718bc8e549f1521ff7c7c5ed7cf5fd763f562a624c5aa07d3c7bf4">
+    <meta name="docs-hash" content="d69e40ca0de172a8fea5f58be62b487bc0164bbb67f25c57fc85e7cc0a7a50de">
     <link rel="canonical" href="https://md.yizigpt.com/theme-spec.html">
 
     <!-- Open Graph -->
@@ -312,15 +312,15 @@ node scripts/check-themes.mjs --strict # 发布前自查，告警也算失败
 </code></pre>
 <p>由 <code>check-themes.mjs</code> 第 4 项校验，<strong>不一致直接构建失败</strong>。</p>
 </div>
-<div class="help-sub" id="33-主题清单共-12-个正式主题" data-kw="3.3 主题清单（共 12 个正式主题） src-tauri/themes/ 下现有 12 个 CSS 文件，全部在 builtin.json 注册： academic cyberpunk liquidglass-prism lychee magazine minimal mint nature sakura typewriter vibrant violet 默认主题 = liquidglass-prism ，由 src/lib/themeOrder.ts 的 DEFAULT_THEME 常量定义，并在工具栏 /">
-<h3>3.3 主题清单（共 12 个正式主题）</h3>
-<p><code>src-tauri/themes/</code> 下现有 12 个 CSS 文件，全部在 <code>builtin.json</code> 注册：</p>
-<pre><code>academic    cyberpunk  liquidglass-prism  lychee   magazine  minimal
-mint        nature    sakura             typewriter  vibrant  violet
+<div class="help-sub" id="33-主题清单共-13-个正式主题" data-kw="3.3 主题清单（共 13 个正式主题） src-tauri/themes/ 下现有 13 个 CSS 文件，全部在 builtin.json 注册： academic brocade cyberpunk liquidglass-prism lychee magazine minimal mint nature sakura typewriter vibrant violet 默认主题 = liquidglass-prism ，由 src/lib/themeOrder.ts 的 DEFAULT_THEME 常量定义">
+<h3>3.3 主题清单（共 13 个正式主题）</h3>
+<p><code>src-tauri/themes/</code> 下现有 13 个 CSS 文件，全部在 <code>builtin.json</code> 注册：</p>
+<pre><code>academic    brocade   cyberpunk  liquidglass-prism  lychee   magazine  minimal
+mint        nature    sakura     typewriter         vibrant  violet
 </code></pre>
 <p><strong>默认主题</strong> = <code>liquidglass-prism</code>，由 <code>src/lib/themeOrder.ts</code> 的 <code>DEFAULT_THEME</code> 常量定义，并在工具栏 / 设置面板 / 演示主题菜单三个消费点统一排到列表<strong>第一位</strong>。</p>
 <blockquote>
-<p><strong>开发用样本</strong>：<code>scripts/theme-samples/</code> 保存了不在预设里的主题——<code>brocade</code>（纹路 / 流光验证样本）以及 2026-11 精简掉的 <code>facebook</code> / <code>tech</code> / <code>matrix</code> / <code>sunset</code>。它们不随包分发、不进运行时目录；旧存档选中时会在设置迁移里回退到最接近的保留主题（v28 brocade → 默认；v29 四个精简主题 → academic / cyberpunk / vibrant）。</p>
+<p><strong>开发用样本</strong>：<code>scripts/theme-samples/</code> 保存了 2026-11 精简掉的 <code>facebook</code> / <code>tech</code> / <code>matrix</code> / <code>sunset</code>。它们不随包分发、不进运行时目录；旧存档选中时会在设置迁移里回退到最接近的保留主题（v29：academic / cyberpunk / vibrant）。<code>brocade</code> 已在 v0.4.6 以「织锦黄」恢复为正式主题，不再属于样本。</p>
 </blockquote>
 </div>
 </section>
@@ -1261,7 +1261,7 @@ mint        nature    sakura             typewriter  vibrant  violet
 </code></pre>
 <p>得到「冰蓝光带在状态栏上缓慢往复流动」的效果（<code>liquidglass-prism</code> 的招牌视觉）。</p>
 <blockquote>
-<p><strong>已验证通路</strong>：纹路 / 流光能力已经真实渲染验证（计算样式 + 像素差分，验证样本为 <code>scripts/theme-samples/brocade.css</code>（开发样本，不随包分发））。纹路是<strong>纯 CSS 渐变</strong>（<code>background-image</code> 接受渐变，不需要图片资源）。</p>
+<p><strong>已验证通路</strong>：纹路 / 流光能力已经真实渲染验证（计算样式 + 像素差分，正式主题「织锦黄」<code>brocade</code> 即为常驻样本）。纹路是<strong>纯 CSS 渐变</strong>（<code>background-image</code> 接受渐变，不需要图片资源）。</p>
 </blockquote>
 </div>
 <div class="help-sub" id="65-效果令牌effect" data-kw="6.5 效果令牌（Effect） 定义 统一阴影、动效节奏、纹理预设，让主题能整体调节「软硬感」与「快慢感」。 令牌清单 阴影 ： 令牌 默认值 当前状态 --shadow-1 0 1px 3px rgba(0,0,0,0.08) 已声明， 待接入 （尚无 UI 消费点） --shadow-2 0 8px 24px rgba(0,0,0,0.16) 已声明， 待接入 --shadow-3 0 25px 60px rgba(0,0,0,0.25), 0 8px 20px rgba(0,0,0,0.1) 已声明， 待接">
@@ -1333,7 +1333,7 @@ mint        nature    sakura             typewriter  vibrant  violet
 </tr>
 </tbody>
 </table></div>
-<p><strong>纹理预设</strong>（供 deco 令牌引用；开发样本 <code>brocade</code> 已实际引用 grid / dots / paper 三种）：</p>
+<p><strong>纹理预设</strong>（供 deco 令牌引用；正式主题「织锦黄」已实际引用 grid / dots / paper 三种）：</p>
 <div class="help-table-wrap"><table class="docs-table">
 <thead>
 <tr>
@@ -1351,22 +1351,22 @@ mint        nature    sakura             typewriter  vibrant  violet
 <tr>
 <td><code>--texture-diagonal</code></td>
 <td>135° 斜线</td>
-<td style="text-align:center">—（样本用了自写的加粗版）</td>
+<td style="text-align:center">—（织锦黄用了自写的加粗版）</td>
 </tr>
 <tr>
 <td><code>--texture-grid</code></td>
 <td>网格</td>
-<td style="text-align:center">✓ 样本标签栏</td>
+<td style="text-align:center">✓ 织锦黄标签栏</td>
 </tr>
 <tr>
 <td><code>--texture-dots</code></td>
 <td>圆点</td>
-<td style="text-align:center">✓ 样本侧栏</td>
+<td style="text-align:center">✓ 织锦黄侧栏</td>
 </tr>
 <tr>
 <td><code>--texture-paper</code></td>
 <td>细横纹（纸感）</td>
-<td style="text-align:center">✓ 样本状态栏</td>
+<td style="text-align:center">✓ 织锦黄状态栏</td>
 </tr>
 <tr>
 <td><code>--texture-shine</code></td>
@@ -2092,11 +2092,11 @@ h1 { /* … */ }
 </div>
 </section>
 
-<section class="help-section" id="8-校验门禁check-themes-十一项检查" data-icon="workflow" data-kw="8. 校验门禁：check-themes 十一项检查 scripts/check-themes.mjs 把「靠肉眼发现」变成「构建时失败」。 node scripts/check-themes.mjs # 默认：只让真 bug（1、4、7、8、9、10、11）失败 node scripts/check-themes.mjs --strict # 发布前自查：告警也算失败（当前 12 个主题全绿） node scripts/check-themes.mjs --quiet # 只输出失败与统计 # 检查 级别 含义 ">
+<section class="help-section" id="8-校验门禁check-themes-十一项检查" data-icon="workflow" data-kw="8. 校验门禁：check-themes 十一项检查 scripts/check-themes.mjs 把「靠肉眼发现」变成「构建时失败」。 node scripts/check-themes.mjs # 默认：只让真 bug（1、4、7、8、9、10、11）失败 node scripts/check-themes.mjs --strict # 发布前自查：告警也算失败（当前 13 个主题全绿） node scripts/check-themes.mjs --quiet # 只输出失败与统计 # 检查 级别 含义 ">
 <h2><a class="anchor" href="#8-校验门禁check-themes-十一项检查">#</a>8. 校验门禁：check-themes 十一项检查</h2>
 <p><code>scripts/check-themes.mjs</code> 把「靠肉眼发现」变成「构建时失败」。</p>
 <pre><code class="language-bash">node scripts/check-themes.mjs           # 默认：只让真 bug（1、4、7、8、9、10、11）失败
-node scripts/check-themes.mjs --strict  # 发布前自查：告警也算失败（当前 12 个主题全绿）
+node scripts/check-themes.mjs --strict  # 发布前自查：告警也算失败（当前 13 个主题全绿）
 node scripts/check-themes.mjs --quiet   # 只输出失败与统计
 </code></pre>
 <div class="help-table-wrap"><table class="docs-table docs-table--nowrap-first">
@@ -3003,10 +3003,10 @@ node scripts/check-themes.mjs --quiet   # 只输出失败与统计
 </tbody>
 </table></div>
 </div>
-<div class="help-sub" id="a4-装饰层" data-kw="A.4 装饰层 消费点齐全（四个区域的 deco + 两个区域的 sheen），已实际启用并经渲染验证（计算样式 + 像素差分；启用者为开发样本 brocade ）。 区域 令牌 默认 状态 toolbar --toolbar-deco-image / -size / -repeat / -blend none / auto / repeat / normal ● 已验证 toolbar --toolbar-sheen-image / -size / -anim none / 200% 100% / none ● ">
+<div class="help-sub" id="a4-装饰层" data-kw="A.4 装饰层 消费点齐全（四个区域的 deco + 两个区域的 sheen），已实际启用并经渲染验证（计算样式 + 像素差分；启用者为正式主题「织锦黄」 brocade ）。 区域 令牌 默认 状态 toolbar --toolbar-deco-image / -size / -repeat / -blend none / auto / repeat / normal ● 已验证 toolbar --toolbar-sheen-image / -size / -anim none / 200% 100% / no">
 <h3>A.4 装饰层</h3>
 <blockquote>
-<p>消费点齐全（四个区域的 deco + 两个区域的 sheen），已实际启用并经渲染验证（计算样式 + 像素差分；启用者为开发样本 <code>brocade</code>）。</p>
+<p>消费点齐全（四个区域的 deco + 两个区域的 sheen），已实际启用并经渲染验证（计算样式 + 像素差分；启用者为正式主题「织锦黄」<code>brocade</code>）。</p>
 </blockquote>
 <div class="help-table-wrap"><table class="docs-table docs-table--nowrap-first">
 <thead>
@@ -3097,7 +3097,7 @@ node scripts/check-themes.mjs --quiet   # 只输出失败与统计
 <td><code>--texture-none</code> / <code>-diagonal</code> / <code>-grid</code> / <code>-dots</code> / <code>-paper</code> / <code>-shine</code></td>
 <td style="text-align:center">V</td>
 <td>纹理预设</td>
-<td style="text-align:center">● grid/dots/paper 已验证（样本）</td>
+<td style="text-align:center">● grid/dots/paper 已用于织锦黄</td>
 </tr>
 </tbody>
 </table></div>
@@ -3506,7 +3506,7 @@ node scripts/check-themes.mjs --quiet   # 只输出失败与统计
 </div>
 </section>
 
-<section class="help-section" id="附录-b相关文件索引" data-icon="folder-open" data-kw="附录 B：相关文件索引 文件 角色 src-tauri/themes/*.css 12 个预设主题实现（运行时唯一读取目录） src-tauri/themes/builtin.json 内置主题元数据注册表（16 条） ~/Documents/yizimarkdown/themes/themes.user.json 用户层元数据（改名 / 排序 / 隐藏 / override 基准） ~/Documents/yizimarkdown/themes/custom/ 用户自建主题目录（自动发现，无需注册） ~/Docu">
+<section class="help-section" id="附录-b相关文件索引" data-icon="folder-open" data-kw="附录 B：相关文件索引 文件 角色 src-tauri/themes/*.css 13 个预设主题实现（运行时唯一读取目录） src-tauri/themes/builtin.json 内置主题元数据注册表（16 条） ~/Documents/yizimarkdown/themes/themes.user.json 用户层元数据（改名 / 排序 / 隐藏 / override 基准） ~/Documents/yizimarkdown/themes/custom/ 用户自建主题目录（自动发现，无需注册） ~/Docu">
 <h2><a class="anchor" href="#附录-b相关文件索引">#</a>附录 B：相关文件索引</h2>
 <div class="help-table-wrap"><table class="docs-table">
 <thead>
@@ -3518,7 +3518,7 @@ node scripts/check-themes.mjs --quiet   # 只输出失败与统计
 <tbody>
 <tr>
 <td><code>src-tauri/themes/*.css</code></td>
-<td>12 个预设主题实现（运行时唯一读取目录）</td>
+<td>13 个预设主题实现（运行时唯一读取目录）</td>
 </tr>
 <tr>
 <td><code>src-tauri/themes/builtin.json</code></td>

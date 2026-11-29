@@ -15,7 +15,7 @@ O YiziMarkdown é um editor Markdown multiplataforma centrado na escrita. Um mes
 
 Por que criar outro editor Markdown? As opções do mercado ou não são agradáveis aos olhos, ou são carregadas e inchadas de recursos, e é difícil achar uma ferramenta que combine simplicidade, beleza e uma experiência de uso fluida. Foi assim que nasceu o YiziMarkdown, com três compromissos firmes: **interface bonita**, **recursos poderosos** e **muitos cenários de uso**.
 
-Assim chegamos ao `YiziMarkdown` de hoje: `3 sistemas`, `7 modos de uso`, `16 idiomas de interface`, `12 temas claros e escuros`, `5 Skills de IA` e `7 formatos de exportação`. Além disso, traz recursos inovadores como o assistente de IA, a reescrita com IA direto no documento e o armazenamento na nuvem, junto com documentação aberta sobre temas, skills e apresentações, para você construir experiências de uso ainda mais singulares.
+Assim chegamos ao `YiziMarkdown` de hoje: `3 sistemas`, `7 modos de uso`, `16 idiomas de interface`, `13 temas claros e escuros`, `5 Skills de IA` e `7 formatos de exportação`. Além disso, traz recursos inovadores como o assistente de IA, a reescrita com IA direto no documento e o armazenamento na nuvem, junto com documentação aberta sobre temas, skills e apresentações, para você construir experiências de uso ainda mais singulares.
 
 Isto já não é um editor Markdown simples, mas um aplicativo versátil, capaz de cobrir de verdade os mais diversos cenários de documentos na sua criação, no trabalho e na vida.
 
@@ -270,7 +270,7 @@ Em Configurações → Assistente de seleção, configure a barra: adicione, rem
 
 ### Temas e aparência
 
-- **12 temas integrados**: Prism de vidro líquido (padrão), Azul acadêmico, Laranja vibrante, Minimalista, Revista, Natureza, Menta gelada, Vermelho lichia, Violeta, Cyberpunk, Máquina de escrever retrô, Rosa cerejeira; cada um com paleta clara e escura
+- **13 temas integrados**: Prism de vidro líquido (padrão), Azul acadêmico, Laranja vibrante, Minimalista, Revista, Amarelo brocado, Natureza, Menta gelada, Vermelho lichia, Violeta, Cyberpunk, Máquina de escrever retrô, Rosa cerejeira; cada um com paleta clara e escura
 - **Modo escuro / claro**: alternância com uma tecla (`F2`)
 - **Personalização de fontes**: fonte, tamanho e altura da linha configurados separadamente para código e pré-visualização
 - **Tema personalizado**: escreva CSS em Configurações → Aparência → CSS personalizado e salve; um «tema personalizado» é gerado sobre o tema atual, seja colando um tema inteiro, seja ajustando só algumas cores, com efeito imediato
@@ -326,12 +326,13 @@ YiziMarkdown/
 ├── docs/                   # Documentação (THEME-DESIGN-SPEC.md, especificação de design de temas, etc.)
 ├── user.css                # Estilos personalizados do usuário
 ├── keybindings.json        # Configuração de atalhos
-├── themes/                 # Arquivos CSS de temas
+├── themes/
 │   ├── liquidglass-prism.css # Prism de vidro líquido (padrão)
 │   ├── academic.css          # Azul acadêmico
 │   ├── vibrant.css           # Laranja vibrante
 │   ├── minimal.css           # Minimalista
 │   ├── magazine.css          # Revista
+│   ├── brocade.css           # Amarelo brocado
 │   ├── nature.css            # Natureza
 │   ├── mint.css              # Menta gelada
 │   ├── lychee.css            # Vermelho lichia
