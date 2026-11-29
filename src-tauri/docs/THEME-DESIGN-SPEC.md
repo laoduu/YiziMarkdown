@@ -635,15 +635,15 @@ App.tsx
 | `--ease-standard` | `cubic-bezier(0.2, 0, 0, 1)` | 已声明，**待接入** |
 | `--ease-out` | `ease-out` | 已声明，**待接入** |
 
-**纹理预设**（供 deco 令牌引用；正式主题「织锦黄」已实际引用 grid / dots / paper 三种）：
+**纹理预设**（供 deco 令牌引用；正式主题「织锦黄」只在标题栏使用自写斜纹与流光，其余区域保持纯色）：
 
 | 令牌 | 效果 | 已被引用 |
 |------|------|:----:|
 | `--texture-none` | 无 | — |
 | `--texture-diagonal` | 135° 斜线 | —（织锦黄用了自写的加粗版） |
-| `--texture-grid` | 网格 | ✓ 织锦黄标签栏 |
-| `--texture-dots` | 圆点 | ✓ 织锦黄侧栏 |
-| `--texture-paper` | 细横纹（纸感） | ✓ 织锦黄状态栏 |
+| `--texture-grid` | 网格 | — |
+| `--texture-dots` | 圆点 | — |
+| `--texture-paper` | 细横纹（纸感） | — |
 | `--texture-shine` | 100° 高光斜带 | — |
 
 #### 设计指引

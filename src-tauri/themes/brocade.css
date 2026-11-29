@@ -4,12 +4,9 @@
    视觉语言：米白纸底 + 金线，暗色为深棕底 + 暖金。
    纹路（background-image，纯 CSS 渐变，不需要图片）：
      · 顶部工具栏 —— 自定义斜纹（2px/10px，8% currentColor）
-     · 标签栏     —— 预设 --texture-grid（网格）
-     · 侧边栏     —— 预设 --texture-dots（点阵）
-     · 状态栏     —— 预设 --texture-paper（细横纹，纸感）
    流光（区域 ::after 层，z-index:1，内容之上、菜单之下）：
      · 工具栏 —— 金线左→右扫过（deco-sweep）
-     · 状态栏 —— 金线右→左扫过（deco-sweep-back）
+   侧栏、标签栏与状态栏保持纯色，只留标题栏的纹路与色彩动画。
    颜色一律走令牌；结构性装饰只保留字号 / 间距 / 字族 / 伪元素。
    ═══════════════════════════════════════════════════════════════ */
 
@@ -84,33 +81,14 @@
   --code-function: #854d0e;
   --code-comment: #675e4c;
 
-  /* ── 纹路（与明暗无关：用 currentColor 派生，自动跟随各区域文字色） ── */
-  /* 工具栏：自定义斜纹，比 --texture-diagonal 更粗更实，作为「栏头花纹」的直观样本 */
+  /* ── 纹路（仅标题栏；currentColor 自动跟随明暗文字色） ── */
   --toolbar-deco-image: repeating-linear-gradient(135deg,
       color-mix(in srgb, currentColor 8%, transparent) 0 2px, transparent 2px 10px);
   --toolbar-deco-size: auto;
   --toolbar-deco-repeat: repeat;
   --toolbar-deco-blend: normal;
 
-  /* 标签栏：预设网格 */
-  --tabbar-deco-image: var(--texture-grid);
-  --tabbar-deco-size: auto;
-  --tabbar-deco-repeat: repeat;
-  --tabbar-deco-blend: normal;
-
-  /* 侧栏：预设点阵（径向渐变不自重复 ⇒ 必须给 size 才会平铺成点阵） */
-  --sidebar-deco-image: var(--texture-dots);
-  --sidebar-deco-size: 12px 12px;
-  --sidebar-deco-repeat: repeat;
-  --sidebar-deco-blend: normal;
-
-  /* 状态栏：预设纸感细横纹 */
-  --statusbar-deco-image: var(--texture-paper);
-  --statusbar-deco-size: auto;
-  --statusbar-deco-repeat: repeat;
-  --statusbar-deco-blend: normal;
-
-  /* ── 流光（两端必须透明，否则扫过时会看到硬边） ── */
+  /* ── 流光（仅标题栏；两端必须透明，否则扫过时会看到硬边） ── */
   --toolbar-sheen-image: linear-gradient(90deg,
       rgba(234, 179, 8, 0) 0%,
       rgba(234, 179, 8, 0.28) 35%,
@@ -118,14 +96,6 @@
       rgba(161, 98, 7, 0) 100%);
   --toolbar-sheen-size: 200% 100%;
   --toolbar-sheen-anim: deco-sweep 16s ease-in-out infinite;
-
-  --statusbar-sheen-image: linear-gradient(90deg,
-      rgba(240, 200, 96, 0) 0%,
-      rgba(240, 200, 96, 0.34) 40%,
-      rgba(224, 176, 64, 0.38) 60%,
-      rgba(202, 138, 4, 0) 100%);
-  --statusbar-sheen-size: 200% 100%;
-  --statusbar-sheen-anim: deco-sweep-back 18s ease-in-out infinite;
 
   /* 形状与字体（与明暗无关，只写一次即正确） */
   --border-radius: 10px;
@@ -212,12 +182,6 @@
       rgba(240, 200, 96, 0.26) 35%,
       rgba(224, 176, 64, 0.30) 55%,
       rgba(224, 176, 64, 0) 100%);
-
-  --statusbar-sheen-image: linear-gradient(90deg,
-      rgba(240, 200, 96, 0) 0%,
-      rgba(240, 200, 96, 0.36) 40%,
-      rgba(224, 176, 64, 0.40) 60%,
-      rgba(202, 138, 4, 0) 100%);
 
   --on-accent: #000000;
 }
