@@ -2046,6 +2046,35 @@ const Editor = forwardRef<EditorRef, EditorProps>(({ content, onChange, onSearch
     return () => cancelAnimationFrame(raf)
   }, [livePageFrame, viewMode])
 
+  // 工作区模式下，行号列要顶满编辑区上下；容器左侧的白色补条需要知道 gutter 实际宽度。
+  useEffect(() => {
+    const host = editorRef.current
+    if (!host) return
+    let observer: ResizeObserver | null = null
+    let raf = 0
+    let tries = 0
+    const update = () => {
+      const gutter = host.querySelector<HTMLElement>('.cm-gutters')
+      host.style.setProperty('--live-gutter-width', `${gutter ? Math.ceil(gutter.getBoundingClientRect().width) : 0}px`)
+    }
+    const attach = () => {
+      const gutter = host.querySelector<HTMLElement>('.cm-gutters')
+      if (!gutter) {
+        // CodeMirror 的 DOM 在本组件的挂载 effect 里创建，可能晚一帧才出现。
+        if (tries++ < 60) raf = requestAnimationFrame(attach)
+        return
+      }
+      update()
+      observer = new ResizeObserver(update)
+      observer.observe(gutter)
+    }
+    attach()
+    return () => {
+      cancelAnimationFrame(raf)
+      observer?.disconnect()
+    }
+  }, [livePageFrame, viewMode, showLineNumbers, fontSize, fontFamily])
+
   // 主题/明暗变化：Mermaid widget 的 SVG 颜色是渲染时写死的，必须强制重建。
   useEffect(() => {
     const view = viewRef.current
@@ -2396,7 +2425,7 @@ const Editor = forwardRef<EditorRef, EditorProps>(({ content, onChange, onSearch
     <div className="editor-container h-full flex flex-col">
       <div className="flex-1 overflow-hidden flex relative">
         {/* 编辑器面板：永远挂载，用flex比例控制显隐 */}
-        <div ref={editorRef} data-animation={liveAnimationMode} data-cursor={cursorStyle} data-workspace={livePageFrame && viewMode === 'live' ? 'true' : undefined} className="cm-editor-container" style={{ flex: viewMode === 'split' ? '1 1 0%' : (viewMode === 'edit' || viewMode === 'live') ? '1 1 100%' : '0 0 0%', minHeight: 0, overflow: viewMode === 'preview' ? 'hidden' : 'visible', width: viewMode === 'preview' ? 0 : undefined, pointerEvents: viewMode === 'preview' ? 'none' : 'auto' }} />
+        <div ref={editorRef} data-animation={liveAnimationMode} data-cursor={cursorStyle} data-workspace={livePageFrame && viewMode === 'live' ? 'true' : undefined} data-line-numbers={showLineNumbers ? 'true' : undefined} className="cm-editor-container" style={{ flex: viewMode === 'split' ? '1 1 0%' : (viewMode === 'edit' || viewMode === 'live') ? '1 1 100%' : '0 0 0%', minHeight: 0, overflow: viewMode === 'preview' ? 'hidden' : 'visible', width: viewMode === 'preview' ? 0 : undefined, pointerEvents: viewMode === 'preview' ? 'none' : 'auto' }} />
         {/* 分割线 */}
         {viewMode === 'split' && <div style={{ width: 1, flexShrink: 0, background: 'var(--editor-border)' }} />}
         {/* 斜杠菜单 */}
