@@ -1,25 +1,25 @@
-/* 樱花粉 — 柔亮清甜的樱花粉（令牌化主题：颜色走令牌，选择器只留结构性装饰） */
+/* 樱花粉 — 柔亮樱花粉，轻盈清甜（令牌化主题：颜色走令牌，选择器只留结构性装饰） */
 
 :root.theme-sakura {
-  --editor-bg: #FFFAFC;
+  --editor-bg: #FFFFFF;
   --editor-text: #2E1220;
-  --editor-accent: #D4246F;
-  --editor-border: #F6D5E6;
+  --editor-accent: #D6336C;
+  --editor-border: #F6D3E4;
   --toc-bg: color-mix(in srgb, var(--editor-surface) 55%, transparent);
   --toc-border: 1px solid var(--editor-border);
   --editor-surface: #FCE7F3;
-  --editor-hover: #FADCEB;
+  --editor-hover: #FAD9EA;
   --editor-selection-bg: color-mix(in srgb, var(--editor-accent) 20%, transparent);
-  --editor-cursor: #D4246F;
-  --editor-h1: #d4246f;
-  --editor-h2: #c32267;
-  --editor-h3: #b3205f;
-  --editor-h4: #9f1e56;
-  --editor-h5: #881c4b;
-  --editor-h6: #701940;
+  --editor-cursor: #D6336C;
+  --editor-h1: #d6336c;
+  --editor-h2: #c53064;
+  --editor-h3: #b42c5d;
+  --editor-h4: #a02854;
+  --editor-h5: #892449;
+  --editor-h6: #711f3e;
   --sidebar-bg: #FCE7F3;
   --sidebar-text: #7A3355;
-  --statusbar-bg: #D4246F;
+  --statusbar-bg: #D6336C;
   --statusbar-text: #ffffff;
   --font-mono: 'JetBrains Mono', 'Fira Code', Consolas, monospace;
   --border-radius: 8px;
@@ -27,11 +27,11 @@
   --quote-fg: #7A3355;
   --strong-color: #2E1220;
   --em-color: #8A4A66;
-  --link-color: #D4246F;
-  --marker-color: #D4246F;
-  --inline-code-fg: #D4246F;
+  --link-color: #D6336C;
+  --marker-color: #D6336C;
+  --inline-code-fg: #D6336C;
   --inline-code-bg: color-mix(in srgb, var(--editor-accent) 10%, var(--editor-surface));
-  --inline-code-border: #F6D5E6;
+  --inline-code-border: #F6D3E4;
   --code-pre-bg: #FCE7F3;
   --code-pre-fg: #2E1220;
   --table-head-bg: color-mix(in srgb, var(--editor-accent) 8%, var(--editor-surface));
@@ -42,20 +42,20 @@
 :root.theme-sakura.dark {
   --editor-bg: #1A1016;
   --editor-text: #F0D9E4;
-  --editor-accent: #F472B6;
+  --editor-accent: #F9A8D4;
   --editor-border: #3D2430;
   --toc-bg: color-mix(in srgb, var(--editor-surface) 55%, transparent);
   --toc-border: 1px solid var(--editor-border);
   --editor-surface: #24151D;
   --editor-hover: #2F1B25;
   --editor-selection-bg: color-mix(in srgb, var(--editor-accent) 30%, transparent);
-  --editor-cursor: #F472B6;
-  --editor-h1: #f472b6;
-  --editor-h2: #f47cbb;
-  --editor-h3: #f387bf;
-  --editor-h4: #f393c5;
-  --editor-h5: #f2a1cb;
-  --editor-h6: #f2b0d2;
+  --editor-cursor: #F9A8D4;
+  --editor-h1: #f9a8d4;
+  --editor-h2: #f8add6;
+  --editor-h3: #f7b2d7;
+  --editor-h4: #f6b8d9;
+  --editor-h5: #f5bfdb;
+  --editor-h6: #f4c5de;
   --sidebar-bg: #20121A;
   --sidebar-text: #C48BA6;
   --statusbar-bg: #2F1B25;
@@ -66,9 +66,9 @@
   --quote-fg: #C48BA6;
   --strong-color: #F0D9E4;
   --em-color: #C99AB0;
-  --link-color: #F472B6;
-  --marker-color: #F472B6;
-  --inline-code-fg: #F472B6;
+  --link-color: #F9A8D4;
+  --marker-color: #F9A8D4;
+  --inline-code-fg: #F9A8D4;
   --inline-code-bg: color-mix(in srgb, var(--editor-accent) 10%, var(--editor-surface));
   --inline-code-border: #3D2430;
   --code-pre-bg: #24151D;

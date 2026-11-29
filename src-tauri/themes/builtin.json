@@ -45,10 +45,10 @@
       "id": "nature",
       "file": "nature.css",
       "name": "自然风",
-      "desc": "柔和舒适的森林绿调",
+      "desc": "深林绿意，沉静专注",
       "swatch": [
-        "#f5f2eb",
-        "#4a7c59"
+        "#eef5ee",
+        "#166534"
       ]
     },
     {
@@ -65,10 +65,10 @@
       "id": "lychee",
       "file": "lychee.css",
       "name": "荔枝红",
-      "desc": "荔枝玫瑰红，清透鲜活",
+      "desc": "鲜亮荔枝红，热烈有生命力",
       "swatch": [
-        "#fff5f7",
-        "#be123c"
+        "#fff5f5",
+        "#c8102e"
       ]
     },
     {
@@ -115,10 +115,10 @@
       "id": "sakura",
       "file": "sakura.css",
       "name": "樱花粉",
-      "desc": "柔亮清甜的樱花粉",
+      "desc": "柔亮樱花粉，轻盈清甜",
       "swatch": [
-        "#fffafc",
-        "#d4246f"
+        "#ffffff",
+        "#d6336c"
       ]
     }
   ]
