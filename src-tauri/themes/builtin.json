@@ -34,7 +34,7 @@
     {
       "id": "magazine",
       "file": "magazine.css",
-      "name": "墨红",
+      "name": "杂志感",
       "desc": "白纸、衬线标题与酒红墨色，杂志排版气质",
       "swatch": [
         "#fbfbf9",
@@ -104,11 +104,11 @@
     {
       "id": "typewriter",
       "file": "typewriter.css",
-      "name": "墨蓝",
-      "desc": "米黄稿纸、蓝黑墨带与等宽字，打字稿气质",
+      "name": "复古打字机",
+      "desc": "米黄稿纸、金棕墨带与等宽字，打字稿气质",
       "swatch": [
-        "#f2e7d3",
-        "#2f4858"
+        "#f5f0e8",
+        "#8b6914"
       ]
     },
     {
