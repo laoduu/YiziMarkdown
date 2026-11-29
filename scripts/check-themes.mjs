@@ -43,7 +43,8 @@ const JS_INJECTED = new Map([
   ['--cursor-text', 'themeCursor.ts'],
   ['--preview-font-size', 'App.tsx'],
   ['--preview-line-height', 'App.tsx'],
-  ['--font-mono', 'App.tsx（编辑器字体设置）'],
+  // --font-mono 由 globals.css 声明并由主题覆盖；App 刻意不写它（会破坏代码等宽），
+  // 早期清单把它记成「App.tsx 注入」是错的，这里不再列入 JS_INJECTED。
 ])
 
 /** 与明暗模式无关的变量：只定义一次就是正确的，不该按"亮/暗各一次"去要求。

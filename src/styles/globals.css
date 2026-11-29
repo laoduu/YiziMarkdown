@@ -18,6 +18,9 @@
   --editor-cursor: #0066cc;
   --sidebar-bg: #fafafa;
   --sidebar-text: #666666;
+  /* 划词助手浮动工具栏：用户明确确认的**有意设计** —— 明暗无关，始终沿用亮色值。
+     它是浮在正文上的小面板，暗色下若跟着变暗会显著影响可见性。
+     注意：与顶部工具栏（--toolbar-*）无关；改顶栏请用 --toolbar-*。 */
   --sel-toolbar-bg: #ffffff;
   --sel-toolbar-text: #333333;
   --sel-toolbar-border: #e5e5e5;
@@ -191,6 +194,16 @@
      这里插一层令牌：prose 变量改指向这些令牌 ⇒ 主题只给值就能定制预览外观，不必写选择器。
      --editor-h1..h6 逐级接到 --h1-color..--h6-color：主题声明六级标题色后，
      预览、阅读模式与幻灯片共用同一套阶梯；缺失时逐级回退，保证旧自定义主题仍可用。 */
+  /* 六级标题色默认 = 正文色；主题按色阶覆盖（check-themes 要求六个齐全） */
+  --editor-h1: var(--editor-text);
+  --editor-h2: var(--editor-text);
+  --editor-h3: var(--editor-text);
+  --editor-h4: var(--editor-text);
+  --editor-h5: var(--editor-text);
+  --editor-h6: var(--editor-text);
+  /* 段落间距：主题可覆盖；缺失时也必须给默认值，否则主题的
+     `margin: 0 0 var(--paragraph-spacing)` 会整条声明失效、段落间距塌成 0 */
+  --paragraph-spacing: 1.5em;
   --h1-color: var(--editor-h1, var(--editor-text));
   --h2-color: var(--editor-h2, var(--h1-color));
   --h3-color: var(--editor-h3, var(--h2-color));
@@ -199,6 +212,8 @@
   --h6-color: var(--editor-h6, var(--h5-color));
   --link-color: var(--editor-accent);
   --strong-color: var(--editor-text);
+  --em-color: var(--editor-text);
+  --marker-color: var(--sidebar-text);
   --quote-fg: var(--editor-text);
   --quote-bar: var(--editor-accent);
   --quote-bg: transparent;
@@ -208,6 +223,7 @@
   --hr-color: var(--editor-border);
   --table-border: var(--editor-border);
   --table-head-bg: var(--editor-surface);
+  --table-head-fg: var(--editor-text);
 
   /* ===== [toc] 目录块 =====
      全局默认**不带**边框与背景；预设主题按自己的调性声明 --toc-bg / --toc-border
@@ -289,6 +305,25 @@
   --sidebar-text: #858585;
   --statusbar-bg: #007acc;
   --statusbar-text: #ffffff;
+
+  /* 暗色语法色板：默认值取 GitHub Dark 的配色。
+     浅色默认（--code-* 在 :root 里）是 GitHub Light 的调色板，深底上字符串只有
+     1.3–1.6:1，等于看不见。这里给整套暗色兜底，未覆盖代码色的主题也能读；
+     主题要品牌色再在 :root.theme-x.dark 覆盖。
+     对比度（在 #1e1e1e 上）均 ≥ 4.5:1（comment 4.9 / string 10.2 / tag 10.7）。 */
+  --code-keyword: #ff7b72;
+  --code-type: #ff7b72;
+  --code-string: #a5d6ff;
+  --code-number: #79c0ff;
+  --code-constant: #79c0ff;
+  --code-builtin: #ffa657;
+  --code-function: #d2a8ff;
+  --code-tag: #7ee787;
+  --code-comment: #8b949e;
+  --code-variable: #79c0ff;
+  --code-attr: #79c0ff;
+  --code-operator: #79c0ff;
+  --code-punct: var(--editor-text);
 
   /* 代码区在暗色下需要更亮的选中/活动行底色（原本是组件里按 isDark 分支写死的） */
   --code-selection-bg: rgba(255, 255, 255, 0.15);
@@ -1013,11 +1048,16 @@ a {
 }
 
 .editor-content p {
-  margin-bottom: 1em;
+  margin: 0 0 var(--paragraph-spacing, 1em);
   /* 预览排版跟随「预览行高」；再回退到编辑器行高。
      此前这里固定用 --line-height，导致设置里的「预览行高」在预览模式完全不生效。 */
   line-height: var(--preview-line-height, var(--line-height));
 }
+
+/* 强调 / 斜体 / 列表标记的颜色也走令牌：主题不必再写元素规则 */
+.editor-content strong { color: var(--strong-color); }
+.editor-content em { color: var(--em-color); }
+.editor-content li::marker { color: var(--marker-color); }
 
 .editor-content ul,
 .editor-content ol {
@@ -2183,7 +2223,7 @@ a {
   padding: 7px 18px;
   font-size: 0.8125rem;
   font-weight: 500;
-  color: #fff;
+  color: var(--on-accent);
   background: var(--editor-accent);
   border: none;
   border-radius: var(--radius-sm);
