@@ -352,10 +352,20 @@
 .editor-content.theme-liquidglass-prism th, .editor-content.theme-liquidglass-prism td {
   padding: 0.65em 1em;
   /* 表格自身已有 1px 圆角外框；单元格如果再带四周 1px 边框，
-     圆角处会出现「外圈圆、内圈方」的双线。这里只保留行分隔线。 */
+     圆角处会出现「外圈圆、内圈方」的双线。这里只保留行分隔线与列分隔线，
+     外框仍由 table 的圆角边框负责。 */
   border: 0;
+  /* 显式给出边框色：`border: 0` 会把颜色重置为 currentColor（近黑），
+     换主题时纵线会先黑一下再变主题色。 */
+  border-color: var(--table-border);
   border-bottom: 1px solid var(--table-border);
   text-align: left;
+}
+
+/* 列分隔线：只画「不是最后一列」的右边线，避免与表格外框重叠成双线 */
+.editor-content.theme-liquidglass-prism th:not(:last-child),
+.editor-content.theme-liquidglass-prism td:not(:last-child) {
+  border-right: 1px solid var(--table-border);
 }
 
 .editor-content.theme-liquidglass-prism tr:last-child td { border-bottom: none }
