@@ -56,6 +56,7 @@ const MODE_INDEPENDENT = new Set([
   '--font-size-base', '--line-height', '--paragraph-spacing',
   '--border-radius', '--radius-xs', '--radius-sm', '--radius-md',
   '--radius-lg', '--radius-xl', '--radius-full',
+  '--toc-bg', '--toc-border', '--toc-radius', '--toc-padding', '--toc-margin',
   '--sel-toolbar-bg', '--sel-toolbar-text', '--sel-toolbar-border',
   '--sel-toolbar-hover', '--sel-toolbar-accent',
 ])
@@ -118,6 +119,27 @@ try {
   tailwindSource = ''
 }
 const themeFiles = readdirSync(liveThemeDir).filter((n) => n.endsWith('.css')).sort()
+
+/** 从某个顶层变量块里取 `--x: value`（globals 的 :root / .dark 用作主题缺失 token 的兜底） */
+function varsFromBlock(text, selector) {
+  const map = new Map()
+  const re = new RegExp(`${selector}\\s*\\{([\\s\\S]*?)\\n\\}`, 'm')
+  const m = re.exec(text)
+  if (!m) return map
+  for (const x of m[1].matchAll(/^\s*(--[\w-]+)\s*:\s*([^;]+);/gm)) map.set(x[1], x[2].trim())
+  return map
+}
+const globalsLight = varsFromBlock(globalsText, '(?:^|\\n):root')
+const globalsDark = varsFromBlock(globalsText, '(?:^|\\n)\\.dark')
+
+/** 内置主题清单（swatch 与 CSS 的一致性检查用） */
+const manifestPath = join(liveThemeDir, 'builtin.json')
+let manifest = { themes: [] }
+try {
+  manifest = JSON.parse(read(manifestPath))
+} catch {
+  manifest = { themes: [] }
+}
 // 主题文件自身的结构性规则也会消费变量（如 .editor-content p { margin: … var(--paragraph-spacing) }），
 // 所以"被消费"必须把主题文件算进去，否则会把主题内部自用的旋钮误报成死声明
 const themeSource = themeFiles.map((f) => read(join(liveThemeDir, f))).join('\n')
@@ -174,17 +196,12 @@ for (const file of themeFiles) {
     failures.push(`${file}  缺少 \`:root.theme-${name}\` 选择器（文件名与主题名必须一致）`)
   }
 
-  // 7) 标题六阶：六个颜色令牌齐全，且 H4-H6 有显式元素规则。
-  //    允许自定义主题走全局 fallback，但**预设主题必须完整**，否则又会出现“H5/H6 像正文”。
+  // 7) 标题六阶：六个颜色令牌必须齐全（预设主题不得只写 H1-H3）。
+  //    不再强制每个主题写 h4-h6 元素规则：令牌相同即交给全局版式，避免为过门禁抄规则。
   const headingProblems = []
   for (const n of [1, 2, 3, 4, 5, 6]) {
     if (!new RegExp(`--editor-h${n}\\s*:`).test(text)) {
       headingProblems.push(`--editor-h${n}`)
-    }
-  }
-  for (const n of [4, 5, 6]) {
-    if (!new RegExp(`\\.editor-content\\.theme-${name} h${n}\\s*\\{`).test(text)) {
-      headingProblems.push(`h${n} 元素规则`)
     }
   }
   if (headingProblems.length) {
@@ -197,6 +214,16 @@ for (const file of themeFiles) {
   if (rootBlocks.length < 2) {
     failures.push(`${file}  找不到亮/暗两个 :root.theme-${name} 变量块`)
   }
+  /** 主题自己的亮/暗令牌表（缺失时由 globals 同名块兜底） */
+  const varsByMode = { light: new Map(), dark: new Map() }
+  for (const block of rootBlocks) {
+    const key = block[0].includes('.dark') ? 'dark' : 'light'
+    for (const x of block[1].matchAll(/^\s*(--[\w-]+)\s*:\s*([^;]+);/gm)) {
+      varsByMode[key].set(x[1], x[2].trim())
+    }
+  }
+  const effective = (mode, key) =>
+    varsByMode[mode].get(key) ?? (mode === 'dark' ? globalsDark : globalsLight).get(key)
   for (const block of rootBlocks) {
     const mode = block[0].includes('.dark') ? '暗色' : '亮色'
     const body = block[1]
@@ -228,6 +255,92 @@ for (const file of themeFiles) {
       }
     }
   }
+
+  // 9) swatch 一致性：builtin.json 的 [背景色, 强调色] 必须与 CSS 的亮色令牌一致，
+  //    否则设置面板的色块会和实际观感对不上（历史上 7 个主题漂移过）。
+  const meta = manifest.themes.find((t) => t.id === name)
+  if (!meta) {
+    failures.push(`${file}  未在 builtin.json 注册（用户看不到 / 无法选中）`)
+  } else if (Array.isArray(meta.swatch) && meta.swatch.length >= 2) {
+    const actualBg = varsByMode.light.get('--editor-bg')
+    const actualAccent = varsByMode.light.get('--editor-accent')
+    if (actualBg && actualBg.toLowerCase() !== String(meta.swatch[0]).toLowerCase()) {
+      failures.push(`${file}  swatch[0] ${meta.swatch[0]} ≠ 亮色 --editor-bg ${actualBg}`)
+    }
+    if (actualAccent && actualAccent.toLowerCase() !== String(meta.swatch[1]).toLowerCase()) {
+      failures.push(`${file}  swatch[1] ${meta.swatch[1]} ≠ 亮色 --editor-accent ${actualAccent}`)
+    }
+  }
+
+  // 10) 可访问性：关键文字/背景对 ≥ 4.5:1（非十六进制值跳过；渐变底跳过）。
+  //     code 令牌缺失时按 globals 的同模式兜底 —— 这才是用户实际看到的颜色。
+  const contrastPairs = [
+    ['--on-accent', '--editor-accent', '强调色上的文字'],
+    ['--link-color', '--editor-bg', '链接'],
+    ['--prose-body', '--editor-bg', '正文'],
+    ['--sidebar-text', '--sidebar-bg', '侧栏弱化文字'],
+    ['--statusbar-text', '--statusbar-bg', '状态栏文字'],
+    ['--table-head-fg', '--table-head-bg', '表头文字'],
+  ]
+  const codeTokens = ['keyword', 'type', 'string', 'number', 'constant', 'builtin', 'function', 'tag', 'comment', 'variable', 'attr', 'operator']
+  for (const mode of ['light', 'dark']) {
+    const modeLabel = mode === 'dark' ? '暗色' : '亮色'
+    for (const [fgKey, bgKey, label] of contrastPairs) {
+      const fg = parseHexColor(effective(mode, fgKey))
+      const bg = parseHexColor(effective(mode, bgKey))
+      if (!fg || !bg) continue
+      const ratio = contrastRatio(fg, bg)
+      if (ratio < 4.5) {
+        failures.push(`${file}  ${modeLabel}${label}对比度 ${ratio.toFixed(2)}:1 < 4.5:1（${fgKey} / ${bgKey}）`)
+      }
+    }
+    const bg = parseHexColor(effective(mode, '--editor-bg'))
+    if (!bg) continue
+    for (const token of codeTokens) {
+      const fg = parseHexColor(effective(mode, `--code-${token}`))
+      if (!fg) continue
+      const ratio = contrastRatio(fg, bg)
+      if (ratio < 4.5) {
+        failures.push(`${file}  ${modeLabel} --code-${token} 对比度 ${ratio.toFixed(2)}:1 < 4.5:1`)
+      }
+    }
+  }
+
+  // 11) 结构健康：空规则 / 同模式重复选择器 / 字面量圆角 / 规则里的字面色
+  const structure = text.replace(/\/\*[\s\S]*?\*\//g, '')
+  const selectorSeen = new Map()
+  let emptyRules = 0
+  let literalRadius = 0
+  let literalColor = 0
+  for (const m of structure.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const sel = m[1].trim().replace(/\s+/g, ' ')
+    if (!sel || sel.startsWith(':root') || sel.startsWith('@')) continue
+    const body = m[2]
+    if (!body.trim()) emptyRules += 1
+    const key = (sel.startsWith('.dark') ? 'D|' : 'L|') + sel
+    selectorSeen.set(key, (selectorSeen.get(key) || 0) + 1)
+    const isPseudo = /::?(before|after)/.test(sel)
+    for (const raw of body.split(';')) {
+      const i = raw.indexOf(':')
+      if (i < 0) continue
+      const prop = raw.slice(0, i).trim()
+      const value = raw.slice(i + 1).trim()
+      if (prop === 'border-radius' && /^\d/.test(value)) literalRadius += 1
+      if (isPseudo) continue
+      if (!/^(color|background|background-color)$/.test(prop)) continue
+      if (!/#[0-9a-f]{3,8}|rgba?\(/i.test(value)) continue
+      if (/gradient|url\(|color-mix/.test(value)) continue
+      literalColor += 1
+    }
+  }
+  const dupSelectors = [...selectorSeen].filter(([, n]) => n > 1).map(([k]) => k.replace(/^[DL]\|/, ''))
+  if (emptyRules) failures.push(`${file}  空规则 ${emptyRules} 条`)
+  if (dupSelectors.length) failures.push(`${file}  同模式重复选择器：${dupSelectors.slice(0, 4).join(' | ')}`)
+  if (literalRadius) failures.push(`${file}  字面量圆角 ${literalRadius} 处（应使用 --radius-* 阶梯）`)
+  if (literalColor) failures.push(`${file}  规则内字面色值 ${literalColor} 处（应走散文/代码令牌）`)
+
+  // 12) 标题色阶断裂检测属于「设计建议」不设门禁：cyberpunk 这类多色标题是有意设计，
+  //     机器很难区分「故意多色」与「配错」，只在规范里给指引。
 
   // 5) 反模式：这些是"变量体系表达力不足"的症状，应当改用令牌。
   //    必须先剥掉注释 —— 否则连"文档里提到 !important"都会被算成反模式（真实踩过）。
