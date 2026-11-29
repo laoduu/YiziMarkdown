@@ -616,7 +616,10 @@ function PreviewPane({ content, currentTheme, onContentChange, enabledPlugins = 
   useEffect(() => { setFnPreview(null) }, [renderedHtml])
 
   return (
-    <div className="min-h-full bg-[var(--editor-bg)]" ref={containerRef}>
+    // 上下留白统一由外壳提供：卡片式主题（liquidglass / facebook）的圆角面板
+    // 不会贴着窗口上下边缘，非卡片主题也多一点呼吸感。用 padding 而非 margin：
+    // 子元素 .editor-content 是 height:100%，margin 会让它溢出并被滚动容器裁掉。
+    <div className="min-h-full bg-[var(--editor-bg)] py-8" ref={containerRef}>
       <div
         className={`editor-content prose prose-lg max-w-none theme-${currentTheme}`}
         // maxWidth 用内联样式是**有意为之**：各主题文件里都有
