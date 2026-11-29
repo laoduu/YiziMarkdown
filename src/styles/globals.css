@@ -914,12 +914,28 @@ a {
 .cm-editor-container[data-workspace='true'] .cm-editor {
   background: transparent;
 }
+/* 纸张页只画背景，不参与布局：正文上下各多留 32px，再用伪元素把页面卡片
+   向内缩 32px。行号 gutter 因此和源码模式完全一致，顶满编辑区。 */
 .cm-editor-container[data-workspace='true'] .cm-content {
-  margin: 0 auto;
+  position: relative;
+  z-index: 0;
+  padding-top: 72px;
+  padding-bottom: 72px;
+  background: transparent;
+}
+.cm-editor-container[data-workspace='true'] .cm-content::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 32px;
+  bottom: 32px;
+  z-index: -1;
   background: var(--editor-bg);
   border: 1px solid var(--live-page-border);
   border-radius: var(--border-radius, 8px);
   box-shadow: var(--live-page-shadow);
+  pointer-events: none;
 }
 .cm-editor-container[data-workspace='true'] .cm-scroller {
   padding-block: 0;
