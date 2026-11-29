@@ -44,6 +44,11 @@ import { useI18n, translate, getCurrentLang, type Language } from './i18n'
 import { refreshThemeCursorVars } from './lib/themeCursor'
 import { applyThemeStyles } from './lib/themeLoader'
 import { deriveDocumentTitle } from './lib/docTitle'
+import {
+  presentationProgressKey, loadPresentationProgress, savePresentationProgress,
+  clearPresentationProgress, hasResumableProgress, clampPresentationProgress,
+} from './lib/presentationProgress'
+import { parseDeck } from './lib/slideDeck'
 import { splitFrontMatter } from './lib/frontMatter'
 import { deriveExportBaseName } from './lib/exportName'
 import CloudSaveDialog from './components/CloudSaveDialog'
@@ -336,6 +341,15 @@ function App() {
   const [exportResultPath, setExportResultPath] = useState<string | null>(null)
   /** 从工具栏「先看演示效果 / 告警跳页」启动演示时的首屏页码（0-based） */
   const [slideshowStart, setSlideshowStart] = useState<number | undefined>(undefined)
+  /** 续播时该页已展开的片段数（与 slideshowStart 配套） */
+  const [slideshowFragStart, setSlideshowFragStart] = useState(0)
+  /** 进入演示时发现可续播进度：先问「继续 / 从头」，避免讲一半的课被迫重讲 */
+  const [resumePresentation, setResumePresentation] = useState<{
+    key: string
+    index: number
+    fragment: number
+    total: number
+  } | null>(null)
   /** 演示已打开时外部请求翻页：token 递增，保证同一页连续点两次也各跳一次 */
   const [slideJump, setSlideJump] = useState<{ index: number; token: number } | undefined>(undefined)
   const slideJumpTokenRef = useRef(0)
@@ -1892,10 +1906,47 @@ function App() {
   const startSlideshow = useCallback(() => {
     const tab = useEditorStore.getState().currentTab()
     if (!tab) return
-    // 从工具栏「演示」进入：永远从第一页开始（清掉上次跳页残留）
+    // 上次讲了一半（主动 Esc / 全屏被打断 / 切到别的窗口后关掉）：先问一句要不要接着讲。
+    // 直接从头开始会毁掉刚建立的课堂节奏，也不能默认续播——老师可能就是想重讲。
+    const key = presentationProgressKey(tab)
+    const saved = loadPresentationProgress(key)
+    if (key && saved) {
+      // 文档可能被改过（增删页）：按当前页数夹取，别提示一个已经不存在 / 越界的页码
+      const total = parseDeck(tab.content, tab.name).slides.length
+      const progress = clampPresentationProgress(saved, total)
+      if (hasResumableProgress(progress)) {
+        setSlideJump(undefined)
+        setResumePresentation({
+          key, index: progress.index, fragment: progress.fragment, total: progress.total,
+        })
+        return
+      }
+    }
+    // 没有可续播的进度：从工具栏「演示」进入，永远从第一页开始（清掉上次跳页残留）
     setSlideshowStart(undefined)
+    setSlideshowFragStart(0)
     setSlideJump(undefined)
     setIsSlideshow(true)
+  }, [])
+
+  /** 用户选好「继续上次 / 从头开始」后真正进入演示 */
+  const resumePresentationInto = useCallback((fromStart: boolean) => {
+    if (!resumePresentation) return
+    if (fromStart) clearPresentationProgress(resumePresentation.key)
+    setSlideshowStart(fromStart ? undefined : resumePresentation.index)
+    setSlideshowFragStart(fromStart ? 0 : resumePresentation.fragment)
+    setResumePresentation(null)
+    setSlideJump(undefined)
+    setIsSlideshow(true)
+  }, [resumePresentation])
+
+  /** 演示进度上报：每次翻页 / 展开片段记一条，退出或被中断后下次可续播 */
+  const handleSlideshowProgress = useCallback((progress: { index: number; fragment: number; total: number }) => {
+    if (progress.total <= 0) return
+    const tab = useEditorStore.getState().currentTab()
+    const key = presentationProgressKey(tab)
+    if (!key) return
+    savePresentationProgress(key, { ...progress, updatedAt: Date.now() })
   }, [])
 
   // 进入阅读模式（全屏、双页对开、真实分页）
@@ -1908,6 +1959,7 @@ function App() {
   /** 从指定页启动演示（PPTX 弹窗的「先看演示效果」/ 告警页码跳转） */
   const presentFromSlide = useCallback((index: number) => {
     setSlideshowStart(Math.max(0, index))
+    setSlideshowFragStart(0)
     setSlideJump(undefined)
     setIsSlideshow(true)
   }, [])
@@ -2534,6 +2586,34 @@ function App() {
         </div>
       </Dialog>
 
+      {/* 继续上次演示：退出演示 / 切窗口被打断后再进来，不必从封面重讲 */}
+      <Dialog
+        open={resumePresentation !== null}
+        onClose={() => setResumePresentation(null)}
+        title={t('slideshow.resumeTitle')}
+        width={380}
+      >
+        <p className="text-[0.8125rem] text-[var(--editor-text)] mb-3">
+          {t('slideshow.resumeBody', {
+            index: (resumePresentation?.index ?? 0) + 1,
+            total: resumePresentation?.total ?? 0,
+          })}
+        </p>
+        <div className="flex justify-end gap-2">
+          {/* 左：从头开始（次要）；右：继续演示（主操作，默认聚焦，回车即继续） */}
+          <button onClick={() => resumePresentationInto(true)} className="settings-btn-secondary">
+            {t('slideshow.resumeRestart')}
+          </button>
+          <button
+            autoFocus
+            onClick={() => resumePresentationInto(false)}
+            className="settings-btn-primary"
+          >
+            {t('slideshow.resumeContinue')}
+          </button>
+        </div>
+      </Dialog>
+
       {/* 打开已缓存云端文档时的版本决策：不静默覆盖，也不用旧内容盖掉新云端版本 */}
       <Dialog
         open={remoteVersion !== null}
@@ -2763,12 +2843,15 @@ function App() {
           currentTheme={currentTheme}
           isDark={isDark}
           initialSlide={slideshowStart}
+          initialFragment={slideshowFragStart}
+          onProgress={handleSlideshowProgress}
           jumpRequest={slideJump}
           interactionSuspended={pptxDialog !== null}
           onExportPptx={openPptxFromSlideshow}
           onExit={() => {
             setIsSlideshow(false)
             setSlideshowStart(undefined)
+            setSlideshowFragStart(0)
             setSlideJump(undefined)
             setPptxDialog(null)
           }}

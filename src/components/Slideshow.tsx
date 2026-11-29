@@ -39,6 +39,10 @@ interface SlideshowProps {
   onExportPptx?: (slideIndex: number, theme: string, dark: boolean) => void
   /** 打开时直接定位到某页（工具栏「先看演示效果」/ 告警跳页用；0-based） */
   initialSlide?: number
+  /** 续播时该页已展开的片段数（与 initialSlide 配套；0 = 从本页开头讲） */
+  initialFragment?: number
+  /** 翻页 / 展开片段后上报进度：App 持久化后，退出或被中断也能续播 */
+  onProgress?: (progress: { index: number; fragment: number; total: number }) => void
   /** 演示已打开时外部请求翻页：每次 `token` 变化即按 `index` 跳页。
    *  用 token 而不是只给 index —— 连续两次点同一告警页码也要真的跳一次。 */
   jumpRequest?: { index: number; token: number }
@@ -71,6 +75,8 @@ export default function Slideshow({
   onExit,
   onExportPptx,
   initialSlide,
+  initialFragment,
+  onProgress,
   jumpRequest,
   interactionSuspended,
 }: SlideshowProps) {
@@ -83,6 +89,12 @@ export default function Slideshow({
     return sep > 0 ? tab.filePath.substring(0, sep) : null
   })
   const [h, setH] = useState(() => Math.max(0, initialSlide ?? 0))
+  // 续播的片段进度：等目标页首次处理完（data-fragment 标记就绪）后按数量展开，随后清零。
+  // 只在「进来时定位到的那一页」生效，之后翻回该页不会再自动展开。
+  const restoreFragmentRef = useRef(Math.max(0, initialFragment ?? 0))
+  const restoreIndexRef = useRef(Math.max(0, initialSlide ?? 0))
+  // 片段展开/回退时递增，触发进度上报（翻页本身由 h 变化触发）
+  const [fragTick, setFragTick] = useState(0)
   const [showHelp, setShowHelp] = useState(false)
   // 提词备注：**与幻灯片同屏显示**（不像 PPT 有副屏演示者视图），单屏投影时观众必然看得到。
   // 因此默认收在屏幕左缘外，鼠标移到左缘热区（.ys-notes-edge）才滑出；notesPinned = 按 S 锁定常显。
@@ -435,6 +447,7 @@ export default function Slideshow({
     const hidden = frags.find((el) => !el.classList.contains('ys-fragment-visible'))
     if (hidden) {
       hidden.classList.add('ys-fragment-visible')
+      setFragTick((t) => t + 1)
       return
     }
     goTo(Math.min(h + 1, slides.length - 1))
@@ -450,6 +463,7 @@ export default function Slideshow({
     const visible = frags.filter((el) => el.classList.contains('ys-fragment-visible'))
     if (visible.length) {
       visible[visible.length - 1].classList.remove('ys-fragment-visible')
+      setFragTick((t) => t + 1)
       return
     }
     // 翻回上一页：目标页片段全部显示（revealAll 标志在渲染 effect 中消费）
@@ -794,6 +808,37 @@ export default function Slideshow({
       })
     }
   }, [fragmentsOn, h])
+
+  // 恢复上次演示停在该页时的片段展开数。
+  // 必须放在片段相关 effect 之后：HUD 片段开关的 effect 在挂载时会把当前页片段复位成全隐，
+  // 先恢复会被它抹掉。片段标记还没就绪时（例如片段开关刚打开）保留待恢复值，下次 effect 再试。
+  useEffect(() => {
+    const pending = restoreFragmentRef.current
+    if (pending <= 0) return
+    // 已经翻离续播页：丢弃待恢复值，避免之后在别的页上莫名展开几条
+    if (h !== restoreIndexRef.current) {
+      restoreFragmentRef.current = 0
+      return
+    }
+    const active = deckRef.current?.querySelector<HTMLElement>('.ys-slide.ys-active')
+    if (!active) return
+    const frags = active.querySelectorAll<HTMLElement>('[data-fragment]')
+    if (frags.length === 0) return
+    restoreFragmentRef.current = 0
+    frags.forEach((el, i) => el.classList.toggle('ys-fragment-visible', i < pending))
+  }, [h, fragmentsOn, slides])
+
+  // 进度上报：页码或片段展开数变化后通知 App 持久化。
+  // 放在片段相关 effect 之后——此时 DOM 里的展开状态已是最终态（含 ← 回退时的全显）。
+  // 进入演示第一帧也会报一次，把「从头开始」覆盖掉旧进度。
+  useEffect(() => {
+    if (!onProgress) return
+    const active = deckRef.current?.querySelector<HTMLElement>('.ys-slide.ys-active')
+    const revealed = active
+      ? active.querySelectorAll<HTMLElement>('[data-fragment].ys-fragment-visible').length
+      : 0
+    onProgress({ index: h, fragment: revealed, total: slides.length })
+  }, [h, fragTick, fragmentsOn, slides.length, onProgress])
 
   return (
     <div className={`yizi-slideshow theme-${theme}${dark ? ' dark' : ''}${colStyleCls ? ` ${colStyleCls}` : ''}`} style={typographyVars as CSSProperties}>
