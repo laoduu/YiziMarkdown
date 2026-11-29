@@ -33,12 +33,19 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Existing release tag whose assets should be replaced'
+        required: true
+        default: 'v0.4.6'
 
 permissions:
   contents: write
 
 env:
   CARGO_TERM_COLOR: always
+  RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || github.ref_name }}
 
 jobs:
   test:
@@ -144,7 +151,7 @@ jobs:
         id: changelog
         shell: bash
         run: |
-          ver="${GITHUB_REF_NAME#v}"
+          ver="${RELEASE_TAG#v}"
           f="docs/changelog/CHANGELOG-V${ver}.md"
           if [ -f "$f" ]; then
             {
@@ -171,10 +178,10 @@ jobs:
           # （本地实测卡死 180s；CI 无 TTY 同理会挂上一个不报错的等待）
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: ${{ github.ref_name }}
+          tagName: ${{ env.RELEASE_TAG }}
+          releaseName: ${{ env.RELEASE_TAG }}
           releaseBody: ${{ steps.changelog.outputs.body }}
-          releaseDraft: true
+          releaseDraft: ${{ github.event_name == 'push' }}
           prerelease: false
           args: ${{ matrix.args }}
 
@@ -207,7 +214,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release upload "$GITHUB_REF_NAME" \
+          gh release upload "$RELEASE_TAG" \
             .release_tmp/YiziMarkdown_*_x64-portable.zip \
             .release_tmp/YiziMarkdown_*_source.zip \
             --clobber
@@ -223,16 +230,16 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          ver="${GITHUB_REF_NAME#v}"
+          ver="${RELEASE_TAG#v}"
           # 用 glob 取实际产物名，避免版本号里的 -beta.1 之类让拼出来的文件名对不上
           setup=$(ls src-tauri/target/release/bundle/nsis/*-setup.exe)
           test -f "${setup}.sig" || { echo "::error::找不到 ${setup}.sig —— 这次构建没打开 createUpdaterArtifacts"; exit 1; }
           node --experimental-transform-types scripts/make-manifest.mjs \
             --version "$ver" \
             --notes "docs/changelog/CHANGELOG-V${ver}.md" \
-            --base-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}" \
+            --base-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}" \
             --artifact "windows-x86_64-nsis=${setup}" \
             --artifact "windows-x86_64=${setup}" \
             --out .release_tmp/latest.json
-          gh release upload "$GITHUB_REF_NAME" .release_tmp/latest.json --clobber
+          gh release upload "$RELEASE_TAG" .release_tmp/latest.json --clobber
           echo "::notice::latest.json 已上传；Release 仍是草稿，Publish 之后 /releases/latest 才会指向它"
