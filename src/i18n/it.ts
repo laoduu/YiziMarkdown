@@ -356,6 +356,10 @@ export const it = {
     mode: 'Modalità',
     darkMode: 'Modalità scura',
     enableDark: 'Attiva modalità scura',
+    livePageFrame: "Area di lavoro",
+    livePageFrameEnable: "Mostra area di lavoro",
+    livePageFrameDesc: "In modalità live, il documento viene posto su una pagina centrata con uno sfondo dell’area di lavoro distinto, come in Word / WPS. Vale solo per la modalità live; la modalità sorgente resta invariata.",
+
     animScheme: 'Animazioni',
     animIntro: 'Animazione di transizione quando i marcatori Markdown appaiono in modalità live. Clicca una scheda per l\'anteprima.',
     animPreview: 'Anteprima animazione',

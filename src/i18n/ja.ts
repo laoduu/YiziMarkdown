@@ -356,6 +356,10 @@ export const ja = {
     mode: 'モード',
     darkMode: 'ダークモード',
     enableDark: 'ダークモードを有効にする',
+    livePageFrame: "ページワークスペース",
+    livePageFrameEnable: "ページワークスペースを表示",
+    livePageFrameDesc: "ライブモードで、Word / WPS のように本文を中央のページに配置し、その外側にワークスペース背景を表示します。ライブモードのみ有効で、ソースモードは変わりません。",
+
     animScheme: 'アニメーション方式',
     animIntro: 'ライブモードで Markdown マーカーが現れるときの文字のアニメーション。カードをクリックしてプレビューできます。',
     animPreview: 'アニメーションプレビュー',

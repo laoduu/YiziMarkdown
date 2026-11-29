@@ -387,6 +387,10 @@ export const nl = {
     mode: 'Modus',
     darkMode: 'Donkere modus',
     enableDark: 'Donkere modus inschakelen',
+    livePageFrame: "Werkruimte",
+    livePageFrameEnable: "Pagina-werkruimte tonen",
+    livePageFrameDesc: "In live-modus staat het document op een gecentreerde pagina met een afwijkende werkruimte-achtergrond, zoals in Word / WPS. Geldt alleen voor live-modus; bronmodus blijft ongewijzigd.",
+
     animScheme: 'Animatievarianten',
     animIntro: 'Overgangsanimatie wanneer Markdown-markeringen verschijnen in de livemodus. Klik op een kaart voor voorbeeld.',
     animPreview: 'Animatievoorbeeld',

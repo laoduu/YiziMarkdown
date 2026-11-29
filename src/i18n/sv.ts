@@ -387,6 +387,10 @@ export const sv = {
     mode: 'Läge',
     darkMode: 'Mörkt läge',
     enableDark: 'Aktivera mörkt läge',
+    livePageFrame: "Arbetsyta",
+    livePageFrameEnable: "Visa sidans arbetsyta",
+    livePageFrameDesc: "I live-läget placeras dokumentet på en centrerad sida med en avvikande arbetsytebakgrund, som i Word / WPS. Gäller endast live-läget; källläget ändras inte.",
+
     animScheme: 'Animationer',
     animIntro: 'Övergångsanimation när Markdown-markeringar visas i live-läget. Klicka på ett kort för förhandsvisning.',
     animPreview: 'Animationsförhandsvisning',

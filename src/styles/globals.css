@@ -290,6 +290,11 @@
   --statusbar-sheen-image: none;
   --statusbar-sheen-size: 200% 100%;
   --statusbar-sheen-anim: none;
+
+  /* 实时模式页面工作区：页面本体用 editor-bg，四周是随主题派生的工作区底色 */
+  --live-workspace-bg: color-mix(in srgb, var(--editor-text) 7%, var(--editor-bg));
+  --live-page-border: color-mix(in srgb, var(--editor-border) 85%, transparent);
+  --live-page-shadow: 0 1px 3px rgba(0, 0, 0, 0.08), 0 14px 36px rgba(0, 0, 0, 0.08);
 }
 
 /* 暗色主题 */
@@ -330,6 +335,10 @@
   /* 代码区在暗色下需要更亮的选中/活动行底色（原本是组件里按 isDark 分支写死的） */
   --code-selection-bg: rgba(255, 255, 255, 0.15);
   --code-active-line: rgba(255, 255, 255, 0.08);
+
+  --live-workspace-bg: color-mix(in srgb, #000 42%, var(--editor-bg));
+  --live-page-border: color-mix(in srgb, var(--editor-text) 14%, transparent);
+  --live-page-shadow: 0 1px 3px rgba(0, 0, 0, 0.35), 0 18px 44px rgba(0, 0, 0, 0.45);
 }
 
 /* ===== 基础样式 ===== */
@@ -895,6 +904,27 @@ a {
 }
 .cm-editor-container[data-cursor='bold'] .cm-scroller {
   cursor: var(--cursor-arrow, default);
+}
+
+/* 实时模式「页面工作区」：只在实时模式且开关打开时命中。
+   页面画在 .cm-content 上，行号 gutter 与滚动条留在编辑区原位（工作区里）。 */
+.cm-editor-container[data-workspace='true'] {
+  background: var(--live-workspace-bg);
+}
+.cm-editor-container[data-workspace='true'] .cm-editor {
+  box-sizing: border-box;
+  padding-block: 32px;
+  background: transparent;
+}
+.cm-editor-container[data-workspace='true'] .cm-scroller {
+  padding-block: 0;
+}
+.cm-editor-container[data-workspace='true'] .cm-content {
+  margin: 0 auto;
+  background: var(--editor-bg);
+  border: 1px solid var(--live-page-border);
+  border-radius: var(--border-radius, 8px);
+  box-shadow: var(--live-page-shadow);
 }
 
 /* 点击涟漪：细线三圈，依次扩散（sonar 效果） */

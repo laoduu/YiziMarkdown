@@ -356,6 +356,10 @@ export const tr = {
     mode: 'Mod',
     darkMode: 'Koyu mod',
     enableDark: 'Koyu modu etkinleştir',
+    livePageFrame: "Çalışma alanı",
+    livePageFrameEnable: "Sayfa çalışma alanını göster",
+    livePageFrameDesc: "Canlı modda belge, Word / WPS’deki gibi ortalanmış bir sayfada ve farklı bir çalışma alanı arka planıyla gösterilir. Yalnızca canlı mod için geçerlidir; kaynak modu değişmez.",
+
     animScheme: 'Animasyonlar',
     animIntro: 'Canlı modda Markdown işaretleri belirirken geçiş animasyonu. Önizleme için bir karta tıklayın.',
     animPreview: 'Animasyon önizlemesi',

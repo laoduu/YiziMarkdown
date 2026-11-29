@@ -387,6 +387,10 @@ export const de = {
     mode: 'Modus',
     darkMode: 'Dunkler Modus',
     enableDark: 'Dunklen Modus aktivieren',
+    livePageFrame: "Seitenarbeitsbereich",
+    livePageFrameEnable: "Seitenarbeitsbereich anzeigen",
+    livePageFrameDesc: "Im Live-Modus wird das Dokument wie in Word / WPS auf einer zentrierten Seite mit abgesetztem Arbeitsbereichshintergrund dargestellt. Gilt nur für den Live-Modus; der Quellmodus bleibt unverändert.",
+
     animScheme: 'Animationsvarianten',
     animIntro: 'Übergangsanimation, wenn Markdown-Marker im Live-Modus erscheinen. Karte anklicken für Vorschau.',
     animPreview: 'Animationsvorschau',

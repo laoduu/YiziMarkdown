@@ -794,7 +794,7 @@ function AppearanceSettings() {
 // ===================== 实时模式设置 =====================
 function LiveModeSettings() {
   const { t } = useI18n()
-  const { liveAnimationMode, setField } = useSettingsStore()
+  const { liveAnimationMode, livePageFrame, setField } = useSettingsStore()
   
   const animations = [
     { key: 'blur' as const, nameKey: 'settings.animFocus', descKey: 'settings.animFocusDesc', cssKey: 'settings.animFocusCss' },
@@ -807,6 +807,21 @@ function LiveModeSettings() {
     <>
       <div className="settings-content-scroll">
         <div className="space-y-4">
+          <Section title={t('settings.livePageFrame')}>
+            <Row label={t('settings.livePageFrameEnable')}>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={livePageFrame}
+                  onChange={(e) => setField('livePageFrame', e.target.checked)}
+                  className="settings-checkbox"
+                />
+                <span className="text-xs text-[var(--editor-text)]">{t('common.enabled')}</span>
+              </label>
+            </Row>
+            <p className="text-[0.6875rem] text-[var(--sidebar-text)] px-5 mt-1">{t('settings.livePageFrameDesc')}</p>
+          </Section>
+
           <Section title={t('settings.animScheme')}>
             <p className="text-[0.6875rem] text-[var(--sidebar-text)] px-5 mb-3">
               {t('settings.animIntro')}
@@ -863,7 +878,7 @@ function LiveModeSettings() {
         </div>
       </div>
       <div className="settings-footer-bar">
-        <button onClick={() => setField('liveAnimationMode', 'blur')} className="settings-btn-secondary">{t('common.restoreDefault')}</button>
+        <button onClick={() => { setField('liveAnimationMode', 'blur'); setField('livePageFrame', false) }} className="settings-btn-secondary">{t('common.restoreDefault')}</button>
       </div>
     </>
   )

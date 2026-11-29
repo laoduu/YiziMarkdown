@@ -356,6 +356,10 @@ export const pt = {
     mode: 'Modo',
     darkMode: 'Modo escuro',
     enableDark: 'Ativar modo escuro',
+    livePageFrame: "Área de trabalho",
+    livePageFrameEnable: "Mostrar área de trabalho",
+    livePageFrameDesc: "No modo ao vivo, coloca o documento numa página centralizada com um fundo de área de trabalho distinto, como no Word / WPS. Aplica-se apenas ao modo ao vivo; o modo fonte não muda.",
+
     animScheme: 'Animações',
     animIntro: 'Animação de transição quando marcadores Markdown aparecem no modo ao vivo. Clique em um card para pré-visualizar.',
     animPreview: 'Pré-visualização da animação',

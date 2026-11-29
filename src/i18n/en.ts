@@ -294,6 +294,10 @@ export const en = {
     fontMiSans: 'MiSans',
     fontMiSansDesc: 'Xiaomi open-source sans, modern and minimal',
     // 实时模式
+    livePageFrame: "Page Workspace",
+    livePageFrameEnable: "Show page workspace",
+    livePageFrameDesc: "In live mode, place the document on a centered page with a distinct workspace background around it, similar to Word / WPS. Applies to live mode only; source mode stays unchanged.",
+
     animScheme: 'Animation Schemes',
     animIntro: 'Transition animation when Markdown markers appear in live mode. Click a card to preview.',
     animPreview: 'Animation Preview',

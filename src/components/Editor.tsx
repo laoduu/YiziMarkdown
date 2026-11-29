@@ -829,7 +829,7 @@ const Editor = forwardRef<EditorRef, EditorProps>(({ content, onChange, onSearch
   const searchInputRef = useRef<HTMLInputElement>(null)
   const [searchMatches, setSearchMatches] = useState<number>(0)
   const [searchIndex, setSearchIndex] = useState<number>(-1)
-  const { fontFamily, fontSize, lineHeight, currentTheme, isDark, showLineNumbers, wordWrap, spellCheck, liveAnimationMode, cursorStyle, mouseSpotlight, enabledPlugins, pluginConfigs, inlineAIShortcut } = useSettingsStore()
+  const { fontFamily, fontSize, lineHeight, currentTheme, isDark, showLineNumbers, wordWrap, spellCheck, liveAnimationMode, livePageFrame, cursorStyle, mouseSpotlight, enabledPlugins, pluginConfigs, inlineAIShortcut } = useSettingsStore()
   const viewMode = externalViewMode ?? 'preview'
   const [slashMenuVisible, setSlashMenuVisible] = useState(false)
   const [slashMenuCoords, setSlashMenuCoords] = useState({ left: 0, top: 0, bottom: 0 })
@@ -2037,6 +2037,15 @@ const Editor = forwardRef<EditorRef, EditorProps>(({ content, onChange, onSearch
     })
   }, [fontFamily, fontSize, lineHeight, cursorStyle, viewMode, themeCompartment])
 
+  // 页面工作区开关 / 视图切换会改变 scroller 的内边距与正文偏移；
+  // CodeMirror 的行号 gutter 依赖上一次测量的行位置，必须重测一次，否则行号会与正文错位。
+  useEffect(() => {
+    const view = viewRef.current
+    if (!view) return
+    const raf = requestAnimationFrame(() => view.requestMeasure())
+    return () => cancelAnimationFrame(raf)
+  }, [livePageFrame, viewMode])
+
   // 主题/明暗变化：Mermaid widget 的 SVG 颜色是渲染时写死的，必须强制重建。
   useEffect(() => {
     const view = viewRef.current
@@ -2387,7 +2396,7 @@ const Editor = forwardRef<EditorRef, EditorProps>(({ content, onChange, onSearch
     <div className="editor-container h-full flex flex-col">
       <div className="flex-1 overflow-hidden flex relative">
         {/* 编辑器面板：永远挂载，用flex比例控制显隐 */}
-        <div ref={editorRef} data-animation={liveAnimationMode} data-cursor={cursorStyle} className="cm-editor-container" style={{ flex: viewMode === 'split' ? '1 1 0%' : (viewMode === 'edit' || viewMode === 'live') ? '1 1 100%' : '0 0 0%', minHeight: 0, overflow: viewMode === 'preview' ? 'hidden' : 'visible', width: viewMode === 'preview' ? 0 : undefined, pointerEvents: viewMode === 'preview' ? 'none' : 'auto' }} />
+        <div ref={editorRef} data-animation={liveAnimationMode} data-cursor={cursorStyle} data-workspace={livePageFrame && viewMode === 'live' ? 'true' : undefined} className="cm-editor-container" style={{ flex: viewMode === 'split' ? '1 1 0%' : (viewMode === 'edit' || viewMode === 'live') ? '1 1 100%' : '0 0 0%', minHeight: 0, overflow: viewMode === 'preview' ? 'hidden' : 'visible', width: viewMode === 'preview' ? 0 : undefined, pointerEvents: viewMode === 'preview' ? 'none' : 'auto' }} />
         {/* 分割线 */}
         {viewMode === 'split' && <div style={{ width: 1, flexShrink: 0, background: 'var(--editor-border)' }} />}
         {/* 斜杠菜单 */}

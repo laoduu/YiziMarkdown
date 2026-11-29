@@ -356,6 +356,10 @@ export const pl = {
     mode: 'Tryb',
     darkMode: 'Tryb ciemny',
     enableDark: 'Włącz tryb ciemny',
+    livePageFrame: "Obszar roboczy",
+    livePageFrameEnable: "Pokaż obszar roboczy strony",
+    livePageFrameDesc: "W trybie na żywo dokument jest umieszczony na wyśrodkowanej stronie z odrębnym tłem obszaru roboczego, jak w Wordzie / WPS. Dotyczy tylko trybu na żywo; tryb źródła pozostaje bez zmian.",
+
     animScheme: 'Animacje',
     animIntro: 'Animacja przejścia, gdy znaczniki Markdown pojawiają się w trybie na żywo. Kliknij kartę, aby podglądnąć.',
     animPreview: 'Podgląd animacji',

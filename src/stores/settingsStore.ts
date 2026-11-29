@@ -111,6 +111,8 @@ export interface SettingsState {
 
   // 实时模式动画
   liveAnimationMode: 'blur' | 'flash' | 'glow' | 'ripple'
+  /** 实时模式页面工作区：正文居中成纸张页，四周显示工作区背景（仅实时模式生效） */
+  livePageFrame: boolean
 
   // 插件
   enabledPlugins: string[]
@@ -293,6 +295,7 @@ export const useSettingsStore = create<SettingsState>()(
 
       // 实时模式动画
       liveAnimationMode: 'blur',
+      livePageFrame: false,
 
       // 插件：EPUB 导出作为首个内置插件，默认启用；公式/Mermaid 已是核心能力
       enabledPlugins: ['epub'],

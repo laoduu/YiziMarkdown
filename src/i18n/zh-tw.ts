@@ -294,6 +294,10 @@ export const zhTW = {
     fontMiSans: 'MiSans 小米字型',
     fontMiSansDesc: '小米開源無襯線體，現代簡潔',
     // 實時模式
+    livePageFrame: "頁面工作區",
+    livePageFrameEnable: "顯示頁面工作區",
+    livePageFrameDesc: "像 Word / WPS 一樣，在即時模式中把正文放在置中的紙張頁面上，頁面外顯示工作區背景；僅即時模式生效，原始碼模式維持不變。",
+
     animScheme: '動畫方案',
     animIntro: '實時模式下，Markdown標記出現時文字的過渡動畫效果。點選下方卡片可實時預覽。',
     animPreview: '動畫預覽',
