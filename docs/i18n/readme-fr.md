@@ -121,8 +121,8 @@ Couverture, page de chapitre, page de fin, sommaire, contenu, liste, tableau de 
 - `F` plein écran / restauration, depuis n'importe quel état de fenêtre, normale ou maximisée
 - À la sortie, l'état de fenêtre précédent est restauré ; le bouton de sortie en haut à droite disparaît après 1,5 s d'inactivité
 - Héritage du thème : les couleurs des titres suivent le thème, et thème comme clair/sombre restent commutables pendant la projection
-- Plusieurs écrans : avec plusieurs écrans, le lancement de la présentation demande sur quel écran l’afficher ; les diapositives s’y affichent en plein écran et cette fenêtre reste utilisable pour éditer ou consulter
-- Reprise : après une sortie ou une interruption, relancer la présentation propose de reprendre à la dernière diapositive ou de recommencer
+- **Plusieurs écrans **: avec plusieurs écrans, le lancement de la présentation demande sur quel écran l’afficher ; les diapositives s’y affichent en plein écran et cette fenêtre reste utilisable pour éditer ou consulter
+- **Reprise **: après une sortie ou une interruption, relancer la présentation propose de reprendre à la dernière diapositive ou de recommencer
 
 ---
 

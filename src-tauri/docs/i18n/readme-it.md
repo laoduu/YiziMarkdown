@@ -121,8 +121,8 @@ Copertina, pagina di capitolo, pagina finale, indice, contenuto, elenco, tabella
 - `F` schermo intero / ripristino, da qualsiasi stato della finestra, normale o massimizzata
 - All'uscita viene ripristinato lo stato precedente della finestra; il pulsante di uscita in alto a destra scompare dopo 1,5 s di inattività
 - Ereditarietà del tema: i colori dei titoli seguono il tema, e durante la proiezione si possono comunque cambiare tema e chiaro/scuro
-- Più schermi: con più di uno schermo, all’avvio della presentazione si sceglie su quale mostrarla; le diapositive vanno a schermo intero lì e questa finestra resta utilizzabile per modificare o consultare
-- Ripresa: dopo l’uscita o un’interruzione, riaprendo la presentazione si può continuare dall’ultima diapositiva o ricominciare
+- **Più schermi**: con più di uno schermo, all’avvio della presentazione si sceglie su quale mostrarla; le diapositive vanno a schermo intero lì e questa finestra resta utilizzabile per modificare o consultare
+- **Ripresa**: dopo l’uscita o un’interruzione, riaprendo la presentazione si può continuare dall’ultima diapositiva o ricominciare
 
 ---
 

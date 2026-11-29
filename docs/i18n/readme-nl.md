@@ -121,8 +121,8 @@ Voorblad, sectiepagina, slotpagina, agenda, inhoud, lijst, datatabel, roadmap, t
 - `F` volledig scherm / terug, werkt vanuit elke vensterstatus – normaal, gemaximaliseerd enzovoort
 - Na beëindigen wordt de vorige vensterstatus hersteld; de sluitknop rechtsboven verbergt zich na 1,5 s zonder interactie
 - Thema's worden geërfd: titelkleuren volgen het thema, thema en licht/donker zijn ook tijdens het presenteren te wisselen
-- Meerdere schermen: bij meer dan één scherm vraagt het starten van de presentatie op welk scherm die moet draaien; de dia’s spelen daar volledig scherm en dit venster blijft bruikbaar om te bewerken of na te slaan
-- Hervatten: na afsluiten of onderbreken kun je bij het opnieuw starten verdergaan vanaf de laatste dia of opnieuw beginnen
+- **Meerdere schermen**: bij meer dan één scherm vraagt het starten van de presentatie op welk scherm die moet draaien; de dia’s spelen daar volledig scherm en dit venster blijft bruikbaar om te bewerken of na te slaan
+- **Hervatten**: na afsluiten of onderbreken kun je bij het opnieuw starten verdergaan vanaf de laatste dia of opnieuw beginnen
 
 ---
 

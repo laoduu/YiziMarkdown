@@ -121,8 +121,8 @@ Capa, página de seção, página final, agenda, conteúdo, lista, tabela de dad
 - `F` alterna tela cheia e restauração, funcionando a partir de qualquer estado da janela (normal, maximizada, etc.)
 - Ao sair, o estado anterior da janela é restaurado; o botão de sair no canto superior direito se oculta após 1,5 s sem atividade
 - Temas herdados: as cores dos títulos acompanham o tema, e dá para trocar tema e modo claro/escuro durante a apresentação
-- Várias telas: com mais de uma tela, ao iniciar a apresentação você escolhe em qual exibi-la; os slides rodam em tela cheia nela e esta janela continua disponível para editar ou consultar
-- Retomar: depois de sair ou de uma interrupção, ao entrar novamente é possível continuar do último slide ou começar do início
+- **Várias telas**: com mais de uma tela, ao iniciar a apresentação você escolhe em qual exibi-la; os slides rodam em tela cheia nela e esta janela continua disponível para editar ou consultar
+- **Retomar**: depois de sair ou de uma interrupção, ao entrar novamente é possível continuar do último slide ou começar do início
 
 ---
 

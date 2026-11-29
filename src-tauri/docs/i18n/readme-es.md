@@ -121,8 +121,8 @@ Portada, página de sección, página final, agenda, contenido, lista, tabla de 
 - `F` alterna pantalla completa y restauración, y funciona desde cualquier estado de ventana (normal, maximizada, etc.)
 - Al salir se restaura el estado de ventana anterior; el botón de salida de la esquina superior derecha se oculta tras 1,5 s sin actividad
 - Los temas se heredan: los colores de los títulos siguen el tema, y el tema y el modo claro/oscuro se pueden cambiar durante la presentación
-- Varias pantallas: con más de una pantalla, al iniciar la presentación se elige en cuál mostrarla; las diapositivas se ven a pantalla completa allí y esta ventana sigue disponible para editar o consultar
-- Reanudar: tras salir o una interrupción, al volver a entrar se puede continuar desde la última diapositiva o empezar de nuevo
+- **Varias pantallas**: con más de una pantalla, al iniciar la presentación se elige en cuál mostrarla; las diapositivas se ven a pantalla completa allí y esta ventana sigue disponible para editar o consultar
+- **Reanudar**: tras salir o una interrupción, al volver a entrar se puede continuar desde la última diapositiva o empezar de nuevo
 
 ---
 

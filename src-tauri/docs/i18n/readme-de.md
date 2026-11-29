@@ -121,8 +121,8 @@ Deckblatt, Abschnittsseite, Abschlussseite, Agenda, Inhalt, Liste, Datentabelle,
 - `F` Vollbild / zurück, funktioniert aus jedem Fensterzustand – normal, maximiert und so weiter
 - Nach dem Beenden wird der vorherige Fensterzustand wiederhergestellt; die Schließen-Schaltfläche oben rechts blendet nach 1,5 s ohne Bedienung aus
 - Theme-Vererbung: Titel-Farben folgen dem Theme, Theme und Hell/Dunkel lassen sich auch während der Präsentation wechseln
-- Mehrere Bildschirme: Bei mehr als einem Bildschirm fragt der Start der Präsentation, auf welchem Bildschirm sie laufen soll; die Folien laufen dort im Vollbild, während dieses Fenster zum Bearbeiten oder Nachschlagen nutzbar bleibt
-- Fortsetzen: Nach Beenden oder Unterbrechen kann beim nächsten Start an der letzten Folie weitergegangen oder neu begonnen werden
+- **Mehrere Bildschirme**: Bei mehr als einem Bildschirm fragt der Start der Präsentation, auf welchem Bildschirm sie laufen soll; die Folien laufen dort im Vollbild, während dieses Fenster zum Bearbeiten oder Nachschlagen nutzbar bleibt
+- **Fortsetzen**: Nach Beenden oder Unterbrechen kann beim nächsten Start an der letzten Folie weitergegangen oder neu begonnen werden
 
 ---
 
