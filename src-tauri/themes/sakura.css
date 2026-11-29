@@ -1,25 +1,25 @@
 /* 樱花粉 — 柔亮清甜的樱花粉（令牌化主题：颜色走令牌，选择器只留结构性装饰） */
 
 :root.theme-sakura {
-  --editor-bg: #FFF6FA;
+  --editor-bg: #FFFAFC;
   --editor-text: #2E1220;
-  --editor-accent: #C71585;
+  --editor-accent: #D4246F;
   --editor-border: #F6D5E6;
   --toc-bg: color-mix(in srgb, var(--editor-surface) 55%, transparent);
   --toc-border: 1px solid var(--editor-border);
   --editor-surface: #FCE7F3;
   --editor-hover: #FADCEB;
   --editor-selection-bg: color-mix(in srgb, var(--editor-accent) 20%, transparent);
-  --editor-cursor: #C71585;
-  --editor-h1: #c71585;
-  --editor-h2: #b8157b;
-  --editor-h3: #a81471;
-  --editor-h4: #961465;
-  --editor-h5: #811457;
-  --editor-h6: #6b1348;
+  --editor-cursor: #D4246F;
+  --editor-h1: #d4246f;
+  --editor-h2: #c32267;
+  --editor-h3: #b3205f;
+  --editor-h4: #9f1e56;
+  --editor-h5: #881c4b;
+  --editor-h6: #701940;
   --sidebar-bg: #FCE7F3;
   --sidebar-text: #7A3355;
-  --statusbar-bg: #C71585;
+  --statusbar-bg: #D4246F;
   --statusbar-text: #ffffff;
   --font-mono: 'JetBrains Mono', 'Fira Code', Consolas, monospace;
   --border-radius: 8px;
@@ -27,9 +27,9 @@
   --quote-fg: #7A3355;
   --strong-color: #2E1220;
   --em-color: #8A4A66;
-  --link-color: #C71585;
-  --marker-color: #C71585;
-  --inline-code-fg: #C71585;
+  --link-color: #D4246F;
+  --marker-color: #D4246F;
+  --inline-code-fg: #D4246F;
   --inline-code-bg: color-mix(in srgb, var(--editor-accent) 10%, var(--editor-surface));
   --inline-code-border: #F6D5E6;
   --code-pre-bg: #FCE7F3;
