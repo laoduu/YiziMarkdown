@@ -133,8 +133,7 @@
 .editor-content.theme-facebook th, .editor-content.theme-facebook td {
   padding: 0.55em 0.9em;
   border: 1px solid var(--table-border);
-  text-align: left;
-  color: var(--table-head-fg);
+  text-align: left; 
 }
 
 .editor-content.theme-facebook th { background: var(--table-head-bg); color: var(--table-head-fg) }

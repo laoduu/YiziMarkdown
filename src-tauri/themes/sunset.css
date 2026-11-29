@@ -126,8 +126,7 @@
 .editor-content.theme-sunset th, .editor-content.theme-sunset td {
   padding: 0.6em 1em;
   border: 1px solid var(--table-border);
-  text-align: left;
-  color: var(--table-head-fg);
+  text-align: left; 
 }
 
 .editor-content.theme-sunset th { background: var(--table-head-bg); color: var(--table-head-fg) }

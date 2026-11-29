@@ -173,8 +173,7 @@
 .editor-content.theme-cyberpunk th, .editor-content.theme-cyberpunk td {
   padding: 0.6em 1em;
   border: 1px solid var(--table-border);
-  text-align: left;
-  color: var(--table-head-fg);
+  text-align: left; 
 }
 
 .editor-content.theme-cyberpunk th {

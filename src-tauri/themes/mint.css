@@ -125,16 +125,15 @@
 
 .editor-content.theme-mint img { border-radius: var(--border-radius); margin: 1em 0 }
 
-.editor-content.theme-mint table { border-radius: var(--border-radius); overflow: hidden }
+.editor-content.theme-mint table { border-radius: var(--border-radius); overflow: hidden; border: 1px solid var(--table-border); border-collapse: separate; border-spacing: 0; }
 
-.editor-content.theme-mint th, .editor-content.theme-mint td {
-  padding: 0.6em 1em;
-  border: 1px solid var(--table-border);
-  text-align: left;
-  color: var(--table-head-fg);
-}
+.editor-content.theme-mint th, .editor-content.theme-mint td { padding: 0.6em 1em; border: 0; border-color: var(--table-border); border-bottom: 1px solid var(--table-border); border-right: 1px solid var(--table-border); text-align: left;  }
 
 .editor-content.theme-mint th { background: var(--table-head-bg); color: var(--table-head-fg) }
+
+/* 外圈圆角由 table 负责：最后一列不画右边线、最后一行不画底边线，避免与圆角边框重叠 */
+.editor-content.theme-mint th:last-child, .editor-content.theme-mint td:last-child { border-right: 0 }
+.editor-content.theme-mint tr:last-child td { border-bottom: 0 }
 
 .editor-content.theme-mint hr {
   border: none;

@@ -176,8 +176,7 @@
 .editor-content.theme-typewriter th, .editor-content.theme-typewriter td {
   padding: 0.5em 0.8em;
   border: 1px solid var(--table-border);
-  text-align: left;
-  color: var(--table-head-fg);
+  text-align: left; 
 }
 
 .editor-content.theme-typewriter th { background: var(--table-head-bg); color: var(--table-head-fg) }
