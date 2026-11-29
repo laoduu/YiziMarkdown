@@ -4,6 +4,20 @@
 
 > **开发中**（2026-11-26 起）。用户向说明见 `docs/changelog/CHANGELOG-V0.4.6.md`，发布前再整理。
 
+### 官网主题截图与帮助文档同步（2026-11-30）
+
+**需求**
+- 官网主题墙/帮助页的截图还是旧配色（活力橙、荔枝红、薄荷冰沙、自然风、杂志感），樱花粉只有占位图；图片要求统一 WebP 以控制体积。
+
+**实现**
+- 12 套主题全部按 v0.4.6 的实际配色重拍：欢迎文档 + 并排视图、侧栏大纲、窗口 1141×600，2× 渲染后用 ImageMagick 缩到 1141×600、WebP q82（单张约 56–63 KB）。
+- `website/assets/js/main.js` 主题墙改为当前 12 套与真实强调色/描述；帮助页主题卡换成新截图，删除临时占位 SVG。
+- 删除已下线主题的 4 张截图（facebook / matrix / sunset / tech），`website/screenshots/` 现在正好 12 张。
+- 顺带修掉 `welcome.md` / `help.md` 里仍是 15 套的主题表与目录树（此前只同步了 README），并同步 `src-tauri` 副本。
+
+**验证**
+- `check-docs` / `check-docs-site` / `check-themes --strict` 通过；`npm test` 774 项、`tsc --noEmit`、`npm run build` 通过。
+
 ### 划词工具条 / 文档内 AI 浮层跟随主题（2026-11-29）
 
 **问题**
