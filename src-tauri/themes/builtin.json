@@ -34,11 +34,11 @@
     {
       "id": "magazine",
       "file": "magazine.css",
-      "name": "杂志感",
-      "desc": "温暖优雅的阅读体验",
+      "name": "墨红",
+      "desc": "白纸、衬线标题与酒红墨色，杂志排版气质",
       "swatch": [
-        "#faf8f5",
-        "#8b4513"
+        "#fbfbf9",
+        "#7a1e2b"
       ]
     },
     {
@@ -104,11 +104,11 @@
     {
       "id": "typewriter",
       "file": "typewriter.css",
-      "name": "复古打字机",
-      "desc": "老纸底深褐墨色，暗色复古打字机",
+      "name": "墨蓝",
+      "desc": "米黄稿纸、蓝黑墨带与等宽字，打字稿气质",
       "swatch": [
-        "#f5f0e8",
-        "#8b6914"
+        "#f2e7d3",
+        "#2f4858"
       ]
     },
     {
