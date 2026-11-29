@@ -121,6 +121,8 @@ Omslag, avsnittsslajd, avslutningsslajd, dagordning, innehåll, lista, datatabel
 - `F` växlar fullskärm, fungerar från alla fönstertillstånd — normalt, maximerat m.m.
 - Fönstrets tidigare tillstånd återställs vid avslut; stängningsknappen uppe till höger göms efter 1,5 s utan åtgärd
 - Temat ärvs: rubrikfärger följer temat, och tema samt ljust/mörkt kan bytas även under visningen
+- Flera skärmar: med mer än en skärm frågar start av presentationen vilken skärm den ska visas på; bilderna spelas upp i fullskärm där och det här fönstret går fortfarande att använda för att redigera eller slå upp
+- Återuppta: efter avslut eller avbrott kan du vid nästa start fortsätta från den senaste bilden eller börja om
 
 ---
 

@@ -121,6 +121,8 @@ Okładka, slajd rozdziału, slajd końcowy, spis treści, treść, lista, tabela
 - `F` włącza lub wyłącza pełny ekran, działa z dowolnego stanu okna — normalnego, zmaksymalizowanego itd.
 - Po wyjściu automatycznie przywracany jest stan okna sprzed wejścia; przycisk wyjścia w prawym górnym rogu ukrywa się po 1,5 s bezczynności
 - Dziedziczenie motywu: kolory tytułów zmieniają się wraz z motywem; motyw i jasność można przełączać także podczas prezentacji
+- Wiele ekranów: przy więcej niż jednym ekranie start prezentacji pyta, na którym ją wyświetlić; slajdy grają tam na pełnym ekranie, a to okno pozostaje dostępne do edycji i podglądu
+- Wznawianie: po wyjściu lub przerwaniu ponowne uruchomienie prezentacji pozwala kontynuować od ostatniego slajdu albo zacząć od nowa
 
 ---
 

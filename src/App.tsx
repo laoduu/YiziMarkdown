@@ -48,6 +48,8 @@ import {
   presentationProgressKey, loadPresentationProgress, savePresentationProgress,
   clearPresentationProgress, hasResumableProgress, clampPresentationProgress,
 } from './lib/presentationProgress'
+import { listPresentationScreens, isPresentationWindowOpen, openPresentationWindow } from './lib/presentationWindow'
+import { pickDefaultScreenId, type PresentationScreen } from './lib/presentationScreen'
 import { parseDeck } from './lib/slideDeck'
 import { splitFrontMatter } from './lib/frontMatter'
 import { deriveExportBaseName } from './lib/exportName'
@@ -349,6 +351,13 @@ function App() {
     index: number
     fragment: number
     total: number
+    /** 续播目标屏幕；null = 主窗口内演示 */
+    screen: PresentationScreen | null
+  } | null>(null)
+  /** 多屏演示：选择在哪块屏幕播放（值为 null 时弹窗关闭） */
+  const [screenPicker, setScreenPicker] = useState<{
+    screens: PresentationScreen[]
+    selectedId: string | null
   } | null>(null)
   /** 演示已打开时外部请求翻页：token 递增，保证同一页连续点两次也各跳一次 */
   const [slideJump, setSlideJump] = useState<{ index: number; token: number } | undefined>(undefined)
@@ -1902,8 +1911,36 @@ function App() {
     setIsSettingsOpen(prev => !prev)
   }, [])
 
-  // 进入演示模式（幻灯片全屏覆盖层）
-  const startSlideshow = useCallback(() => {
+  /** 启动独立演示窗口。失败只提示，主窗口照常可用 */
+  const openPresentationOn = useCallback(async (
+    tab: FileTab,
+    screen: PresentationScreen,
+    progressKey: string | null,
+    index: number,
+    fragment: number,
+  ) => {
+    // 主题取**点击瞬间**的设置（键盘入口的闭包可能是首帧的旧值）
+    const { currentTheme: theme, isDark: dark } = useSettingsStore.getState()
+    try {
+      await openPresentationWindow({
+        content: tab.content,
+        title: tab.name,
+        initialSlide: index,
+        initialFragment: fragment,
+        theme,
+        dark,
+        baseDir: tab.filePath ? dirOf(tab.filePath) : null,
+        progressKey,
+      }, screen)
+      showToast(translate(getCurrentLang(), 'slideshow.screenOpened'))
+    } catch (e) {
+      console.error('[presentation] failed to open presentation window:', e)
+      showToast(translate(getCurrentLang(), 'slideshow.screenFailed'))
+    }
+  }, [showToast])
+
+  /** 在独立窗口/当前窗口进入演示（屏幕已选好；null = 当前窗口内全屏覆盖） */
+  const beginPresentation = useCallback((screen: PresentationScreen | null) => {
     const tab = useEditorStore.getState().currentTab()
     if (!tab) return
     // 上次讲了一半（主动 Esc / 全屏被打断 / 切到别的窗口后关掉）：先问一句要不要接着讲。
@@ -1917,28 +1954,69 @@ function App() {
       if (hasResumableProgress(progress)) {
         setSlideJump(undefined)
         setResumePresentation({
-          key, index: progress.index, fragment: progress.fragment, total: progress.total,
+          key,
+          index: progress.index,
+          fragment: progress.fragment,
+          total: progress.total,
+          screen,
         })
         return
       }
+    }
+    if (screen) {
+      void openPresentationOn(tab, screen, key, 0, 0)
+      return
     }
     // 没有可续播的进度：从工具栏「演示」进入，永远从第一页开始（清掉上次跳页残留）
     setSlideshowStart(undefined)
     setSlideshowFragStart(0)
     setSlideJump(undefined)
     setIsSlideshow(true)
-  }, [])
+  }, [openPresentationOn])
+
+  // 进入演示模式：多屏时先选屏幕，单屏直接在当前窗口全屏
+  const startSlideshow = useCallback(async () => {
+    if (!useEditorStore.getState().currentTab()) return
+    // 已经有独立演示窗口：不重复创建，也不抢焦点（用户可能正在主窗口工作）
+    if (await isPresentationWindowOpen()) {
+      showToast(translate(getCurrentLang(), 'slideshow.screenAlreadyOpen'))
+      return
+    }
+    const screens = await listPresentationScreens()
+    if (screens.length > 1) {
+      setScreenPicker({ screens, selectedId: pickDefaultScreenId(screens) })
+      return
+    }
+    beginPresentation(null)
+  }, [beginPresentation, showToast])
+
+  /** 屏幕选择确认：当前屏 → 应用内全屏；其他屏 → 独立演示窗口 */
+  const confirmScreenChoice = useCallback(() => {
+    const picker = screenPicker
+    if (!picker) return
+    const chosen = picker.screens.find((s) => s.id === picker.selectedId) ?? null
+    setScreenPicker(null)
+    beginPresentation(chosen && !chosen.isCurrent ? chosen : null)
+  }, [screenPicker, beginPresentation])
 
   /** 用户选好「继续上次 / 从头开始」后真正进入演示 */
   const resumePresentationInto = useCallback((fromStart: boolean) => {
-    if (!resumePresentation) return
-    if (fromStart) clearPresentationProgress(resumePresentation.key)
-    setSlideshowStart(fromStart ? undefined : resumePresentation.index)
-    setSlideshowFragStart(fromStart ? 0 : resumePresentation.fragment)
+    const pending = resumePresentation
+    if (!pending) return
+    if (fromStart) clearPresentationProgress(pending.key)
+    const index = fromStart ? 0 : pending.index
+    const fragment = fromStart ? 0 : pending.fragment
     setResumePresentation(null)
+    if (pending.screen) {
+      const tab = useEditorStore.getState().currentTab()
+      if (tab) void openPresentationOn(tab, pending.screen, pending.key, index, fragment)
+      return
+    }
+    setSlideshowStart(index)
+    setSlideshowFragStart(fragment)
     setSlideJump(undefined)
     setIsSlideshow(true)
-  }, [resumePresentation])
+  }, [resumePresentation, openPresentationOn])
 
   /** 演示进度上报：每次翻页 / 展开片段记一条，退出或被中断后下次可续播 */
   const handleSlideshowProgress = useCallback((progress: { index: number; fragment: number; total: number }) => {
@@ -2610,6 +2688,64 @@ function App() {
             className="settings-btn-primary"
           >
             {t('slideshow.resumeContinue')}
+          </button>
+        </div>
+      </Dialog>
+
+      {/* 多屏演示：选择在哪块屏幕全屏播放（主窗口保持可用） */}
+      <Dialog
+        open={screenPicker !== null}
+        onClose={() => setScreenPicker(null)}
+        title={t('slideshow.screenTitle')}
+        width={420}
+      >
+        <p className="text-[0.8125rem] text-[var(--editor-text)] mb-3">
+          {t('slideshow.screenHint')}
+        </p>
+        <div className="flex flex-col gap-2 mb-3">
+          {screenPicker?.screens.map((screen, i) => {
+            const selected = screenPicker.selectedId === screen.id
+            return (
+              <button
+                key={screen.id}
+                onClick={() => setScreenPicker((prev) => prev ? { ...prev, selectedId: screen.id } : prev)}
+                className="flex items-center justify-between gap-3 px-3 py-2 rounded text-[0.8125rem] text-left"
+                style={{
+                  color: 'var(--editor-text)',
+                  border: `1px solid ${selected ? 'var(--editor-accent)' : 'var(--editor-border)'}`,
+                  background: selected ? 'var(--editor-hover)' : 'transparent',
+                }}
+              >
+                <span className="flex items-center gap-2">
+                  <span
+                    aria-hidden
+                    className="inline-block rounded-full"
+                    style={{
+                      width: 8,
+                      height: 8,
+                      background: selected ? 'var(--editor-accent)' : 'var(--editor-border)',
+                    }}
+                  />
+                  <span>{t('slideshow.screenLabel', { n: i + 1 })}</span>
+                  <span className="text-[0.6875rem] text-[var(--sidebar-text)]">
+                    {screen.width}×{screen.height}
+                  </span>
+                </span>
+                {screen.isCurrent && (
+                  <span className="text-[0.6875rem] text-[var(--sidebar-text)] shrink-0">
+                    {t('slideshow.screenCurrent')}
+                  </span>
+                )}
+              </button>
+            )
+          })}
+        </div>
+        <div className="flex justify-end gap-2">
+          <button onClick={() => setScreenPicker(null)} className="settings-btn-secondary">
+            {t('slideshow.screenCancel')}
+          </button>
+          <button autoFocus onClick={confirmScreenChoice} className="settings-btn-primary">
+            {t('slideshow.screenStart')}
           </button>
         </div>
       </Dialog>

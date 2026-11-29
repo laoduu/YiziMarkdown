@@ -121,6 +121,8 @@ Cover, section, closing, agenda, content, list, data table, roadmap, text + imag
 - `F` toggles full screen, working reliably from normal or maximized windows
 - The previous window state is restored on exit; the exit button fades out after 1.5 s of inactivity
 - Themes are inherited, so title colors follow the theme; theme and light/dark can be switched while presenting
+- Multi-display: with more than one screen, starting a presentation asks which display to use; slides play full screen there while the current window stays usable for editing or reference
+- Resume: after exiting or being interrupted, re-entering offers to continue from the last slide or start over
 
 ---
 

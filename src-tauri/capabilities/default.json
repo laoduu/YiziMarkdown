@@ -1,8 +1,13 @@
 {
   "identifier": "default",
-  "description": "Capability for the main window",
+  "description": "Capability for the main window and the standalone presentation window",
   "windows": [
-    "main"
+    "main",
+    "presentation"
+  ],
+  "webviews": [
+    "main",
+    "presentation"
   ],
   "permissions": [
     "core:default",
@@ -12,10 +17,21 @@
     "core:window:allow-maximize",
     "core:window:allow-unmaximize",
     "core:window:allow-close",
+    "core:window:allow-destroy",
     "core:window:allow-is-maximized",
     "core:window:allow-toggle-maximize",
     "core:window:allow-is-fullscreen",
     "core:window:allow-set-fullscreen",
+    "core:window:allow-available-monitors",
+    "core:window:allow-current-monitor",
+    "core:window:allow-set-position",
+    "core:window:allow-set-size",
+    "core:window:allow-set-focus",
+    "core:window:allow-show",
+    "core:webview:default",
+    "core:webview:allow-get-all-webviews",
+    "core:webview:allow-create-webview-window",
+    "core:event:default",
     "shell:allow-open",
     "dialog:default",
     "fs:default",

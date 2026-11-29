@@ -121,6 +121,8 @@ Kapak, bölüm sayfası, kapanış sayfası, gündem, içerik, liste, veri tablo
 - `F` tam ekran / geri alma; normal, büyütülmüş vb. herhangi bir pencere durumundan girilebilir
 - Çıkışta önceki pencere durumu otomatik geri yüklenir; sağ üstteki çıkış düğmesi 1,5 saniye işlem yapılmazsa otomatik gizlenir
 - Tema devralma: başlık renkleri temayla değişir; sunum sırasında da tema ve açık/koyu mod değiştirilebilir
+- Çoklu ekran: birden fazla ekran varsa sunum başlarken hangi ekranda oynatılacağı sorulur; slaytlar o ekranda tam ekran oynar, bu pencere düzenleme ve başvuru için kullanılabilir kalır
+- Devam: çıkış veya kesintiden sonra yeniden girerken son slayttan devam etme ya da baştan başlama seçilebilir
 
 ---
 

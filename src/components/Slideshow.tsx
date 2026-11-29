@@ -41,6 +41,10 @@ interface SlideshowProps {
   initialSlide?: number
   /** 续播时该页已展开的片段数（与 initialSlide 配套；0 = 从本页开头讲） */
   initialFragment?: number
+  /** 相对路径图片的解析基准目录；不传则从当前编辑器标签页推导（独立演示窗口会显式传入） */
+  baseDir?: string | null
+  /** 独立窗口演示：窗口已由外部置为全屏，本组件不再自行 enterFullscreen */
+  standalone?: boolean
   /** 翻页 / 展开片段后上报进度：App 持久化后，退出或被中断也能续播 */
   onProgress?: (progress: { index: number; fragment: number; total: number }) => void
   /** 演示已打开时外部请求翻页：每次 `token` 变化即按 `index` 跳页。
@@ -76,18 +80,22 @@ export default function Slideshow({
   onExportPptx,
   initialSlide,
   initialFragment,
+  baseDir,
+  standalone,
   onProgress,
   jumpRequest,
   interactionSuspended,
 }: SlideshowProps) {
   const { t } = useI18n()
-  // 当前文档所在目录：相对路径图片按它解析（云端文档解析到本地镜像）
-  const docBaseDir = useEditorStore((s) => {
+  // 当前文档所在目录：相对路径图片按它解析（云端文档解析到本地镜像）。
+  // 独立演示窗口里 editorStore 不一定有对应标签页，由 App 把目录随快照传进来。
+  const storeDocBaseDir = useEditorStore((s) => {
     const tab = s.tabs.find((t) => t.id === s.activeTabId)
     if (!tab?.filePath) return null
     const sep = Math.max(tab.filePath.lastIndexOf('\\'), tab.filePath.lastIndexOf('/'))
     return sep > 0 ? tab.filePath.substring(0, sep) : null
   })
+  const docBaseDir = baseDir !== undefined ? baseDir : storeDocBaseDir
   const [h, setH] = useState(() => Math.max(0, initialSlide ?? 0))
   // 续播的片段进度：等目标页首次处理完（data-fragment 标记就绪）后按数量展开，随后清零。
   // 只在「进来时定位到的那一页」生效，之后翻回该页不会再自动展开。
@@ -599,9 +607,14 @@ export default function Slideshow({
   // enterFullscreen() 内建：进入前把窗口状态拍进 windowStateStore 快照（退出后统一还原），
   // 且先取消最大化再进全屏（HTML5 fullscreen 从最大化窗口触发只能小窗全屏）
   useEffect(() => {
+    // 独立演示窗口：创建它的 App 已按目标屏幕摆好并置为全屏，这里再调
+    // enterFullscreen() 会多一次「无用户手势」的 HTML5 全屏请求（WebView2 可能拒绝并闪一下）。
+    // 也不设置 hadFullscreenRef：窗口显示/全屏过程中会有 resize，原生全屏状态更新前
+    // 可能被误判为「全屏丢失」而直接关窗；Esc 本身仍能正常退出。
+    if (standalone) return
     enterFullscreen().then((ok) => { if (ok) hadFullscreenRef.current = true })
     return () => { exitFullscreen() }
-  }, [])
+  }, [standalone])
 
   // 鼠标活动检测：显示/隐藏退出按钮
   useEffect(() => {

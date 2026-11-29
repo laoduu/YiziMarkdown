@@ -4,6 +4,23 @@
 
 > **开发中**（2026-11-26 起）。用户向说明见 `docs/changelog/CHANGELOG-V0.4.6.md`，发布前再整理。
 
+### 演示模式：多屏分屏演示（2026-11-29）
+
+**需求**
+- 有第二块屏幕时，希望幻灯片在另一块屏幕全屏播放，主窗口留在当前屏幕继续使用；启动演示时可以选择播放屏幕。
+
+**实现**
+- 新增 `lib/presentationScreen.ts`：屏幕信息转成稳定标识（左上角 + 分辨率），默认选「非当前窗口」那块屏；纯函数，便于单测。
+- 新增 `lib/presentationWindow.ts`：`availableMonitors()` / `currentMonitor()` 枚举屏幕；文档快照写入 `localStorage`（两窗口同源）后创建 `WebviewWindow`，按物理像素摆到目标屏并隐藏，等窗口内渲染完再自行 show + 全屏 —— 不做事件握手、不出白屏。
+- 新增 `components/PresentationWindow.tsx`：`main.tsx` 按窗口 label（`presentation`）只渲染幻灯片；预热核心渲染器与启动插件；翻页进度写回同一条记录，退出后主窗口仍能续播。
+- `Slideshow` 新增 `baseDir`（相对图片解析基准目录）与 `standalone`（窗口已全屏，不再自行 enterFullscreen）。
+- `App`：多屏时先弹「选择演示屏幕」（默认另一块屏；选当前屏则沿用应用内全屏）；已有演示窗口时只提示不抢焦点；续播确认框带上目标屏幕。
+- `capabilities/default.json` 增加 `presentation` 窗口与 `available-monitors / current-monitor / set-position / set-size / show / set-focus / create-webview-window` 等权限。
+- 16 种语言补 `slideshow.screen*` 文案；中文 README 与 15 份多语言 README、`help.md`（含包内副本）、官网帮助页同步多屏演示与进度续播说明。
+
+**验证**
+- 新增 `tests/presentationScreen.test.ts` 4 项；`npm test`、`tsc --noEmit`、`check:i18n --strict`、`vite build`、`check:docs` 通过。
+
 ### 演示模式：退出 / 被打断后可从上次位置续播（2026-11-29）
 
 **需求**

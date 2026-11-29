@@ -5,8 +5,20 @@ import 'construct-style-sheets-polyfill'
 // highlight.js 代码高亮样式：变量化版本，跟随主题（取代写死的浅色 github.css）
 import './styles/hljs-theme.css'
 import App from './App'
+import PresentationWindow from './components/PresentationWindow'
 import './styles/globals.css'
 import { applyInstallLanguage, applySystemLanguageOnFirstRun } from './lib/installLanguage'
+
+/** 独立演示窗口（多屏演示）只渲染幻灯片，不启动编辑器。
+ *  以窗口 label 为准（创建窗口时 URL 不带 query，避免 Tauri 把 ?present=1 当成路径）；
+ *  保留 query 判断便于在普通浏览器里手动调试。 */
+const isPresentationWindow = (() => {
+  try {
+    const label = (window as any).__TAURI_INTERNALS__?.metadata?.currentWindow?.label
+    if (label === 'presentation') return true
+  } catch {}
+  return new URLSearchParams(window.location.search).has('present')
+})()
 
 /**
  * 先交接「安装时选的语言」，再渲染首帧。
@@ -19,6 +31,16 @@ import { applyInstallLanguage, applySystemLanguageOnFirstRun } from './lib/insta
  * 初始化；系统语言不在支持列表内则回退英文，避免不懂中文的用户卡在中文界面。
  */
 async function bootstrap() {
+  // 演示窗口：界面只是一层幻灯片，语言/主题都已随快照或本地设置就绪，直接渲染
+  if (isPresentationWindow) {
+    ReactDOM.createRoot(document.getElementById('root')!).render(
+      <React.StrictMode>
+        <PresentationWindow />
+      </React.StrictMode>,
+    )
+    return
+  }
+
   let installLanguageApplied = false
   try {
     installLanguageApplied = await applyInstallLanguage()
