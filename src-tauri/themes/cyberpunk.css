@@ -1,25 +1,15 @@
-/* ═══════════════════════════════════════════════════════════════
-   赛博朋克 (Cyberpunk) — YiziMarkdown 实验主题
+/* 赛博朋克 — 冷白底霓虹青粉，干净利落的未来感（令牌化主题：颜色走令牌，选择器只留结构性装饰） */
 
-   设计理念：
-   - 亮色：冷白底 + 霓虹青粉点缀，干净利落的未来感
-   - 暗色：深黑底 + 霓虹青粉撞色发光，霓虹灯下的终端
-   ═══════════════════════════════════════════════════════════════ */
-
-/* ── 亮色模式 ────────────────────────────────────────────────── */
 :root.theme-cyberpunk {
   --editor-bg: #f0f4f8;
   --editor-text: #1a1a2e;
   --editor-accent: #0077b6;
-  --sel-toolbar-text: #1a1a2e;
-  --sel-toolbar-border: #c0c8d8;
-  --sel-toolbar-hover: #e8eef6;
-  --sel-toolbar-accent: #0077b6;
   --editor-border: #c0c8d8;
   --toc-bg: color-mix(in srgb, var(--editor-surface) 55%, transparent);
   --toc-border: 1px solid var(--editor-border);
   --editor-surface: #ffffff;
-  --editor-hover: #e8eef6;  --editor-selection-bg: rgba(0, 119, 182, 0.15);
+  --editor-hover: #e8eef6;
+  --editor-selection-bg: rgba(0, 119, 182, 0.15);
   --editor-cursor: #0077b6;
   --editor-h1: #0077b6;
   --editor-h2: #9b2fa6;
@@ -29,27 +19,37 @@
   --editor-h6: #114564;
   --sidebar-bg: #e8eef6;
   --sidebar-text: #1a1a2e;
-  --sel-toolbar-bg: #f0f4f8;
   --statusbar-bg: linear-gradient(90deg, #0077b6, #9b2fa6);
   --statusbar-text: #ffffff;
-  --font-sans: 'MiSans', 'Mi Sans', system-ui, -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
   --font-mono: 'JetBrains Mono', 'Fira Code', Consolas, monospace;
-  --font-size-base: 15px;
-  --line-height: 1.8;
   --paragraph-spacing: 1.3em;
   --border-radius: 2px;
+  --prose-body: #2a2a3e;
+  --quote-bar: #9b2fa6;
+  --quote-fg: #4a4a6a;
+  --quote-bg: rgba(155, 47, 166, 0.05);
+  --inline-code-bg: rgba(0, 119, 182, 0.08);
+  --inline-code-fg: #0077b6;
+  --inline-code-border: rgba(0, 119, 182, 0.15);
+  --code-pre-bg: #1a1a2e;
+  --code-pre-fg: #00d4ff;
+  --link-color: #9b2fa6;
+  --table-head-fg: #0077b6;
+  --table-head-bg: rgba(0, 119, 182, 0.06);
+  --marker-color: #9b2fa6;
+  --strong-color: #1a1a2e;
+  --em-color: #6a3a8a;
+  --on-accent: #ffffff;
 }
 
-/* ── 暗色模式 ────────────────────────────────────────────────── */
 :root.theme-cyberpunk.dark {
   --editor-bg: #050508;
   --editor-text: #d0d0e0;
   --editor-accent: #00d4ff;
   --editor-border: #151530;
-  --toc-bg: color-mix(in srgb, var(--editor-surface) 55%, transparent);
-  --toc-border: 1px solid var(--editor-border);
   --editor-surface: #0a0a20;
-  --editor-hover: #151535;  --editor-selection-bg: rgba(238, 0, 238, 0.2);
+  --editor-hover: #151535;
+  --editor-selection-bg: rgba(238, 0, 238, 0.2);
   --editor-cursor: #00d4ff;
   --editor-h1: #00f0ff;
   --editor-h2: #ff00ff;
@@ -61,201 +61,210 @@
   --sidebar-text: #009db0;
   --statusbar-bg: linear-gradient(90deg, #00d4ff, #ee00ee);
   --statusbar-text: #050508;
+  --prose-body: #d0d0e8;
+  --quote-fg: #a0a0c0;
+  --quote-bar: #ff00ff;
+  --quote-bg: rgba(255, 0, 255, 0.05);
+  --inline-code-fg: #00f0ff;
+  --inline-code-bg: rgba(0, 240, 255, 0.08);
+  --inline-code-border: rgba(0, 240, 255, 0.15);
+  --link-color: #ff00ff;
+  --table-head-fg: #ff00ff;
+  --table-head-bg: rgba(255, 0, 255, 0.08);
+  --strong-color: #ffffff;
+  --em-color: #cc88ff;
+  --marker-color: #009db0;
+  --code-pre-bg: #0a0a20;
+  --code-pre-fg: #d0d0e0;
+  --on-accent: #000000;
 }
 
-/* ── 亮色预览样式 ────────────────────────────────────────────── */
+/* 结构性装饰：仅保留无法令牌化的部分（版式 / 渐变 / 阴影 / 伪元素） */
+
 .editor-content.theme-cyberpunk h1 {
   font-size: 2.2em;
   font-weight: 900;
-  margin: 1.5em 0 0.5em;
   letter-spacing: -0.02em;
   text-transform: uppercase;
-  border-bottom: 2px solid #9b2fa6;
+  border-bottom: 2px solid var(--link-color);
   padding-bottom: 0.3em;
 }
+
 .editor-content.theme-cyberpunk h2 {
   font-size: 1.7em;
   font-weight: 800;
   margin: 1.3em 0 0.4em;
   text-transform: uppercase;
 }
+
 .editor-content.theme-cyberpunk h3 {
   font-size: 1.45em;
   font-weight: 700;
   margin: 1.2em 0 0.3em;
   text-transform: uppercase;
 }
-.editor-content.theme-cyberpunk h4 { font-size: 1.28em; font-weight: 700; margin: 1.1em 0 0.25em; letter-spacing: 0.02em; text-transform: uppercase; }
-.editor-content.theme-cyberpunk h5 { font-size: 1.14em; font-weight: 700; margin: 1em 0 0.2em; letter-spacing: 0.05em; text-transform: uppercase; }
-.editor-content.theme-cyberpunk h6 { font-size: 1em; font-weight: 700; margin: 0.9em 0 0.2em; letter-spacing: 0.08em; text-transform: uppercase; }
-.editor-content.theme-cyberpunk p {
-  margin: 0 0 var(--paragraph-spacing);
-  color: #2a2a3e;
+
+.editor-content.theme-cyberpunk h4 {
+  font-size: 1.28em;
+  font-weight: 700;
+  margin: 1.1em 0 0.25em;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
 }
+
+.editor-content.theme-cyberpunk h5 {
+  font-size: 1.14em;
+  font-weight: 700;
+  margin: 1em 0 0.2em;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.editor-content.theme-cyberpunk h6 {
+  font-weight: 700;
+  margin: 0.9em 0 0.2em;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.editor-content.theme-cyberpunk p { color: var(--prose-body) }
+
 .editor-content.theme-cyberpunk blockquote {
-  border-left: 3px solid #9b2fa6;
-  padding: 0.5em 1em;
+  border-left: 3px solid var(--quote-bar);
   margin: 0.5em 0;
-  color: #4a4a6a;
-  background: rgba(155, 47, 166, 0.05);
-  border-radius: 0 var(--border-radius) var(--border-radius) 0;
+  color: var(--quote-fg);
+  background: var(--quote-bg);
+  border-radius: var(--radius-xs);
   font-style: italic;
 }
+
 .editor-content.theme-cyberpunk code {
-  font-family: var(--font-mono);
   font-size: 0.88em;
-  background: rgba(0, 119, 182, 0.08);
-  color: #0077b6;
-  padding: 0.2em 0.4em;
-  border-radius: 2px;
-  border: 1px solid rgba(0, 119, 182, 0.15);
+  background: var(--inline-code-bg);
+  color: var(--inline-code-fg);
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--inline-code-border);
 }
+
 .editor-content.theme-cyberpunk pre {
-  background: #1a1a2e;
+  background: var(--code-pre-bg);
   padding: 1em;
   border-radius: var(--border-radius);
-  margin: 1em 0;
   overflow-x: auto;
-  border: 1px solid #2a2a4e;
+  border: 1px solid var(--editor-border);
 }
-.editor-content.theme-cyberpunk pre code {
-  background: none;
-  padding: 0;
-  border: none;
-  color: #00d4ff;
-}
+
+.editor-content.theme-cyberpunk pre code { border: none; color: var(--code-pre-fg) }
+
 .editor-content.theme-cyberpunk a {
-  color: #0077b6;
-  text-decoration: none;
-  border-bottom: 1px solid #0077b6;
+  color: var(--link-color);
+  border-bottom: 1px solid var(--link-color);
   transition: all 0.2s;
 }
-.editor-content.theme-cyberpunk a:hover {
-  color: #9b2fa6;
-  border-bottom-color: #9b2fa6;
-}
-.editor-content.theme-cyberpunk img {
-  max-width: 100%;
-  border-radius: var(--border-radius);
-  margin: 1em 0;
-  border: 2px solid #c0c8d8;
-  transition: all 0.3s;
-}
+
+.editor-content.theme-cyberpunk a:hover { color: var(--link-color); border-bottom-color: var(--link-color) }
+
+.editor-content.theme-cyberpunk img { border-radius: var(--border-radius); margin: 1em 0; transition: all 0.3s }
+
 .editor-content.theme-cyberpunk img:hover {
-  border-color: #0077b6;
-  box-shadow: 0 0 12px rgba(0, 119, 182, 0.2);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--editor-accent) 20%, transparent);
 }
-.editor-content.theme-cyberpunk table {
-  width: 100%;
-  border-collapse: collapse;
-  margin: 1em 0;
-}
+
 .editor-content.theme-cyberpunk th, .editor-content.theme-cyberpunk td {
   padding: 0.6em 1em;
-  border: 1px solid #c0c8d8;
+  border: 1px solid var(--table-border);
   text-align: left;
-  color: #2a2a3e;
+  color: var(--table-head-fg);
 }
+
 .editor-content.theme-cyberpunk th {
-  background: rgba(0, 119, 182, 0.06);
+  background: var(--table-head-bg);
   font-weight: 700;
-  color: #0077b6;
+  color: var(--table-head-fg);
   text-transform: uppercase;
   font-size: 0.8em;
   letter-spacing: 0.08em;
 }
+
 .editor-content.theme-cyberpunk hr {
   border: none;
   height: 2px;
-  margin: 2em 0;
-  background: linear-gradient(90deg, transparent, #0077b6, #9b2fa6, transparent);
-}
-.editor-content.theme-cyberpunk ul, .editor-content.theme-cyberpunk ol {
-  padding-left: 2em;
-  margin: 0.5em 0;
-}
-.editor-content.theme-cyberpunk li {
-  margin: 0.3em 0;
-  color: #2a2a3e;
-}
-.editor-content.theme-cyberpunk li::marker { color: #9b2fa6; }
-.editor-content.theme-cyberpunk strong { color: #1a1a2e; font-weight: 800; }
-.editor-content.theme-cyberpunk em { color: #6a3a8a; font-style: italic; }
-
-.editor-content.theme-cyberpunk {
-  max-width: 800px;
-  margin: 0 auto;
-  padding: 2em;
-  color: var(--editor-text);
+  background: linear-gradient(90deg, transparent, var(--editor-accent), var(--link-color), transparent);
 }
 
-/* ── 暗色预览覆盖 ────────────────────────────────────────────── */
+.editor-content.theme-cyberpunk ul, .editor-content.theme-cyberpunk ol { padding-left: 2em; margin: 0.5em 0 }
+
+.editor-content.theme-cyberpunk li { color: var(--prose-body) }
+
+.editor-content.theme-cyberpunk li::marker { color: var(--marker-color) }
+
+.editor-content.theme-cyberpunk strong { color: var(--strong-color); font-weight: 800 }
+
+.editor-content.theme-cyberpunk em { color: var(--em-color); font-style: italic }
+
+.editor-content.theme-cyberpunk { padding: 2em }
+
 .dark .editor-content.theme-cyberpunk h1 {
   text-shadow: 0 0 10px rgba(0, 240, 255, 0.6), 0 0 30px rgba(0, 240, 255, 0.2);
-  border-bottom-color: #ff00ff;
-}
-.dark .editor-content.theme-cyberpunk h2 {
-  text-shadow: 0 0 8px rgba(255, 0, 255, 0.4);
-}
-.dark .editor-content.theme-cyberpunk h3 {
-  text-shadow: 0 0 6px rgba(0, 212, 255, 0.3);
-}
-.dark .editor-content.theme-cyberpunk p {
-  color: #d0d0e8;
-}
-.dark .editor-content.theme-cyberpunk blockquote {
-  color: #a0a0c0;
-  border-left-color: #ff00ff;
-  background: rgba(255, 0, 255, 0.05);
-}
-.dark .editor-content.theme-cyberpunk code {
-  color: #00f0ff;
-  background: rgba(0, 240, 255, 0.08);
-  border-color: rgba(0, 240, 255, 0.15);
-}
-.dark .editor-content.theme-cyberpunk a {
-  color: #00f0ff;
-  border-bottom-color: #00f0ff;
-  text-shadow: 0 0 6px rgba(0, 240, 255, 0.4);
-}
-.dark .editor-content.theme-cyberpunk a:hover {
-  color: #ff00ff;
-  border-bottom-color: #ff00ff;
-  text-shadow: 0 0 10px rgba(255, 0, 255, 0.6);
-}
-.dark .editor-content.theme-cyberpunk th {
-  color: #ff00ff;
-  background: rgba(255, 0, 255, 0.08);
-}
-.dark .editor-content.theme-cyberpunk td {
-  color: #d0d0e8;
-}
-.dark .editor-content.theme-cyberpunk li {
-  color: #d0d0e8;
-}
-.dark .editor-content.theme-cyberpunk strong {
-  color: #ffffff;
-}
-.dark .editor-content.theme-cyberpunk em {
-  color: #cc88ff;
-}
-.dark .editor-content.theme-cyberpunk img {
-  border-color: #1e1e3a;
-}
-.dark .editor-content.theme-cyberpunk img:hover {
-  border-color: #00f0ff;
-  box-shadow: 0 0 20px rgba(0, 240, 255, 0.3);
-}
-.dark .editor-content.theme-cyberpunk hr {
-  background: linear-gradient(90deg, transparent, #00f0ff, #ff00ff, transparent);
+  border-bottom-color: var(--link-color);
 }
 
-.dark .editor-content.theme-cyberpunk h4 {
-  text-shadow: 0 0 5px rgba(0, 240, 255, 0.24);
+.dark .editor-content.theme-cyberpunk h2 {
+  text-shadow: 0 0 8px color-mix(in srgb, var(--link-color) 40%, transparent);
 }
+
+.dark .editor-content.theme-cyberpunk h3 {
+  text-shadow: 0 0 6px color-mix(in srgb, var(--editor-accent) 30%, transparent);
+}
+
+.dark .editor-content.theme-cyberpunk p { color: var(--prose-body) }
+
+.dark .editor-content.theme-cyberpunk blockquote {
+  color: var(--quote-fg);
+  border-left-color: var(--quote-bar);
+  background: var(--quote-bg);
+}
+
+.dark .editor-content.theme-cyberpunk code {
+  color: var(--inline-code-fg);
+  background: var(--inline-code-bg);
+  border-color: var(--inline-code-border);
+}
+
+.dark .editor-content.theme-cyberpunk a {
+  color: var(--link-color);
+  border-bottom-color: var(--link-color);
+  text-shadow: 0 0 6px rgba(0, 240, 255, 0.4);
+}
+
+.dark .editor-content.theme-cyberpunk a:hover {
+  color: var(--link-color);
+  border-bottom-color: var(--link-color);
+  text-shadow: 0 0 10px color-mix(in srgb, var(--link-color) 60%, transparent);
+}
+
+.dark .editor-content.theme-cyberpunk th { color: var(--table-head-fg); background: var(--table-head-bg) }
+
+.dark .editor-content.theme-cyberpunk td { color: var(--prose-body) }
+
+.dark .editor-content.theme-cyberpunk li { color: var(--prose-body) }
+
+.dark .editor-content.theme-cyberpunk strong { color: var(--strong-color) }
+
+.dark .editor-content.theme-cyberpunk em { color: var(--em-color) }
+
+.dark .editor-content.theme-cyberpunk img:hover { box-shadow: 0 0 20px rgba(0, 240, 255, 0.3) }
+
+.dark .editor-content.theme-cyberpunk hr {
+  background: linear-gradient(90deg, transparent, #00f0ff, var(--link-color), transparent);
+}
+
+.dark .editor-content.theme-cyberpunk h4 { text-shadow: 0 0 5px rgba(0, 240, 255, 0.24) }
+
 .dark .editor-content.theme-cyberpunk h5 {
-  text-shadow: 0 0 4px rgba(255, 0, 255, 0.2);
+  text-shadow: 0 0 4px color-mix(in srgb, var(--link-color) 20%, transparent);
 }
+
 .dark .editor-content.theme-cyberpunk h6 {
-  text-shadow: 0 0 3px rgba(0, 212, 255, 0.16);
+  text-shadow: 0 0 3px color-mix(in srgb, var(--editor-accent) 16%, transparent);
 }

@@ -1,23 +1,15 @@
-/* ═══════════════════════════════════════════════════════════════
-   复古打字机 (Typewriter) — YiziMarkdown 主题
-
-   亮色：老纸底色 + 深褐墨色，像在午后的书房敲打字机
-   暗色：深灰底 + 暖金字，暗室中的老式终端
-   ═══════════════════════════════════════════════════════════════ */
+/* 复古打字机 — 老纸底深褐墨色，暗色复古打字机（令牌化主题：颜色走令牌，选择器只留结构性装饰） */
 
 :root.theme-typewriter {
   --editor-bg: #f5f0e8;
   --editor-text: #2a2520;
   --editor-accent: #8b6914;
-  --sel-toolbar-text: #2a2520;
-  --sel-toolbar-border: #d0c8b8;
-  --sel-toolbar-hover: #e0d8c8;
-  --sel-toolbar-accent: #8b6914;
   --editor-border: #d0c8b8;
   --toc-bg: color-mix(in srgb, var(--editor-surface) 55%, transparent);
   --toc-border: 1px solid var(--editor-border);
   --editor-surface: #ede6d8;
-  --editor-hover: #e0d8c8;  --editor-selection-bg: rgba(139, 105, 20, 0.15);
+  --editor-hover: #e0d8c8;
+  --editor-selection-bg: rgba(139, 105, 20, 0.15);
   --editor-cursor: #8b6914;
   --editor-h1: #5a4a20;
   --editor-h2: #554620;
@@ -26,16 +18,30 @@
   --editor-h5: #443920;
   --editor-h6: #3d3420;
   --sidebar-bg: #f0ebe0;
-  --sidebar-text: #7a6a50;
-  --sel-toolbar-bg: #f5f0e8;
+  --sidebar-text: #625542;
   --statusbar-bg: #8b6914;
-  --statusbar-text: #f5f0e8;
-  --font-sans: 'Courier New', 'SimSun', monospace;
+  --statusbar-text: #f9f5f0;
   --font-mono: 'Courier New', 'SimSun', monospace;
-  --font-size-base: 15px;
-  --line-height: 1.7;
   --paragraph-spacing: 1em;
   --border-radius: 0px;
+  --prose-body: #2a2520;
+  --quote-bar: #8b6914;
+  --quote-fg: #7a6a50;
+  --quote-bg: rgba(139, 105, 20, 0.04);
+  --inline-code-bg: rgba(139, 105, 20, 0.08);
+  --inline-code-fg: #8b6914;
+  --inline-code-border: #8b6914;
+  --code-pre-bg: #e8e0d0;
+  --code-pre-fg: #4a3a1a;
+  --link-color: #695118;
+  --table-border: var(--editor-border);
+  --table-head-fg: #5a4a20;
+  --table-head-bg: #e8e0d0;
+  --hr-color: #c0b8a0;
+  --marker-color: #8b6914;
+  --strong-color: #3a2a10;
+  --em-color: #6a5a3a;
+  --on-accent: #ffffff;
 }
 
 :root.theme-typewriter.dark {
@@ -43,10 +49,9 @@
   --editor-text: #b0a898;
   --editor-accent: #c49843;
   --editor-border: #333330;
-  --toc-bg: color-mix(in srgb, var(--editor-surface) 55%, transparent);
-  --toc-border: 1px solid var(--editor-border);
   --editor-surface: #222220;
-  --editor-hover: #2a2a28;  --editor-selection-bg: rgba(196, 152, 67, 0.2);
+  --editor-hover: #2a2a28;
+  --editor-selection-bg: rgba(196, 152, 67, 0.2);
   --editor-cursor: #c49843;
   --editor-h1: #d4a853;
   --editor-h2: #d0a85a;
@@ -55,10 +60,30 @@
   --editor-h5: #c3a873;
   --editor-h6: #bea87c;
   --sidebar-bg: #151513;
-  --sidebar-text: #706858;
+  --sidebar-text: #8d8575;
   --statusbar-bg: #706020;
-  --statusbar-text: #b0a898;
+  --statusbar-text: #e3e1db;
+  --quote-fg: #8a8070;
+  --quote-bar: #8a8070;
+  --quote-bg: rgba(212, 168, 83, 0.03);
+  --inline-code-fg: #d4a853;
+  --inline-code-bg: rgba(212, 168, 83, 0.08);
+  --inline-code-border: #d4a853;
+  --link-color: #d4a853;
+  --table-head-fg: #d4a853;
+  --table-head-bg: rgba(212, 168, 83, 0.06);
+  --strong-color: #e8d0a0;
+  --prose-body: #c8c0b0;
+  --code-pre-bg: #242420;
+  --code-pre-fg: #d4a853;
+  --table-border: #444440;
+  --hr-color: #555550;
+  --marker-color: #d4a853;
+  --em-color: #a09080;
+  --on-accent: #000000;
 }
+
+/* 结构性装饰：仅保留无法令牌化的部分（版式 / 渐变 / 阴影 / 伪元素） */
 
 .editor-content.theme-typewriter h1 {
   font-size: 1.6em;
@@ -67,214 +92,165 @@
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
+
 .editor-content.theme-typewriter h1::after {
   content: '';
   display: block;
   margin-top: 0.3em;
-  border-bottom: 1px dashed #8b6914;
+  border-bottom: 1px dashed var(--editor-accent);
 }
+
 .editor-content.theme-typewriter h2 {
   font-size: 1.35em;
   font-weight: 700;
   margin: 1em 0 0.25em;
   text-transform: uppercase;
 }
+
 .editor-content.theme-typewriter h3 {
   font-size: 1.2em;
   font-weight: 700;
   margin: 0.8em 0 0.2em;
   text-transform: uppercase;
 }
-.editor-content.theme-typewriter h4 { font-size: 1.1em; font-weight: 700; margin: 0.85em 0 0.2em; text-transform: uppercase; letter-spacing: 0.05em; }
-.editor-content.theme-typewriter h5 { font-size: 1.05em; font-weight: 700; margin: 0.8em 0 0.2em; text-transform: uppercase; letter-spacing: 0.07em; }
-.editor-content.theme-typewriter h6 { font-size: 1em; font-weight: 700; margin: 0.75em 0 0.2em; text-transform: uppercase; letter-spacing: 0.09em; }
-.editor-content.theme-typewriter p {
-  margin: 0 0 var(--paragraph-spacing);
-  color: #2a2520;
-  text-indent: 2em;
-}
-.editor-content.theme-typewriter p:first-child,
-.editor-content.theme-typewriter li > p {
-  text-indent: 0;
-}
-.editor-content.theme-typewriter blockquote {
-  border-left: 2px solid #8b6914;
-  padding: 0.5em 1em;
-  margin: 0.5em 0;
-  color: #7a6a50;
-  font-style: italic;
-  background: rgba(139, 105, 20, 0.04);
-}
-.editor-content.theme-typewriter code {
-  font-family: var(--font-mono);
-  font-size: 0.9em;
-  background: rgba(139, 105, 20, 0.08);
-  color: #8b6914;
-  padding: 0.1em 0.3em;
-  border-radius: 0;
-  border-bottom: 1px solid #8b6914;
-}
-.editor-content.theme-typewriter pre {
-  background: #e8e0d0;
-  padding: 1em;
-  border-radius: 0;
-  margin: 1em 0;
-  overflow-x: auto;
-  border-left: 2px solid #8b6914;
-}
-.editor-content.theme-typewriter pre code {
-  background: none;
-  padding: 0;
-  color: #4a3a1a;
-  border-bottom: none;
-}
-.editor-content.theme-typewriter a {
-  color: #8b6914;
-  text-decoration: none;
-  border-bottom: 1px solid rgba(139, 105, 20, 0.4);
-}
-.editor-content.theme-typewriter a:hover {
-  border-bottom-color: #8b6914;
-}
-.editor-content.theme-typewriter img {
-  max-width: 100%;
-  border-radius: 0;
-  margin: 1em 0;
-}
-.editor-content.theme-typewriter table {
-  width: 100%;
-  border-collapse: collapse;
-  margin: 1em 0;
-}
-.editor-content.theme-typewriter th,
-.editor-content.theme-typewriter td {
-  padding: 0.5em 0.8em;
-  border: 1px solid var(--editor-border);
-  text-align: left;
-  color: #2a2520;
-}
-.editor-content.theme-typewriter th {
-  background: #e8e0d0;
-  font-weight: 600;
-  color: #5a4a20;
-}
-.editor-content.theme-typewriter hr {
-  border: none;
-  height: 1px;
-  background: #c0b8a0;
-  margin: 2em 0;
-}
-.editor-content.theme-typewriter ul, .editor-content.theme-typewriter ol {
-  padding-left: 2em;
-  margin: 0.5em 0;
-}
-.editor-content.theme-typewriter li {
-  margin: 0.3em 0;
-  color: #2a2520;
-}
-.editor-content.theme-typewriter li::marker {
-  color: #8b6914;
-}
-.editor-content.theme-typewriter strong {
-  color: #3a2a10;
+
+.editor-content.theme-typewriter h4 {
+  font-size: 1.1em;
   font-weight: 700;
-}
-.editor-content.theme-typewriter em {
-  color: #6a5a3a;
+  margin: 0.85em 0 0.2em;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
 }
 
-.editor-content.theme-typewriter {
-  max-width: 800px;
-  margin: 0 auto;
-  padding: 2em;
-  color: var(--editor-text);
+.editor-content.theme-typewriter h5 {
+  font-size: 1.05em;
+  font-weight: 700;
+  margin: 0.8em 0 0.2em;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
 }
+
+.editor-content.theme-typewriter h6 {
+  font-weight: 700;
+  margin: 0.75em 0 0.2em;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+}
+
+.editor-content.theme-typewriter p { color: var(--prose-body); text-indent: 2em }
+
+.editor-content.theme-typewriter p:first-child, .editor-content.theme-typewriter li > p { text-indent: 0 }
+
+.editor-content.theme-typewriter blockquote {
+  border-left: 2px solid var(--quote-bar);
+  margin: 0.5em 0;
+  color: var(--quote-fg);
+  font-style: italic;
+  background: var(--quote-bg);
+}
+
+.editor-content.theme-typewriter code {
+  background: var(--inline-code-bg);
+  color: var(--inline-code-fg);
+  padding: 0.1em 0.3em;
+  border-radius: var(--radius-xs);
+  border-bottom: 1px solid var(--inline-code-border);
+}
+
+.editor-content.theme-typewriter pre {
+  background: var(--code-pre-bg);
+  padding: 1em;
+  border-radius: var(--radius-xs);
+  overflow-x: auto;
+  border-left: 2px solid var(--editor-border);
+}
+
+.editor-content.theme-typewriter pre code { color: var(--code-pre-fg); border-bottom: none }
+
+.editor-content.theme-typewriter a { color: var(--link-color); border-bottom: 1px solid var(--link-color) }
+
+.editor-content.theme-typewriter a:hover { border-bottom-color: var(--link-color) }
+
+.editor-content.theme-typewriter img { border-radius: var(--radius-xs); margin: 1em 0 }
+
+.editor-content.theme-typewriter th, .editor-content.theme-typewriter td {
+  padding: 0.5em 0.8em;
+  border: 1px solid var(--table-border);
+  text-align: left;
+  color: var(--table-head-fg);
+}
+
+.editor-content.theme-typewriter th { background: var(--table-head-bg); color: var(--table-head-fg) }
+
+.editor-content.theme-typewriter hr { border: none; height: 1px; background: var(--hr-color) }
+
+.editor-content.theme-typewriter ul, .editor-content.theme-typewriter ol { padding-left: 2em; margin: 0.5em 0 }
+
+.editor-content.theme-typewriter li { color: var(--prose-body) }
+
+.editor-content.theme-typewriter li::marker { color: var(--marker-color) }
+
+.editor-content.theme-typewriter strong { color: var(--strong-color); font-weight: 700 }
+
+.editor-content.theme-typewriter em { color: var(--em-color) }
+
+.editor-content.theme-typewriter { padding: 2em }
 
 .dark .editor-content.theme-typewriter blockquote {
-  color: #a09080;
-  border-left-color: #d4a853;
+  color: var(--quote-fg);
+  border-left-color: var(--quote-bar);
+  background: var(--quote-bg);
 }
+
 .dark .editor-content.theme-typewriter code {
-  color: #f0d080;
-  background: rgba(240, 208, 128, 0.08);
-  border-color: rgba(240, 208, 128, 0.15);
+  color: var(--inline-code-fg);
+  background: var(--inline-code-bg);
+  border-color: var(--inline-code-border);
+  border-bottom-color: var(--inline-code-border);
 }
-.dark .editor-content.theme-typewriter a {
-  color: #f0d080;
-}
-.dark .editor-content.theme-typewriter th {
-  color: #b0a898;
-  background: rgba(240, 208, 128, 0.06);
-}
-.dark .editor-content.theme-typewriter strong {
-  color: #e0d8c0;
-}
-/* ── 深色模式预览覆盖 ────────────────────────────────────────── */
+
+.dark .editor-content.theme-typewriter a { color: var(--link-color); border-bottom-color: var(--link-color) }
+
+.dark .editor-content.theme-typewriter th { color: var(--table-head-fg); background: var(--table-head-bg) }
+
+.dark .editor-content.theme-typewriter strong { color: var(--strong-color) }
+
 .dark .editor-content.theme-typewriter h1 {
-  text-shadow: 0 0 8px rgba(212, 168, 83, 0.3);
+  text-shadow: 0 0 8px color-mix(in srgb, var(--link-color) 30%, transparent);
 }
-.dark .editor-content.theme-typewriter h1::after {
-  border-bottom-color: #d4a853;
-}
-.dark .editor-content.theme-typewriter p {
-  color: #c8c0b0;
-}
-.dark .editor-content.theme-typewriter blockquote {
-  color: #8a8070;
-  border-left-color: #8a8070;
-  background: rgba(212, 168, 83, 0.03);
-}
-.dark .editor-content.theme-typewriter code {
-  color: #d4a853;
-  background: rgba(212, 168, 83, 0.08);
-  border-bottom-color: #d4a853;
-}
+
+.dark .editor-content.theme-typewriter h1::after { border-bottom-color: var(--link-color) }
+
+.dark .editor-content.theme-typewriter p { color: var(--prose-body) }
+
 .dark .editor-content.theme-typewriter pre {
-  background: #242420;
-  border-left-color: #d4a853;
+  background: var(--code-pre-bg);
+  border-left-color: var(--editor-border);
   box-shadow: inset 0 0 15px rgba(0, 0, 0, 0.3);
 }
-.dark .editor-content.theme-typewriter pre code {
-  color: #d4a853;
-  background: none;
-}
-.dark .editor-content.theme-typewriter a {
-  color: #d4a853;
-  border-bottom-color: rgba(212, 168, 83, 0.4);
-}
-.dark .editor-content.theme-typewriter a:hover {
-  border-bottom-color: #d4a853;
-}
-.dark .editor-content.theme-typewriter th {
-  color: #d4a853;
-  background: rgba(212, 168, 83, 0.06);
-}
-.dark .editor-content.theme-typewriter td {
-  color: #c8c0b0;
-  border-color: #444440;
-}
-.dark .editor-content.theme-typewriter hr {
-  background: #555550;
-}
-.dark .editor-content.theme-typewriter li {
-  color: #c8c0b0;
-}
-.dark .editor-content.theme-typewriter li::marker {
-  color: #d4a853;
-}
-.dark .editor-content.theme-typewriter strong {
-  color: #e8d0a0;
-}
-.dark .editor-content.theme-typewriter em {
-  color: #a09080;
-}
+
+.dark .editor-content.theme-typewriter pre code { color: var(--code-pre-fg) }
+
+.dark .editor-content.theme-typewriter a:hover { border-bottom-color: var(--link-color) }
+
+.dark .editor-content.theme-typewriter td { color: var(--prose-body); border-color: var(--table-border) }
+
+.dark .editor-content.theme-typewriter hr { background: var(--hr-color) }
+
+.dark .editor-content.theme-typewriter li { color: var(--prose-body) }
+
+.dark .editor-content.theme-typewriter li::marker { color: var(--marker-color) }
+
+.dark .editor-content.theme-typewriter em { color: var(--em-color) }
 
 .dark .editor-content.theme-typewriter h4 {
-  text-shadow: 0 0 5px rgba(212, 168, 83, 0.18);
+  text-shadow: 0 0 5px color-mix(in srgb, var(--link-color) 18%, transparent);
 }
+
 .dark .editor-content.theme-typewriter h5 {
-  text-shadow: 0 0 4px rgba(212, 168, 83, 0.14);
+  text-shadow: 0 0 4px color-mix(in srgb, var(--link-color) 14%, transparent);
 }
+
 .dark .editor-content.theme-typewriter h6 {
-  text-shadow: 0 0 3px rgba(212, 168, 83, 0.1);
+  text-shadow: 0 0 3px color-mix(in srgb, var(--link-color) 10%, transparent);
 }

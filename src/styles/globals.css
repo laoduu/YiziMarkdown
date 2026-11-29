@@ -152,24 +152,24 @@
   /* ===== 代码 / 语法高亮令牌 =====
      分两类，默认值的取法不同，目的是让"预览代码块"与"实时编辑"两套配色首次统一、
      且改造前后各自都不回退：
-       · 语法 token（keyword/string/…）默认取 highlight.js github 主题的调色板 ——
-         预览区代码块原本就是这个配色，取它 = 零变化；实时编辑里的代码因此从
-         "强调色单色"升级为真正的语法配色。
+       · 语法 token（keyword/string/…）默认取 highlight.js github 主题的调色板并整体加深到
+         4.5:1 以上 —— 预览区代码块沿用原有色相，实时编辑里的代码从"强调色单色"
+         升级为真正的语法配色；浅色底（含各主题的米白/淡蓝）上也能读清。
        · markdown 角色 token（heading/link/strong/quote/inline）默认保持原来的
          强调色/正文色 —— 实时编辑的正文视图零变化。
      主题只要覆盖这一套，预览与实时编辑的代码配色会同时跟着变。 */
-  --code-keyword: #d73a49;
-  --code-type: #d73a49;
-  --code-string: #032f62;
-  --code-number: #005cc5;
-  --code-constant: #005cc5;
-  --code-builtin: #e36209;
+  --code-keyword: #b31d28;
+  --code-type: #b31d28;
+  --code-string: #0a3069;
+  --code-number: #044289;
+  --code-constant: #044289;
+  --code-builtin: #8a3b00;
   --code-function: #6f42c1;
-  --code-tag: #22863a;
-  --code-comment: #6a737d;
-  --code-variable: #005cc5;
-  --code-attr: #005cc5;
-  --code-operator: #005cc5;
+  --code-tag: #0b6b32;
+  --code-comment: #4d565f;
+  --code-variable: #044289;
+  --code-attr: #044289;
+  --code-operator: #044289;
   --code-punct: var(--editor-text);
   /* markdown 角色：维持原状 */
   --code-heading: var(--editor-accent);
@@ -211,6 +211,7 @@
   --h5-color: var(--editor-h5, var(--h4-color));
   --h6-color: var(--editor-h6, var(--h5-color));
   --link-color: var(--editor-accent);
+  --prose-body: var(--editor-text);
   --strong-color: var(--editor-text);
   --em-color: var(--editor-text);
   --marker-color: var(--sidebar-text);
@@ -219,6 +220,7 @@
   --quote-bg: transparent;
   --inline-code-fg: var(--editor-text);
   --inline-code-bg: var(--editor-surface);
+  --inline-code-border: var(--editor-border);
   --code-pre-bg: var(--editor-surface);
   --hr-color: var(--editor-border);
   --table-border: var(--editor-border);

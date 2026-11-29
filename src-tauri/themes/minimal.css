@@ -1,17 +1,15 @@
-/* 极简风 (Minimal) - 清爽白底 */
+/* 极简风 — 清爽干净的原始风格（令牌化主题：颜色走令牌，选择器只留结构性装饰） */
+
 :root.theme-minimal {
   --editor-bg: #ffffff;
   --editor-text: #333333;
   --editor-accent: #0066cc;
-  --sel-toolbar-text: #333333;
-  --sel-toolbar-border: #e8e8e8;
-  --sel-toolbar-hover: #f5f5f5;
-  --sel-toolbar-accent: #0066cc;
   --editor-border: #e8e8e8;
   --toc-bg: color-mix(in srgb, var(--editor-surface) 55%, transparent);
   --toc-border: 1px solid var(--editor-border);
   --editor-surface: #fafafa;
-  --editor-hover: #f5f5f5;  --editor-selection-bg: rgba(0, 102, 204, 0.35);
+  --editor-hover: #f5f5f5;
+  --editor-selection-bg: rgba(0, 102, 204, 0.35);
   --editor-cursor: #0066cc;
   --editor-h1: var(--editor-text);
   --editor-h2: var(--editor-text);
@@ -21,15 +19,16 @@
   --editor-h6: var(--editor-text);
   --sidebar-bg: #f8f8f8;
   --sidebar-text: #666666;
-  --sel-toolbar-bg: #ffffff;
   --statusbar-bg: #f0f0f0;
-  --statusbar-text: #888888;
-  --font-sans: 'Inter', 'Noto Sans SC', system-ui, sans-serif;
+  --statusbar-text: #585858;
   --font-mono: 'JetBrains Mono', 'Fira Code', Consolas, monospace;
-  --font-size-base: 16px;
-  --line-height: 1.8;
-  --paragraph-spacing: 1.5em;
   --border-radius: 4px;
+  --quote-fg: var(--sidebar-text);
+  --inline-code-bg: color-mix(in srgb, var(--editor-text) 10%, var(--editor-surface));
+  --inline-code-fg: var(--editor-accent);
+  --table-head-bg: var(--editor-surface);
+  --em-color: #666666;
+  --on-accent: #ffffff;
 }
 
 :root.theme-minimal.dark {
@@ -37,10 +36,9 @@
   --editor-text: #d4d4d4;
   --editor-accent: #4a9eff;
   --editor-border: #2e2e2e;
-  --toc-bg: color-mix(in srgb, var(--editor-surface) 55%, transparent);
-  --toc-border: 1px solid var(--editor-border);
   --editor-surface: #222222;
-  --editor-hover: #2a2a2a;  --editor-selection-bg: rgba(74, 158, 255, 0.45);
+  --editor-hover: #2a2a2a;
+  --editor-selection-bg: rgba(74, 158, 255, 0.45);
   --editor-cursor: #4a9eff;
   --editor-h1: #4a9eff;
   --editor-h2: #58a3fb;
@@ -49,28 +47,62 @@
   --editor-h5: #89b7eb;
   --editor-h6: #9dbee5;
   --sidebar-bg: #1e1e1e;
-  --sidebar-text: #777777;
+  --sidebar-text: #939393;
   --statusbar-bg: #2a2a2a;
-  --statusbar-text: #888888;
+  --statusbar-text: #b2b2b2;
+  --em-color: #777777;
+  --quote-fg: #777777;
+  --inline-code-fg: #4a9eff;
+  --inline-code-bg: color-mix(in srgb, #4a9eff 12%, #222222);
+  --table-head-bg: color-mix(in srgb, #4a9eff 9%, #222222);
+  --on-accent: #000000;
 }
 
-/* 极简风 - 标题样式 */
-.editor-content.theme-minimal h1 { font-size: 2em; font-weight: 600; margin: 1.5em 0 0.5em; letter-spacing: -0.02em; }
-.editor-content.theme-minimal h2 { font-size: 1.5em; font-weight: 600; margin: 1.3em 0 0.4em; letter-spacing: -0.01em; }
-.editor-content.theme-minimal h3 { font-size: 1.3em; font-weight: 600; margin: 1.2em 0 0.3em; }
-.editor-content.theme-minimal h4 { font-size: 1.2em; font-weight: 600; margin: 1.1em 0 0.35em; letter-spacing: 0; }
-.editor-content.theme-minimal h5 { font-size: 1.1em; font-weight: 600; margin: 1em 0 0.3em; letter-spacing: 0; }
-.editor-content.theme-minimal h6 { font-size: 1em; font-weight: 600; margin: 0.9em 0 0.3em; letter-spacing: 0.02em; }
-.editor-content.theme-minimal p { margin: 0 0 var(--paragraph-spacing); }
-.editor-content.theme-minimal blockquote { border-left: 3px solid var(--editor-accent); padding: 0.5em 1em; margin: 0.5em 0; color: var(--sidebar-text); }
-.editor-content.theme-minimal code { font-family: var(--font-mono); font-size: 0.9em; background: color-mix(in srgb, var(--editor-text) 10%, var(--editor-surface));
-  color: var(--editor-accent); padding: 0.2em 0.4em; border-radius: 5px; }
-.editor-content.theme-minimal pre { background: var(--editor-surface); padding: 1em; border-radius: var(--border-radius); margin: 1em 0; overflow-x: auto; }
-.editor-content.theme-minimal pre code { background: none; padding: 0; }
-.editor-content.theme-minimal a { color: var(--editor-accent); text-decoration: none; border-bottom: 1px solid transparent; }
-.editor-content.theme-minimal a:hover { border-bottom-color: var(--editor-accent); }
-.editor-content.theme-minimal img { max-width: 100%; border-radius: var(--border-radius); margin: 1em 0; }
-.editor-content.theme-minimal table { border-collapse: collapse; width: 100%; margin: 1em 0; }
-.editor-content.theme-minimal th, .editor-content.theme-minimal td { border: 1px solid var(--editor-border); padding: 0.5em 1em; text-align: left; }
-.editor-content.theme-minimal th { background: var(--editor-surface); font-weight: 500; }
-.editor-content.theme-minimal hr { border: none; border-top: 1px solid var(--editor-border); margin: 2em 0; }
+/* 结构性装饰：仅保留无法令牌化的部分（版式 / 渐变 / 阴影 / 伪元素） */
+
+.editor-content.theme-minimal h1 { letter-spacing: -0.02em }
+
+.editor-content.theme-minimal h2 { margin: 1.3em 0 0.4em; letter-spacing: -0.01em }
+
+.editor-content.theme-minimal h3 { margin: 1.2em 0 0.3em }
+
+.editor-content.theme-minimal h4 { letter-spacing: 0 }
+
+.editor-content.theme-minimal h5 { letter-spacing: 0 }
+
+.editor-content.theme-minimal h6 { letter-spacing: 0.02em }
+
+.editor-content.theme-minimal blockquote {
+  border-left: 3px solid var(--quote-bar);
+  margin: 0.5em 0;
+  color: var(--quote-fg);
+}
+
+.editor-content.theme-minimal code {
+  background: var(--inline-code-bg);
+  color: var(--inline-code-fg);
+  border-radius: var(--radius-sm);
+}
+
+.editor-content.theme-minimal pre {
+  background: var(--code-pre-bg);
+  padding: 1em;
+  border-radius: var(--border-radius);
+  overflow-x: auto;
+}
+
+.editor-content.theme-minimal a { color: var(--link-color); border-bottom: 1px solid transparent }
+
+.editor-content.theme-minimal a:hover { border-bottom-color: var(--link-color) }
+
+.editor-content.theme-minimal img { border-radius: var(--border-radius); margin: 1em 0 }
+
+.editor-content.theme-minimal th, .editor-content.theme-minimal td {
+  border: 1px solid var(--table-border);
+  padding: 0.5em 1em;
+  text-align: left;
+}
+
+.editor-content.theme-minimal th { background: var(--table-head-bg); font-weight: 500 }
+
+.editor-content.theme-minimal hr { border: none; border-top: 1px solid var(--hr-color) }

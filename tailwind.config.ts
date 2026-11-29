@@ -33,9 +33,9 @@ export default {
       typography: {
         DEFAULT: {
           css: {
-            '--tw-prose-body': 'var(--editor-text)',
+            '--tw-prose-body': 'var(--prose-body)',
             '--tw-prose-headings': 'var(--h1-color)',
-            '--tw-prose-lead': 'var(--editor-text)',
+            '--tw-prose-lead': 'var(--prose-body)',
             '--tw-prose-links': 'var(--link-color)',
             '--tw-prose-bold': 'var(--strong-color)',
             '--tw-prose-counters': 'var(--marker-color)',
@@ -45,13 +45,13 @@ export default {
             '--tw-prose-quote-borders': 'var(--quote-bar)',
             '--tw-prose-captions': 'var(--sidebar-text)',
             '--tw-prose-code': 'var(--inline-code-fg)',
-            '--tw-prose-pre-code': 'var(--editor-text)',
+            '--tw-prose-pre-code': 'var(--code-pre-fg)',
             '--tw-prose-pre-bg': 'var(--code-pre-bg)',
             '--tw-prose-th-borders': 'var(--table-border)',
             '--tw-prose-td-borders': 'var(--table-border)',
-            'color': 'var(--editor-text)',
+            'color': 'var(--prose-body)',
             'a': {
-              'color': 'var(--editor-accent)',
+              'color': 'var(--link-color)',
               'textDecoration': 'underline',
               '&:hover': { 'opacity': '0.8' },
             },

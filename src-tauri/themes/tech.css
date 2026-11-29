@@ -1,17 +1,15 @@
-/* 科技感 (Tech) */
+/* 科技感 — 冷蓝灰，亮暗双面（令牌化主题：颜色走令牌，选择器只留结构性装饰） */
+
 :root.theme-tech {
   --editor-bg: #f0f4f8;
   --editor-text: #1a202c;
   --editor-accent: #2b6cb0;
-  --sel-toolbar-text: #1a202c;
-  --sel-toolbar-border: #cbd5e0;
-  --sel-toolbar-hover: #edf2f7;
-  --sel-toolbar-accent: #2b6cb0;
   --editor-border: #cbd5e0;
   --toc-bg: color-mix(in srgb, var(--editor-surface) 55%, transparent);
   --toc-border: 1px solid var(--editor-border);
   --editor-surface: #e2e8f0;
-  --editor-hover: #edf2f7;  --editor-selection-bg: rgba(43, 108, 176, 0.25);
+  --editor-hover: #edf2f7;
+  --editor-selection-bg: rgba(43, 108, 176, 0.25);
   --editor-cursor: #2b6cb0;
   --editor-h1: var(--editor-text);
   --editor-h2: var(--editor-text);
@@ -24,12 +22,17 @@
   --sel-toolbar-bg: #f7fafc;
   --statusbar-bg: #2b6cb0;
   --statusbar-text: #ffffff;
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'JetBrains Mono', 'Fira Code', 'SF Mono', Consolas, monospace;
-  --font-size-base: 15px;
-  --line-height: 1.7;
   --paragraph-spacing: 1.2em;
   --border-radius: 6px;
+  --quote-bg: var(--editor-surface);
+  --inline-code-bg: color-mix(in srgb, var(--editor-text) 10%, var(--editor-surface));
+  --inline-code-fg: var(--editor-accent);
+  --code-pre-fg: inherit;
+  --table-head-bg: var(--editor-surface);
+  --em-color: #4a5568;
+  --quote-fg: #4a5568;
+  --on-accent: #ffffff;
 }
 
 :root.theme-tech.dark {
@@ -37,10 +40,9 @@
   --editor-text: #c9d1d9;
   --editor-accent: #58a6ff;
   --editor-border: #30363d;
-  --toc-bg: color-mix(in srgb, var(--editor-surface) 55%, transparent);
-  --toc-border: 1px solid var(--editor-border);
   --editor-surface: #161b22;
-  --editor-hover: #1c2128;  --editor-selection-bg: rgba(88, 166, 255, 0.35);
+  --editor-hover: #1c2128;
+  --editor-selection-bg: rgba(88, 166, 255, 0.35);
   --editor-cursor: #58a6ff;
   --editor-h1: #58a6ff;
   --editor-h2: #63aafb;
@@ -52,68 +54,68 @@
   --sidebar-text: #8b949e;
   --statusbar-bg: #1f6feb;
   --statusbar-text: #ffffff;
+  --em-color: #8b949e;
+  --quote-fg: #8b949e;
+  --quote-bg: transparent;
+  --inline-code-fg: #58a6ff;
+  --inline-code-bg: color-mix(in srgb, #58a6ff 12%, #161b22);
+  --code-pre-fg: #c9d1d9;
+  --table-head-bg: color-mix(in srgb, #58a6ff 9%, #161b22);
+  --on-accent: #000000;
 }
 
-/* 科技风 - 标题样式 */
+/* 结构性装饰：仅保留无法令牌化的部分（版式 / 渐变 / 阴影 / 伪元素） */
+
 .editor-content.theme-tech h1 {
-  font-size: 2em;
   font-weight: 700;
   margin: 1.2em 0 0.4em;
   border-bottom: 1px solid var(--editor-border);
   padding-bottom: 0.3em;
 }
-.editor-content.theme-tech h2 {
-  font-size: 1.5em;
-  font-weight: 600;
-  margin: 1.1em 0 0.35em;
-}
-.editor-content.theme-tech h3 {
-  font-size: 1.3em;
-  font-weight: 600;
-  margin: 1em 0 0.3em;
-}
-.editor-content.theme-tech h4 { font-size: 1.2em; font-weight: 600; margin: 1.1em 0 0.35em; letter-spacing: 0; }
-.editor-content.theme-tech h5 { font-size: 1.1em; font-weight: 600; margin: 1em 0 0.3em; letter-spacing: 0.01em; }
-.editor-content.theme-tech h6 { font-size: 1em; font-weight: 600; margin: 0.9em 0 0.3em; letter-spacing: 0.03em; }
-.editor-content.theme-tech p { margin: 0 0 var(--paragraph-spacing); }
+
+.editor-content.theme-tech h2 { margin: 1.1em 0 0.35em }
+
+.editor-content.theme-tech h3 { margin: 1em 0 0.3em }
+
+.editor-content.theme-tech h4 { letter-spacing: 0 }
+
 .editor-content.theme-tech blockquote {
-  border-left: 3px solid var(--editor-accent);
-  padding: 0.5em 1em;
+  border-left: 3px solid var(--quote-bar);
   margin: 0.5em 0;
-  background: var(--editor-surface);
-  border-radius: 0 var(--border-radius) var(--border-radius) 0;
+  background: var(--quote-bg);
+  border-radius: var(--radius-xs);
 }
+
 .editor-content.theme-tech code {
-  font-family: var(--font-mono);
-  font-size: 0.9em;
-  background: color-mix(in srgb, var(--editor-text) 10%, var(--editor-surface));
-  padding: 0.2em 0.4em;
-  border-radius: 5px;
-  color: var(--editor-accent);
+  background: var(--inline-code-bg);
+  border-radius: var(--radius-sm);
+  color: var(--inline-code-fg);
 }
+
 .editor-content.theme-tech pre {
-  background: var(--editor-surface);
+  background: var(--code-pre-bg);
   padding: 1em;
   border-radius: var(--border-radius);
-  margin: 1em 0;
   overflow-x: auto;
   border: 1px solid var(--editor-border);
 }
-.editor-content.theme-tech pre code { background: none; padding: 0; color: inherit; }
-.editor-content.theme-tech a { color: var(--editor-accent); text-decoration: none; }
-.editor-content.theme-tech a:hover { text-decoration: underline; }
-.editor-content.theme-tech img { max-width: 100%; border-radius: var(--border-radius); margin: 1em 0; }
-.editor-content.theme-tech table { width: 100%; border-collapse: collapse; margin: 1em 0; }
-.editor-content.theme-tech th, .editor-content.theme-tech td { padding: 0.6em 1em; border: 1px solid var(--editor-border); text-align: left; }
-.editor-content.theme-tech th { background: var(--editor-surface); font-weight: 600; }
-.editor-content.theme-tech hr { border: none; border-top: 1px solid var(--editor-border); margin: 2em 0; }
-.editor-content.theme-tech ul, .editor-content.theme-tech ol { padding-left: 2em; margin: 0.5em 0; }
-.editor-content.theme-tech li { margin: 0.3em 0; }
 
-/* 预览模式排版 */
-.editor-content.theme-tech {
-  max-width: 800px;
-  margin: 0 auto;
-  padding: 2em;
-  color: var(--editor-text);
+.editor-content.theme-tech pre code { color: var(--code-pre-fg) }
+
+.editor-content.theme-tech a { color: var(--link-color) }
+
+.editor-content.theme-tech img { border-radius: var(--border-radius); margin: 1em 0 }
+
+.editor-content.theme-tech th, .editor-content.theme-tech td {
+  padding: 0.6em 1em;
+  border: 1px solid var(--table-border);
+  text-align: left;
 }
+
+.editor-content.theme-tech th { background: var(--table-head-bg) }
+
+.editor-content.theme-tech hr { border: none; border-top: 1px solid var(--hr-color) }
+
+.editor-content.theme-tech ul, .editor-content.theme-tech ol { padding-left: 2em; margin: 0.5em 0 }
+
+.editor-content.theme-tech { padding: 2em }
