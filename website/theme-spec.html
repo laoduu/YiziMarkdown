@@ -9,7 +9,7 @@
     <meta name="author" content="YiziPaper">
     <meta name="robots" content="index, follow">
     <meta name="docs-src" content="docs/THEME-DESIGN-SPEC.md">
-    <meta name="docs-hash" content="d8b78174940044fd9fcae4081505b67dd7c1119999e502250bb8292d589dc4f4">
+    <meta name="docs-hash" content="944515471a9a41e4ae01f4e24354b103b2d4ba812aef30c841de529035e214e5">
     <link rel="canonical" href="https://md.yizigpt.com/theme-spec.html">
 
     <!-- Open Graph -->
@@ -203,11 +203,10 @@
 
   /* ── 形状与排版 ── */
   --border-radius: 10px;
-  --font-sans: 'Inter', 'Noto Sans SC', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', 'Fira Code', Consolas, monospace;
-  --font-size-base: 16px;
-  --line-height: 1.8;
-  --paragraph-spacing: 1.5em;
+  /* 强调色上的文字：强调色偏亮时必须改用深色（check-themes 会按 4.5:1 校验） */
+  --on-accent: #ffffff;
+  /* --font-sans / --font-size-base / --line-height 由设置与 globals 提供，主题不要再写 */
 }
 
 :root.theme-my-theme.dark {
@@ -224,6 +223,7 @@
   --sidebar-text: #8b8698;
   --statusbar-bg: #2a2438;
   --statusbar-text: #c4bfd4;
+  --on-accent: #14121c;
 }
 
 /* ── 结构性装饰（可选）：只有无法令牌化的部分才写选择器 ── */
@@ -312,16 +312,16 @@ node scripts/check-themes.mjs --strict # 发布前自查，告警也算失败
 </code></pre>
 <p>由 <code>check-themes.mjs</code> 第 4 项校验，<strong>不一致直接构建失败</strong>。</p>
 </div>
-<div class="help-sub" id="33-主题清单共-16-个15-个正式-1-个测试" data-kw="3.3 主题清单（共 16 个：15 个正式 + 1 个测试） src-tauri/themes/ 下现有 16 个 CSS 文件，全部在 builtin.json 注册： academic brocade cyberpunk facebook liquidglass-prism lychee magazine matrix minimal mint nature sunset tech typewriter vibrant violet 默认主题 = liquidglass-prism ，由 src/lib/th">
-<h3>3.3 主题清单（共 16 个：15 个正式 + 1 个测试）</h3>
-<p><code>src-tauri/themes/</code> 下现有 16 个 CSS 文件，全部在 <code>builtin.json</code> 注册：</p>
-<pre><code>academic  brocade   cyberpunk  facebook  liquidglass-prism  lychee
-magazine  matrix    minimal    mint      nature             sunset
-tech      typewriter vibrant   violet
+<div class="help-sub" id="33-主题清单共-15-个正式主题-1-个开发样本" data-kw="3.3 主题清单（共 15 个正式主题 + 1 个开发样本） src-tauri/themes/ 下现有 15 个 CSS 文件，全部在 builtin.json 注册： academic cyberpunk facebook liquidglass-prism lychee magazine matrix minimal mint nature sunset tech typewriter vibrant violet 默认主题 = liquidglass-prism ，由 src/lib/themeOrder.">
+<h3>3.3 主题清单（共 15 个正式主题 + 1 个开发样本）</h3>
+<p><code>src-tauri/themes/</code> 下现有 15 个 CSS 文件，全部在 <code>builtin.json</code> 注册：</p>
+<pre><code>academic  cyberpunk  facebook  liquidglass-prism  lychee  magazine
+matrix    minimal    mint      nature             sunset  tech
+typewriter vibrant   violet
 </code></pre>
 <p><strong>默认主题</strong> = <code>liquidglass-prism</code>，由 <code>src/lib/themeOrder.ts</code> 的 <code>DEFAULT_THEME</code> 常量定义，并在工具栏 / 设置面板 / 演示主题菜单三个消费点统一排到列表<strong>第一位</strong>。</p>
 <blockquote>
-<p><strong>开发用测试主题</strong>：<code>brocade.css</code>（织锦）是纹路 / 流光能力的<strong>验证样本</strong>（第一个使用 <code>--&lt;region&gt;-deco-*</code> / <code>--&lt;region&gt;-sheen-*</code> 与 <code>--texture-grid/dots/paper</code> 预设的主题）。它同样在 <code>builtin.json</code> 注册并随包分发，但定位是测试主题；正式主题请勿模仿它的「测试定位」。</p>
+<p><strong>开发用样本</strong>：<code>brocade.css</code>（织锦）已从预设移出，仅保留在 <code>scripts/theme-samples/</code>（不随包分发、不进运行时目录）。它是纹路 / 流光能力的验证样本（第一个使用 <code>--&lt;region&gt;-deco-*</code> / <code>--&lt;region&gt;-sheen-*</code> 与 <code>--texture-grid/dots/paper</code> 预设的主题）；旧存档选中它时会在 v28 迁移中回退默认主题。</p>
 </blockquote>
 </div>
 </section>
@@ -396,10 +396,10 @@ tech      typewriter vibrant   violet
 </tbody>
 </table></div>
 </div>
-<div class="help-sub" id="45-选择器归一与提权libusercssts" data-kw="4.5 选择器归一与提权（ lib/userCss.ts ） 应用只给 &lt;html&gt; 挂 当前生效主题 的那一个类，因此两套改写缺一不可： ① 主题文件归属（ retargetThemeCss ） ：主题文件写的是自己的名字（ :root.theme-brocade ），但 &lt;html&gt; 上挂的是当前生效主题 ⇒ 所有 .theme-&lt;x&gt; 归一到生效主题名。同名归一是无害的空操作。 ② 用户 CSS（ normalizeUserCss ） ，两条规则： 用户写法 改写结果 原理 :root.theme-broca">
+<div class="help-sub" id="45-选择器归一与提权libusercssts" data-kw="4.5 选择器归一与提权（ lib/userCss.ts ） 应用只给 &lt;html&gt; 挂 当前生效主题 的那一个类，因此两套改写缺一不可： ① 主题文件归属（ retargetThemeCss ） ：主题文件写的是自己的名字（ :root.theme-lychee ），但 &lt;html&gt; 上挂的是当前生效主题 ⇒ 所有 .theme-&lt;x&gt; 归一到生效主题名。同名归一是无害的空操作。 ② 用户 CSS（ normalizeUserCss ） ，两条规则： 用户写法 改写结果 原理 :root.theme-lychee">
 <h3>4.5 选择器归一与提权（<code>lib/userCss.ts</code>）</h3>
 <p>应用只给 <code>&lt;html&gt;</code> 挂<strong>当前生效主题</strong>的那一个类，因此两套改写缺一不可：</p>
-<p><strong>① 主题文件归属（<code>retargetThemeCss</code>）</strong>：主题文件写的是自己的名字（<code>:root.theme-brocade</code>），但 <code>&lt;html&gt;</code> 上挂的是当前生效主题 ⇒ 所有 <code>.theme-&lt;x&gt;</code> 归一到生效主题名。同名归一是无害的空操作。</p>
+<p><strong>① 主题文件归属（<code>retargetThemeCss</code>）</strong>：主题文件写的是自己的名字（<code>:root.theme-lychee</code>），但 <code>&lt;html&gt;</code> 上挂的是当前生效主题 ⇒ 所有 <code>.theme-&lt;x&gt;</code> 归一到生效主题名。同名归一是无害的空操作。</p>
 <p><strong>② 用户 CSS（<code>normalizeUserCss</code>）</strong>，两条规则：</p>
 <div class="help-table-wrap"><table class="docs-table">
 <thead>
@@ -411,7 +411,7 @@ tech      typewriter vibrant   violet
 </thead>
 <tbody>
 <tr>
-<td><code>:root.theme-brocade { … }</code>（粘贴整份主题）</td>
+<td><code>:root.theme-lychee { … }</code>（粘贴整份主题）</td>
 <td><code>:root.theme-custom { … }</code></td>
 <td>只归一主题名，<strong>不加前缀</strong>（双主题类永不匹配）</td>
 </tr>
@@ -427,12 +427,13 @@ tech      typewriter vibrant   violet
 <p><strong>历史教训</strong>：注入逻辑曾分裂在「启动加载」与「保存」两条路径，保存那条漏了提权 ⇒ 改了 CSS 保存后毫无反应、必须重启。现已统一到 <code>applyThemeStyles</code> 单一入口。</p>
 </blockquote>
 </div>
-<div class="help-sub" id="46-明暗无关变量modeindependent-豁免" data-kw="4.6 明暗无关变量（ MODE_INDEPENDENT 豁免） 以下变量 只声明一次就是正确的 ，不该按「亮/暗各一次」要求（校验器第 2 项会跳过它们）： --font-size-base / --line-height / --paragraph-spacing --border-radius / --radius-xs|sm|md|lg|xl|full --sel-toolbar-bg|text|border|hover|accent —— 用户明确确认的有意设计 ：划词工具栏是浮动小面板，暗色下若跟着变暗">
+<div class="help-sub" id="46-明暗无关变量modeindependent-豁免" data-kw="4.6 明暗无关变量（ MODE_INDEPENDENT 豁免） 以下变量 只声明一次就是正确的 ，不该按「亮/暗各一次」要求（校验器第 2 项会跳过它们）： --font-size-base / --line-height / --paragraph-spacing --border-radius / --radius-xs|sm|md|lg|xl|full --toc-bg / --toc-border / --toc-radius / --toc-padding / --toc-margin —— 派生自 -">
 <h3>4.6 明暗无关变量（<code>MODE_INDEPENDENT</code> 豁免）</h3>
 <p>以下变量<strong>只声明一次就是正确的</strong>，不该按「亮/暗各一次」要求（校验器第 2 项会跳过它们）：</p>
 <ul>
 <li><code>--font-size-base</code> / <code>--line-height</code> / <code>--paragraph-spacing</code></li>
 <li><code>--border-radius</code> / <code>--radius-xs|sm|md|lg|xl|full</code></li>
+<li><code>--toc-bg</code> / <code>--toc-border</code> / <code>--toc-radius</code> / <code>--toc-padding</code> / <code>--toc-margin</code> —— 派生自 <code>--editor-surface</code> / <code>--editor-border</code>，只写一次即正确</li>
 <li><code>--sel-toolbar-bg|text|border|hover|accent</code> —— <strong>用户明确确认的有意设计</strong>：划词工具栏是浮动小面板，暗色下若跟着变暗会显著影响可见性，故刻意沿用亮色值</li>
 <li>正则匹配：<code>^--font-</code>（字体族不分明暗）、<code>-(deco|sheen)-</code>（装饰尺寸 / 节奏 / 混合模式不是颜色）</li>
 </ul>
@@ -1262,7 +1263,7 @@ tech      typewriter vibrant   violet
 </code></pre>
 <p>得到「冰蓝光带在状态栏上缓慢往复流动」的效果（<code>liquidglass-prism</code> 的招牌视觉）。</p>
 <blockquote>
-<p><strong>已验证通路</strong>：纹路 / 流光能力已经真实渲染验证（计算样式 + 像素差分，验证样本为开发用测试主题 <code>brocade</code>，见 §3.3）。纹路是<strong>纯 CSS 渐变</strong>（<code>background-image</code> 接受渐变，不需要图片资源）。</p>
+<p><strong>已验证通路</strong>：纹路 / 流光能力已经真实渲染验证（计算样式 + 像素差分，验证样本为 <code>scripts/theme-samples/brocade.css</code>（开发样本，不随包分发））。纹路是<strong>纯 CSS 渐变</strong>（<code>background-image</code> 接受渐变，不需要图片资源）。</p>
 </blockquote>
 </div>
 <div class="help-sub" id="65-效果令牌effect" data-kw="6.5 效果令牌（Effect） 定义 统一阴影、动效节奏、纹理预设，让主题能整体调节「软硬感」与「快慢感」。 令牌清单 阴影 ： 令牌 默认值 当前状态 --shadow-1 0 1px 3px rgba(0,0,0,0.08) 已声明， 待接入 （尚无 UI 消费点） --shadow-2 0 8px 24px rgba(0,0,0,0.16) 已声明， 待接入 --shadow-3 0 25px 60px rgba(0,0,0,0.25), 0 8px 20px rgba(0,0,0,0.1) 已声明， 待接">
@@ -1334,7 +1335,7 @@ tech      typewriter vibrant   violet
 </tr>
 </tbody>
 </table></div>
-<p><strong>纹理预设</strong>（供 deco 令牌引用；测试主题 <code>brocade</code> 已实际引用 grid / dots / paper 三种）：</p>
+<p><strong>纹理预设</strong>（供 deco 令牌引用；开发样本 <code>brocade</code> 已实际引用 grid / dots / paper 三种）：</p>
 <div class="help-table-wrap"><table class="docs-table">
 <thead>
 <tr>
@@ -1352,22 +1353,22 @@ tech      typewriter vibrant   violet
 <tr>
 <td><code>--texture-diagonal</code></td>
 <td>135° 斜线</td>
-<td style="text-align:center">—（brocade 用了自写的加粗版）</td>
+<td style="text-align:center">—（样本用了自写的加粗版）</td>
 </tr>
 <tr>
 <td><code>--texture-grid</code></td>
 <td>网格</td>
-<td style="text-align:center">✓ brocade 标签栏</td>
+<td style="text-align:center">✓ 样本标签栏</td>
 </tr>
 <tr>
 <td><code>--texture-dots</code></td>
 <td>圆点</td>
-<td style="text-align:center">✓ brocade 侧栏</td>
+<td style="text-align:center">✓ 样本侧栏</td>
 </tr>
 <tr>
 <td><code>--texture-paper</code></td>
 <td>细横纹（纸感）</td>
-<td style="text-align:center">✓ brocade 状态栏</td>
+<td style="text-align:center">✓ 样本状态栏</td>
 </tr>
 <tr>
 <td><code>--texture-shine</code></td>
@@ -1409,32 +1410,32 @@ tech      typewriter vibrant   violet
 <tbody>
 <tr>
 <td><code>--code-keyword</code></td>
-<td><code>#d73a49</code></td>
+<td><code>#b31d28</code></td>
 <td>关键字 <code>if</code> / <code>return</code></td>
 </tr>
 <tr>
 <td><code>--code-type</code></td>
-<td><code>#d73a49</code></td>
+<td><code>#b31d28</code></td>
 <td>类型名</td>
 </tr>
 <tr>
 <td><code>--code-string</code></td>
-<td><code>#032f62</code></td>
+<td><code>#0a3069</code></td>
 <td>字符串</td>
 </tr>
 <tr>
 <td><code>--code-number</code></td>
-<td><code>#005cc5</code></td>
+<td><code>#044289</code></td>
 <td>数字</td>
 </tr>
 <tr>
 <td><code>--code-constant</code></td>
-<td><code>#005cc5</code></td>
+<td><code>#044289</code></td>
 <td>常量</td>
 </tr>
 <tr>
 <td><code>--code-builtin</code></td>
-<td><code>#e36209</code></td>
+<td><code>#8a3b00</code></td>
 <td>内建函数</td>
 </tr>
 <tr>
@@ -1444,27 +1445,27 @@ tech      typewriter vibrant   violet
 </tr>
 <tr>
 <td><code>--code-tag</code></td>
-<td><code>#22863a</code></td>
+<td><code>#0b6b32</code></td>
 <td>HTML / XML 标签</td>
 </tr>
 <tr>
 <td><code>--code-comment</code></td>
-<td><code>#6a737d</code></td>
+<td><code>#4d565f</code></td>
 <td>注释</td>
 </tr>
 <tr>
 <td><code>--code-variable</code></td>
-<td><code>#005cc5</code></td>
+<td><code>#044289</code></td>
 <td>变量 / 属性名</td>
 </tr>
 <tr>
 <td><code>--code-attr</code></td>
-<td><code>#005cc5</code></td>
+<td><code>#044289</code></td>
 <td>属性</td>
 </tr>
 <tr>
 <td><code>--code-operator</code></td>
-<td><code>#005cc5</code></td>
+<td><code>#044289</code></td>
 <td>运算符</td>
 </tr>
 <tr>
@@ -1562,7 +1563,9 @@ tech      typewriter vibrant   violet
 </tbody>
 </table></div>
 <blockquote>
-<p>暗色模式下 <code>--code-selection-bg</code> / <code>--code-active-line</code> 已在 <code>.dark</code> 中改为更亮的白色半透明（原本是组件里按 <code>isDark</code> 分支写死的）。</p>
+<p>暗色模式下整套 <code>--code-*</code> 在 <code>.dark</code> 里另有 GitHub Dark 兜底（<code>#ff7b72</code> / <code>#a5d6ff</code> / …），
+并同时把 <code>--code-selection-bg</code> / <code>--code-active-line</code> 改为更亮的白色半透明。
+预设主题若只覆盖亮色或只覆盖暗色，另一种模式会回落到对应兜底 —— 仍然可读。</p>
 </blockquote>
 <h4 id="设计指引-5">设计指引</h4>
 <ul>
@@ -1632,9 +1635,24 @@ tech      typewriter vibrant   violet
 <td><code>--tw-prose-links</code></td>
 </tr>
 <tr>
+<td><code>--prose-body</code></td>
+<td><code>var(--editor-text)</code></td>
+<td><code>--tw-prose-body</code> / <code>--tw-prose-lead</code></td>
+</tr>
+<tr>
 <td><code>--strong-color</code></td>
 <td><code>var(--editor-text)</code></td>
 <td><code>--tw-prose-bold</code></td>
+</tr>
+<tr>
+<td><code>--em-color</code></td>
+<td><code>var(--editor-text)</code></td>
+<td>斜体 <code>em</code></td>
+</tr>
+<tr>
+<td><code>--marker-color</code></td>
+<td><code>var(--sidebar-text)</code></td>
+<td><code>--tw-prose-bullets</code> / <code>--tw-prose-counters</code></td>
 </tr>
 <tr>
 <td><code>--quote-fg</code></td>
@@ -1662,9 +1680,19 @@ tech      typewriter vibrant   violet
 <td>（行内代码背景）</td>
 </tr>
 <tr>
+<td><code>--inline-code-border</code></td>
+<td><code>var(--editor-border)</code></td>
+<td>行内代码描边（主题可选）</td>
+</tr>
+<tr>
 <td><code>--code-pre-bg</code></td>
 <td><code>var(--editor-surface)</code></td>
 <td><code>--tw-prose-pre-bg</code></td>
+</tr>
+<tr>
+<td><code>--code-pre-fg</code></td>
+<td><code>var(--editor-text)</code></td>
+<td><code>--tw-prose-pre-code</code></td>
 </tr>
 <tr>
 <td><code>--hr-color</code></td>
@@ -1680,6 +1708,11 @@ tech      typewriter vibrant   violet
 <td><code>--table-head-bg</code></td>
 <td><code>var(--editor-surface)</code></td>
 <td>（表头背景）</td>
+</tr>
+<tr>
+<td><code>--table-head-fg</code></td>
+<td><code>var(--editor-text)</code></td>
+<td>（表头文字）</td>
 </tr>
 </tbody>
 </table></div>
@@ -2061,11 +2094,11 @@ h1 { /* … */ }
 </div>
 </section>
 
-<section class="help-section" id="8-校验门禁check-themes-八项检查" data-icon="workflow" data-kw="8. 校验门禁：check-themes 八项检查 scripts/check-themes.mjs 把「靠肉眼发现」变成「构建时失败」。 node scripts/check-themes.mjs # 默认：只让真 bug（1、4、7、8）失败 node scripts/check-themes.mjs --strict # 发布前自查：告警也算失败 node scripts/check-themes.mjs --quiet # 只输出失败与统计 # 检查 级别 含义 1 变量白名单 失败 var(--x) 里的">
-<h2><a class="anchor" href="#8-校验门禁check-themes-八项检查">#</a>8. 校验门禁：check-themes 八项检查</h2>
+<section class="help-section" id="8-校验门禁check-themes-十一项检查" data-icon="workflow" data-kw="8. 校验门禁：check-themes 十一项检查 scripts/check-themes.mjs 把「靠肉眼发现」变成「构建时失败」。 node scripts/check-themes.mjs # 默认：只让真 bug（1、4、7、8、9、10、11）失败 node scripts/check-themes.mjs --strict # 发布前自查：告警也算失败（当前 15 个主题全绿） node scripts/check-themes.mjs --quiet # 只输出失败与统计 # 检查 级别 含义 ">
+<h2><a class="anchor" href="#8-校验门禁check-themes-十一项检查">#</a>8. 校验门禁：check-themes 十一项检查</h2>
 <p><code>scripts/check-themes.mjs</code> 把「靠肉眼发现」变成「构建时失败」。</p>
-<pre><code class="language-bash">node scripts/check-themes.mjs           # 默认：只让真 bug（1、4、7、8）失败
-node scripts/check-themes.mjs --strict  # 发布前自查：告警也算失败
+<pre><code class="language-bash">node scripts/check-themes.mjs           # 默认：只让真 bug（1、4、7、8、9、10、11）失败
+node scripts/check-themes.mjs --strict  # 发布前自查：告警也算失败（当前 15 个主题全绿）
 node scripts/check-themes.mjs --quiet   # 只输出失败与统计
 </code></pre>
 <div class="help-table-wrap"><table class="docs-table docs-table--nowrap-first">
@@ -2088,7 +2121,7 @@ node scripts/check-themes.mjs --quiet   # 只输出失败与统计
 <td class="docs-cell-num">2</td>
 <td><strong>亮/暗一致性</strong></td>
 <td>告警</td>
-<td>每个颜色令牌在亮暗块各声明一次（总次数为偶数）</td>
+<td>每个颜色令牌在亮暗块各声明一次（总次数为偶数）；<code>--toc-*</code> 等派生值豁免</td>
 </tr>
 <tr>
 <td class="docs-cell-num">3</td>
@@ -2118,7 +2151,7 @@ node scripts/check-themes.mjs --quiet   # 只输出失败与统计
 <td class="docs-cell-num">7</td>
 <td><strong>标题六阶完整性</strong></td>
 <td><strong>失败</strong></td>
-<td>每个预设主题必须有 <code>--editor-h1..h6</code> 与 H4–H6 元素规则</td>
+<td>每个预设主题声明 <code>--editor-h1..h6</code>（不再强制 h4–h6 元素规则）</td>
 </tr>
 <tr>
 <td class="docs-cell-num">8</td>
@@ -2126,9 +2159,30 @@ node scripts/check-themes.mjs --quiet   # 只输出失败与统计
 <td><strong>失败</strong></td>
 <td>H1–H4 ≥ 3:1，H5/H6 ≥ 4.5:1</td>
 </tr>
+<tr>
+<td class="docs-cell-num">9</td>
+<td><strong>swatch 一致性</strong></td>
+<td><strong>失败</strong></td>
+<td><code>builtin.json</code> 的 <code>[背景, 强调]</code> 必须等于亮色 <code>--editor-bg</code> / <code>--editor-accent</code></td>
+</tr>
+<tr>
+<td class="docs-cell-num">10</td>
+<td><strong>可访问性</strong></td>
+<td><strong>失败</strong></td>
+<td>按钮文字、链接、正文、侧栏、状态栏、表头、13 个代码 token ≥ 4.5:1（缺失时按 globals 兜底）</td>
+</tr>
+<tr>
+<td class="docs-cell-num">11</td>
+<td><strong>结构健康</strong></td>
+<td><strong>失败</strong></td>
+<td>空规则 0、同模式重复选择器 0、字面量圆角 0、规则内字面色 0（渐变/伪元素除外）</td>
+</tr>
 </tbody>
 </table></div>
-<p><strong>退出码</strong>：真 bug（1、4、7、8）恒为失败；告警默认只提示，加 <code>--strict</code> 才失败。语义与 <code>check-i18n.mjs</code> 一致：<strong>历史遗留问题不该阻塞构建，但也不该被忽略</strong>。</p>
+<p><strong>退出码</strong>：真 bug（1、4、7、8、9、10、11）恒为失败；告警默认只提示，加 <code>--strict</code> 才失败。语义与 <code>check-i18n.mjs</code> 一致：<strong>历史遗留问题不该阻塞构建，但也不该被忽略</strong>。</p>
+<blockquote>
+<p><code>npm test</code> 里还有一份同源的轻量校验（<code>tests/themeTokens.test.ts</code>），覆盖结构 / swatch / 对比度，主题回流在单元测试阶段就会变红。</p>
+</blockquote>
 <div class="help-sub" id="81-为什么需要死声明检查" data-kw="8.1 为什么需要「死声明」检查 CSS 变量名写错 不报错、只静默失效 。历史踩坑：17 个主题都定义了 --editor-h1/2/3 ，但全仓只有 slideshow.css 消费 ⇒ 「标题色」旋钮长期是死的。第 3 项就是为这类问题设的；现在 --editor-h1..h6 已接入预览 / 阅读 / 演示三处。 检查器 必须先剥掉注释 再扫反模式 —— 否则「文档里提到 !important 」都会被算成反模式（真实踩过）。">
 <h3>8.1 为什么需要「死声明」检查</h3>
 <p>CSS 变量名写错<strong>不报错、只静默失效</strong>。历史踩坑：17 个主题都定义了 <code>--editor-h1/2/3</code>，但全仓只有 <code>slideshow.css</code> 消费 ⇒ 「标题色」旋钮长期是死的。第 3 项就是为这类问题设的；现在 <code>--editor-h1..h6</code> 已接入预览 / 阅读 / 演示三处。</p>
@@ -2176,6 +2230,16 @@ node scripts/check-themes.mjs --quiet   # 只输出失败与统计
 <td>硬编码颜色（本可用令牌处）</td>
 <td>换肤时不跟随</td>
 <td>用令牌或 <code>color-mix</code> 派生</td>
+</tr>
+<tr>
+<td>规则内字面色值（<code>color</code> / <code>background</code> 直接写 <code>#hex</code> / <code>rgba</code>）</td>
+<td>暗色切换时不跟随，且主题之间无法统改</td>
+<td>写进散文 / 代码令牌；渐变、伪元素装饰除外</td>
+</tr>
+<tr>
+<td>字面量圆角（<code>border-radius: 5px</code>）</td>
+<td>用户改 <code>--border-radius</code> 时局部不跟随</td>
+<td>用 `--radius-xs</td>
 </tr>
 <tr>
 <td>覆盖布局定位属性（<code>position</code> / <code>display</code> / <code>inset</code> / <code>height</code>）</td>
@@ -2280,7 +2344,7 @@ node scripts/check-themes.mjs --quiet   # 只输出失败与统计
     &quot;my-theme&quot;: &quot;我的主题&quot;
   },
   &quot;order&quot;: [&quot;my-theme&quot;, &quot;liquidglass-prism&quot;],
-  &quot;hidden&quot;: [&quot;brocade&quot;],
+  &quot;hidden&quot;: [&quot;typewriter&quot;],
   &quot;overrides&quot;: {
     &quot;academic&quot;: { &quot;baseSha256&quot;: &quot;...&quot; }
   }
@@ -2941,10 +3005,10 @@ node scripts/check-themes.mjs --quiet   # 只输出失败与统计
 </tbody>
 </table></div>
 </div>
-<div class="help-sub" id="a4-装饰层" data-kw="A.4 装饰层 消费点齐全（四个区域的 deco + 两个区域的 sheen），已实际启用并经渲染验证（计算样式 + 像素差分；启用者为测试主题 brocade，见 §3.3）。 区域 令牌 默认 状态 toolbar --toolbar-deco-image / -size / -repeat / -blend none / auto / repeat / normal ● 已验证 toolbar --toolbar-sheen-image / -size / -anim none / 200% 100% / n">
+<div class="help-sub" id="a4-装饰层" data-kw="A.4 装饰层 消费点齐全（四个区域的 deco + 两个区域的 sheen），已实际启用并经渲染验证（计算样式 + 像素差分；启用者为开发样本 brocade ）。 区域 令牌 默认 状态 toolbar --toolbar-deco-image / -size / -repeat / -blend none / auto / repeat / normal ● 已验证 toolbar --toolbar-sheen-image / -size / -anim none / 200% 100% / none ● ">
 <h3>A.4 装饰层</h3>
 <blockquote>
-<p>消费点齐全（四个区域的 deco + 两个区域的 sheen），已实际启用并经渲染验证（计算样式 + 像素差分；启用者为测试主题 brocade，见 §3.3）。</p>
+<p>消费点齐全（四个区域的 deco + 两个区域的 sheen），已实际启用并经渲染验证（计算样式 + 像素差分；启用者为开发样本 <code>brocade</code>）。</p>
 </blockquote>
 <div class="help-table-wrap"><table class="docs-table docs-table--nowrap-first">
 <thead>
@@ -3035,7 +3099,7 @@ node scripts/check-themes.mjs --quiet   # 只输出失败与统计
 <td><code>--texture-none</code> / <code>-diagonal</code> / <code>-grid</code> / <code>-dots</code> / <code>-paper</code> / <code>-shine</code></td>
 <td style="text-align:center">V</td>
 <td>纹理预设</td>
-<td style="text-align:center">● grid/dots/paper 已验证（brocade）</td>
+<td style="text-align:center">● grid/dots/paper 已验证（样本）</td>
 </tr>
 </tbody>
 </table></div>
@@ -3444,7 +3508,7 @@ node scripts/check-themes.mjs --quiet   # 只输出失败与统计
 </div>
 </section>
 
-<section class="help-section" id="附录-b相关文件索引" data-icon="folder-open" data-kw="附录 B：相关文件索引 文件 角色 src-tauri/themes/*.css 16 个主题实现（15 个正式 + brocade 测试主题；运行时唯一读取目录） src-tauri/themes/builtin.json 内置主题元数据注册表（16 条） ~/Documents/yizimarkdown/themes/themes.user.json 用户层元数据（改名 / 排序 / 隐藏 / override 基准） ~/Documents/yizimarkdown/themes/custom/ 用户自建主题">
+<section class="help-section" id="附录-b相关文件索引" data-icon="folder-open" data-kw="附录 B：相关文件索引 文件 角色 src-tauri/themes/*.css 15 个预设主题实现（运行时唯一读取目录） src-tauri/themes/builtin.json 内置主题元数据注册表（16 条） ~/Documents/yizimarkdown/themes/themes.user.json 用户层元数据（改名 / 排序 / 隐藏 / override 基准） ~/Documents/yizimarkdown/themes/custom/ 用户自建主题目录（自动发现，无需注册） ~/Docu">
 <h2><a class="anchor" href="#附录-b相关文件索引">#</a>附录 B：相关文件索引</h2>
 <div class="help-table-wrap"><table class="docs-table">
 <thead>
@@ -3456,7 +3520,7 @@ node scripts/check-themes.mjs --quiet   # 只输出失败与统计
 <tbody>
 <tr>
 <td><code>src-tauri/themes/*.css</code></td>
-<td>16 个主题实现（15 个正式 + <code>brocade</code> 测试主题；运行时唯一读取目录）</td>
+<td>15 个预设主题实现（运行时唯一读取目录）</td>
 </tr>
 <tr>
 <td><code>src-tauri/themes/builtin.json</code></td>

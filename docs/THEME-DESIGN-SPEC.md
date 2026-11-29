@@ -26,7 +26,7 @@
    - 6.9 [语义色令牌](#69-语义色令牌semantic)
    - 6.10 [结构性装饰：无法令牌化的部分](#610-结构性装饰无法令牌化的部分)
 7. [明暗双模式规范](#7-明暗双模式规范)
-8. [校验门禁：check-themes 八项检查](#8-校验门禁check-themes-六项检查)
+8. [校验门禁：check-themes 十一项检查](#8-校验门禁check-themes-六项检查)
 9. [反模式与最佳实践](#9-反模式与最佳实践)
 10. [主题元数据（builtin.json / themes.user.json）](#10-主题元数据builtinjson--themesuserjson)
 11. [演示模式的主题继承](#11-演示模式的主题继承)
@@ -116,11 +116,10 @@
 
   /* ── 形状与排版 ── */
   --border-radius: 10px;
-  --font-sans: 'Inter', 'Noto Sans SC', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', 'Fira Code', Consolas, monospace;
-  --font-size-base: 16px;
-  --line-height: 1.8;
-  --paragraph-spacing: 1.5em;
+  /* 强调色上的文字：强调色偏亮时必须改用深色（check-themes 会按 4.5:1 校验） */
+  --on-accent: #ffffff;
+  /* --font-sans / --font-size-base / --line-height 由设置与 globals 提供，主题不要再写 */
 }
 
 :root.theme-my-theme.dark {
@@ -137,6 +136,7 @@
   --sidebar-text: #8b8698;
   --statusbar-bg: #2a2438;
   --statusbar-text: #c4bfd4;
+  --on-accent: #14121c;
 }
 
 /* ── 结构性装饰（可选）：只有无法令牌化的部分才写选择器 ── */
@@ -202,19 +202,19 @@ node scripts/check-themes.mjs --strict # 发布前自查，告警也算失败
 
 由 `check-themes.mjs` 第 4 项校验，**不一致直接构建失败**。
 
-### 3.3 主题清单（共 16 个：15 个正式 + 1 个测试）
+### 3.3 主题清单（共 15 个正式主题 + 1 个开发样本）
 
-`src-tauri/themes/` 下现有 16 个 CSS 文件，全部在 `builtin.json` 注册：
+`src-tauri/themes/` 下现有 15 个 CSS 文件，全部在 `builtin.json` 注册：
 
 ```
-academic  brocade   cyberpunk  facebook  liquidglass-prism  lychee
-magazine  matrix    minimal    mint      nature             sunset
-tech      typewriter vibrant   violet
+academic  cyberpunk  facebook  liquidglass-prism  lychee  magazine
+matrix    minimal    mint      nature             sunset  tech
+typewriter vibrant   violet
 ```
 
 **默认主题** = `liquidglass-prism`，由 `src/lib/themeOrder.ts` 的 `DEFAULT_THEME` 常量定义，并在工具栏 / 设置面板 / 演示主题菜单三个消费点统一排到列表**第一位**。
 
-> **开发用测试主题**：`brocade.css`（织锦）是纹路 / 流光能力的**验证样本**（第一个使用 `--<region>-deco-*` / `--<region>-sheen-*` 与 `--texture-grid/dots/paper` 预设的主题）。它同样在 `builtin.json` 注册并随包分发，但定位是测试主题；正式主题请勿模仿它的「测试定位」。
+> **开发用样本**：`brocade.css`（织锦）已从预设移出，仅保留在 `scripts/theme-samples/`（不随包分发、不进运行时目录）。它是纹路 / 流光能力的验证样本（第一个使用 `--<region>-deco-*` / `--<region>-sheen-*` 与 `--texture-grid/dots/paper` 预设的主题）；旧存档选中它时会在 v28 迁移中回退默认主题。
 
 ---
 
@@ -271,13 +271,13 @@ App.tsx
 
 应用只给 `<html>` 挂**当前生效主题**的那一个类，因此两套改写缺一不可：
 
-**① 主题文件归属（`retargetThemeCss`）**：主题文件写的是自己的名字（`:root.theme-brocade`），但 `<html>` 上挂的是当前生效主题 ⇒ 所有 `.theme-<x>` 归一到生效主题名。同名归一是无害的空操作。
+**① 主题文件归属（`retargetThemeCss`）**：主题文件写的是自己的名字（`:root.theme-lychee`），但 `<html>` 上挂的是当前生效主题 ⇒ 所有 `.theme-<x>` 归一到生效主题名。同名归一是无害的空操作。
 
 **② 用户 CSS（`normalizeUserCss`）**，两条规则：
 
 | 用户写法 | 改写结果 | 原理 |
 |---|---|---|
-| `:root.theme-brocade { … }`（粘贴整份主题） | `:root.theme-custom { … }` | 只归一主题名，**不加前缀**（双主题类永不匹配） |
+| `:root.theme-lychee { … }`（粘贴整份主题） | `:root.theme-custom { … }` | 只归一主题名，**不加前缀**（双主题类永不匹配） |
 | `:root { … }` / `.editor-content h1 { … }`（微调） | `:root.theme-custom { … }` / `:root.theme-custom .editor-content h1 { … }` | 追加作用域前缀提权 |
 
 提权不用 `!important`：作用域前缀已能稳定压过主题（变量 (0,2,0) 平手 + 后置 ⇒ 胜；元素 (0,3,1) > 主题 (0,2,1)），且用户自己后面的规则仍能覆盖前面的。`@media` / `@supports` 递归改写；`@keyframes` / `@font-face` / `@page` 原样保留。
@@ -290,6 +290,7 @@ App.tsx
 
 - `--font-size-base` / `--line-height` / `--paragraph-spacing`
 - `--border-radius` / `--radius-xs|sm|md|lg|xl|full`
+- `--toc-bg` / `--toc-border` / `--toc-radius` / `--toc-padding` / `--toc-margin` —— 派生自 `--editor-surface` / `--editor-border`，只写一次即正确
 - `--sel-toolbar-bg|text|border|hover|accent` —— **用户明确确认的有意设计**：划词工具栏是浮动小面板，暗色下若跟着变暗会显著影响可见性，故刻意沿用亮色值
 - 正则匹配：`^--font-`（字体族不分明暗）、`-(deco|sheen)-`（装饰尺寸 / 节奏 / 混合模式不是颜色）
 
@@ -606,7 +607,7 @@ App.tsx
 
 得到「冰蓝光带在状态栏上缓慢往复流动」的效果（`liquidglass-prism` 的招牌视觉）。
 
-> **已验证通路**：纹路 / 流光能力已经真实渲染验证（计算样式 + 像素差分，验证样本为开发用测试主题 `brocade`，见 §3.3）。纹路是**纯 CSS 渐变**（`background-image` 接受渐变，不需要图片资源）。
+> **已验证通路**：纹路 / 流光能力已经真实渲染验证（计算样式 + 像素差分，验证样本为 `scripts/theme-samples/brocade.css`（开发样本，不随包分发））。纹路是**纯 CSS 渐变**（`background-image` 接受渐变，不需要图片资源）。
 
 ---
 
@@ -636,15 +637,15 @@ App.tsx
 | `--ease-standard` | `cubic-bezier(0.2, 0, 0, 1)` | 已声明，**待接入** |
 | `--ease-out` | `ease-out` | 已声明，**待接入** |
 
-**纹理预设**（供 deco 令牌引用；测试主题 `brocade` 已实际引用 grid / dots / paper 三种）：
+**纹理预设**（供 deco 令牌引用；开发样本 `brocade` 已实际引用 grid / dots / paper 三种）：
 
 | 令牌 | 效果 | 已被引用 |
 |------|------|:----:|
 | `--texture-none` | 无 | — |
-| `--texture-diagonal` | 135° 斜线 | —（brocade 用了自写的加粗版） |
-| `--texture-grid` | 网格 | ✓ brocade 标签栏 |
-| `--texture-dots` | 圆点 | ✓ brocade 侧栏 |
-| `--texture-paper` | 细横纹（纸感） | ✓ brocade 状态栏 |
+| `--texture-diagonal` | 135° 斜线 | —（样本用了自写的加粗版） |
+| `--texture-grid` | 网格 | ✓ 样本标签栏 |
+| `--texture-dots` | 圆点 | ✓ 样本侧栏 |
+| `--texture-paper` | 细横纹（纸感） | ✓ 样本状态栏 |
 | `--texture-shine` | 100° 高光斜带 | — |
 
 #### 设计指引
@@ -679,18 +680,18 @@ App.tsx
 
 | 令牌 | 默认值 | 对应语法 |
 |------|--------|----------|
-| `--code-keyword` | `#d73a49` | 关键字 `if` / `return` |
-| `--code-type` | `#d73a49` | 类型名 |
-| `--code-string` | `#032f62` | 字符串 |
-| `--code-number` | `#005cc5` | 数字 |
-| `--code-constant` | `#005cc5` | 常量 |
-| `--code-builtin` | `#e36209` | 内建函数 |
+| `--code-keyword` | `#b31d28` | 关键字 `if` / `return` |
+| `--code-type` | `#b31d28` | 类型名 |
+| `--code-string` | `#0a3069` | 字符串 |
+| `--code-number` | `#044289` | 数字 |
+| `--code-constant` | `#044289` | 常量 |
+| `--code-builtin` | `#8a3b00` | 内建函数 |
 | `--code-function` | `#6f42c1` | 函数名 |
-| `--code-tag` | `#22863a` | HTML / XML 标签 |
-| `--code-comment` | `#6a737d` | 注释 |
-| `--code-variable` | `#005cc5` | 变量 / 属性名 |
-| `--code-attr` | `#005cc5` | 属性 |
-| `--code-operator` | `#005cc5` | 运算符 |
+| `--code-tag` | `#0b6b32` | HTML / XML 标签 |
+| `--code-comment` | `#4d565f` | 注释 |
+| `--code-variable` | `#044289` | 变量 / 属性名 |
+| `--code-attr` | `#044289` | 属性 |
+| `--code-operator` | `#044289` | 运算符 |
 | `--code-punct` | `var(--editor-text)` | 标点 / 括号 |
 
 **markdown 角色 token（15）**：
@@ -713,7 +714,9 @@ App.tsx
 | `--code-search-match-border` | `rgba(255,213,0,0.6)` | 搜索命中描边 |
 | `--code-search-active` | `rgba(255,150,0,0.4)` | 当前命中 |
 
-> 暗色模式下 `--code-selection-bg` / `--code-active-line` 已在 `.dark` 中改为更亮的白色半透明（原本是组件里按 `isDark` 分支写死的）。
+> 暗色模式下整套 `--code-*` 在 `.dark` 里另有 GitHub Dark 兜底（`#ff7b72` / `#a5d6ff` / …），
+> 并同时把 `--code-selection-bg` / `--code-active-line` 改为更亮的白色半透明。
+> 预设主题若只覆盖亮色或只覆盖暗色，另一种模式会回落到对应兜底 —— 仍然可读。
 
 #### 设计指引
 
@@ -756,16 +759,22 @@ App.tsx
 | `--h5-color` | `var(--editor-h5, var(--h4-color))` | H5 元素颜色 |
 | `--h6-color` | `var(--editor-h6, var(--h5-color))` | H6 元素颜色 |
 | `--link-color` | `var(--editor-accent)` | `--tw-prose-links` |
+| `--prose-body` | `var(--editor-text)` | `--tw-prose-body` / `--tw-prose-lead` |
 | `--strong-color` | `var(--editor-text)` | `--tw-prose-bold` |
+| `--em-color` | `var(--editor-text)` | 斜体 `em` |
+| `--marker-color` | `var(--sidebar-text)` | `--tw-prose-bullets` / `--tw-prose-counters` |
 | `--quote-fg` | `var(--editor-text)` | `--tw-prose-quotes` |
 | `--quote-bar` | `var(--editor-accent)` | `--tw-prose-quote-borders` |
 | `--quote-bg` | `transparent` | （引用块背景） |
 | `--inline-code-fg` | `var(--editor-text)` | `--tw-prose-code` |
 | `--inline-code-bg` | `var(--editor-surface)` | （行内代码背景） |
+| `--inline-code-border` | `var(--editor-border)` | 行内代码描边（主题可选） |
 | `--code-pre-bg` | `var(--editor-surface)` | `--tw-prose-pre-bg` |
+| `--code-pre-fg` | `var(--editor-text)` | `--tw-prose-pre-code` |
 | `--hr-color` | `var(--editor-border)` | `--tw-prose-hr` |
 | `--table-border` | `var(--editor-border)` | `--tw-prose-th-borders` / `td` |
 | `--table-head-bg` | `var(--editor-surface)` | （表头背景） |
+| `--table-head-fg` | `var(--editor-text)` | （表头文字） |
 
 #### 关于 `--editor-h1 … --editor-h6`
 
@@ -962,28 +971,33 @@ h1 { /* … */ }
 
 ---
 
-## 8. 校验门禁：check-themes 八项检查
+## 8. 校验门禁：check-themes 十一项检查
 
 `scripts/check-themes.mjs` 把「靠肉眼发现」变成「构建时失败」。
 
 ```bash
-node scripts/check-themes.mjs           # 默认：只让真 bug（1、4、7、8）失败
-node scripts/check-themes.mjs --strict  # 发布前自查：告警也算失败
+node scripts/check-themes.mjs           # 默认：只让真 bug（1、4、7、8、9、10、11）失败
+node scripts/check-themes.mjs --strict  # 发布前自查：告警也算失败（当前 15 个主题全绿）
 node scripts/check-themes.mjs --quiet   # 只输出失败与统计
 ```
 
 | # | 检查 | 级别 | 含义 |
 |---|------|------|------|
 | 1 | **变量白名单** | **失败** | `var(--x)` 里的 `x` 必须存在于 `globals.css` / 主题自身 / `JS_INJECTED` 清单 ⇒ 抓拼写错误 |
-| 2 | **亮/暗一致性** | 告警 | 每个颜色令牌在亮暗块各声明一次（总次数为偶数） |
+| 2 | **亮/暗一致性** | 告警 | 每个颜色令牌在亮暗块各声明一次（总次数为偶数）；`--toc-*` 等派生值豁免 |
 | 3 | **死声明** | 告警 | 主题定义了但全仓无人消费的变量 ⇒ 「这个旋钮是假的」 |
 | 4 | **命名一致性** | **失败** | 文件名必须与 `:root.theme-<name>` 选择器一致 |
 | 5 | **反模式计数** | 告警 | `!important` / `[class*=]` / 直接写 `z-index` |
 | 6 | **双目录漂移** | 告警 | `src/assets/themes/` 再现即告警（该目录已删除） |
-| 7 | **标题六阶完整性** | **失败** | 每个预设主题必须有 `--editor-h1..h6` 与 H4–H6 元素规则 |
+| 7 | **标题六阶完整性** | **失败** | 每个预设主题声明 `--editor-h1..h6`（不再强制 h4–h6 元素规则） |
 | 8 | **标题对比度** | **失败** | H1–H4 ≥ 3:1，H5/H6 ≥ 4.5:1 |
+| 9 | **swatch 一致性** | **失败** | `builtin.json` 的 `[背景, 强调]` 必须等于亮色 `--editor-bg` / `--editor-accent` |
+| 10 | **可访问性** | **失败** | 按钮文字、链接、正文、侧栏、状态栏、表头、13 个代码 token ≥ 4.5:1（缺失时按 globals 兜底） |
+| 11 | **结构健康** | **失败** | 空规则 0、同模式重复选择器 0、字面量圆角 0、规则内字面色 0（渐变/伪元素除外） |
 
-**退出码**：真 bug（1、4、7、8）恒为失败；告警默认只提示，加 `--strict` 才失败。语义与 `check-i18n.mjs` 一致：**历史遗留问题不该阻塞构建，但也不该被忽略**。
+**退出码**：真 bug（1、4、7、8、9、10、11）恒为失败；告警默认只提示，加 `--strict` 才失败。语义与 `check-i18n.mjs` 一致：**历史遗留问题不该阻塞构建，但也不该被忽略**。
+
+> `npm test` 里还有一份同源的轻量校验（`tests/themeTokens.test.ts`），覆盖结构 / swatch / 对比度，主题回流在单元测试阶段就会变红。
 
 ### 8.1 为什么需要「死声明」检查
 
@@ -1004,6 +1018,8 @@ CSS 变量名写错**不报错、只静默失效**。历史踩坑：17 个主题
 | 直接写 `z-index` | 抢层级会与下拉菜单冲突、被 `overflow` 裁切 | 装饰走 `--<region>-deco-*` / `--<region>-sheen-*` |
 | 未加作用域的选择器 | 污染其它主题、甚至幻灯片 | 限定 `.editor-content.theme-<name>` |
 | 硬编码颜色（本可用令牌处） | 换肤时不跟随 | 用令牌或 `color-mix` 派生 |
+| 规则内字面色值（`color` / `background` 直接写 `#hex` / `rgba`） | 暗色切换时不跟随，且主题之间无法统改 | 写进散文 / 代码令牌；渐变、伪元素装饰除外 |
+| 字面量圆角（`border-radius: 5px`） | 用户改 `--border-radius` 时局部不跟随 | 用 `--radius-xs|sm|md|lg|xl` 阶梯 |
 | 覆盖布局定位属性（`position` / `display` / `inset` / `height`） | 会**静默破坏**基础几何 | 只改表现属性（`transform` / `opacity` / `background` / `box-shadow`） |
 
 > **深度案例**：在变体 / 主题段写 `.ys-deck.ys-anim-cube { position: relative }`（(0,2,0) 压过 (0,1,0)）⇒ deck 落回正常流、高度塌成 0 ⇒ 内容被顶到顶部并溢出。**一般化结论：变体 / 主题段只能改「表现」属性，改「布局定位」属性会静默破坏基础几何。**
@@ -1075,7 +1091,7 @@ src-tauri/themes/                       内置层（只读，随安装包升级�
     "my-theme": "我的主题"
   },
   "order": ["my-theme", "liquidglass-prism"],
-  "hidden": ["brocade"],
+  "hidden": ["typewriter"],
   "overrides": {
     "academic": { "baseSha256": "..." }
   }
@@ -1446,7 +1462,7 @@ node scripts/check-themes.mjs --strict
 
 ### A.4 装饰层
 
-> 消费点齐全（四个区域的 deco + 两个区域的 sheen），已实际启用并经渲染验证（计算样式 + 像素差分；启用者为测试主题 brocade，见 §3.3）。
+> 消费点齐全（四个区域的 deco + 两个区域的 sheen），已实际启用并经渲染验证（计算样式 + 像素差分；启用者为开发样本 `brocade`）。
 
 | 区域 | 令牌 | 默认 | 状态 |
 |------|------|------|:----:|
@@ -1465,7 +1481,7 @@ node scripts/check-themes.mjs --strict
 | `--shadow-1` / `--shadow-2` / `--shadow-3` | V | 三级阴影 | ○ 待接入 |
 | `--dur-fast` / `--dur-normal` / `--dur-slow` | S | `0.15s` / `0.25s` / `0.4s` | ○ 待接入 |
 | `--ease-standard` / `--ease-out` | V | 缓动函数 | ○ 待接入 |
-| `--texture-none` / `-diagonal` / `-grid` / `-dots` / `-paper` / `-shine` | V | 纹理预设 | ● grid/dots/paper 已验证（brocade） |
+| `--texture-none` / `-diagonal` / `-grid` / `-dots` / `-paper` / `-shine` | V | 纹理预设 | ● grid/dots/paper 已验证（样本） |
 
 ### A.6 代码 / 语法令牌
 
@@ -1560,7 +1576,7 @@ node scripts/check-themes.mjs --strict
 
 | 文件 | 角色 |
 |------|------|
-| `src-tauri/themes/*.css` | 16 个主题实现（15 个正式 + `brocade` 测试主题；运行时唯一读取目录） |
+| `src-tauri/themes/*.css` | 15 个预设主题实现（运行时唯一读取目录） |
 | `src-tauri/themes/builtin.json` | 内置主题元数据注册表（16 条） |
 | `~/Documents/yizimarkdown/themes/themes.user.json` | 用户层元数据（改名 / 排序 / 隐藏 / override 基准） |
 | `~/Documents/yizimarkdown/themes/custom/` | 用户自建主题目录（自动发现，无需注册） |

@@ -4,6 +4,25 @@
 
 > **开发中**（2026-11-26 起）。用户向说明见 `docs/changelog/CHANGELOG-V0.4.6.md`，发布前再整理。
 
+### 主题系统：15 个预设主题全量审计与令牌化重构（2026-11-29）
+
+**问题（审计结论）**
+- 暗色语法高亮沿用浅色 GitHub 调色板：字符串在深底上只有 **1.3–1.6:1**，14/16 主题代码几乎不可读。
+- 16 个主题都没声明 `--on-accent`，而 `.settings-btn-primary` 写死白字 ⇒ 亮色 mint 2.54:1、暗色普遍 <4.5。
+- 12 条空规则、15 条重复暗色覆盖（matrix/sunset/typewriter 各 5）、46 条与 globals 逐字重复的规则、312 条重复属性、12 条被内联样式覆盖的死 `max-width`。
+- 规则内 **415 处**字面色；14 个主题只覆盖基础层，`--code-*` / 散文令牌基本空缺。
+- 7 个 `builtin.json` swatch 与 CSS 不一致；5 处侧栏弱化文字 <4.5:1。
+
+**实现**
+- `globals.css`：`.dark` 补整套 GitHub Dark 语法色；亮色代码色板整体加深到 ≥4.5:1；补 `--paragraph-spacing` 与 `--editor-h1..h6` 默认；新增 `--prose-body` / `--em-color` / `--marker-color` / `--table-head-fg` / `--inline-code-border` 并接入 Tailwind prose；`--on-accent` 成为按钮文字色；prose 圆角改走 `--radius-*`。
+- 15 个主题重写为「令牌为主 + 结构性装饰」：颜色全部收敛到散文/代码令牌，字面色从 415 降到 0（仅保留渐变/伪元素）；删除空规则、重复选择器、与全局等价声明与死 `max-width`；统一 `--radius-*`；按对比度自动校正 statusbar / sidebar / link / table-head / on-accent（保色相）。
+- 织锦（brocade）移出预设，改存 `scripts/theme-samples/`（不随包分发）；存档 v28 迁移回退默认主题；swatch 从 CSS 校正。
+- `check-themes.mjs` 新增 swatch 一致性、可访问性（含 13 个代码 token）、结构健康（空规则/重复选择器/字面色/字面量圆角）3 项；#7 不再强制 h4–h6 元素规则；`--toc-*` 列入明暗无关豁免。新增 `tests/themeTokens.test.ts`（62 项断言）在 `npm test` 阶段兜底。
+- 规范 `THEME-DESIGN-SPEC.md` / 官网主题规范页同步新令牌、新门禁与样本迁移。
+
+**验证**
+- `check-themes --strict`：0 失败 0 告警；`npm test` 786 项、`tsc --noEmit`、`npm run build` 通过。
+
 ### 演示模式：多屏分屏演示（2026-11-29）
 
 **需求**
