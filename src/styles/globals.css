@@ -914,8 +914,8 @@ a {
 .cm-editor-container[data-workspace='true'] .cm-editor {
   background: transparent;
 }
-/* 纸张页只画背景，不参与布局：正文上下各多留 32px，再用伪元素把页面卡片
-   向内缩 32px。行号 gutter 因此和源码模式完全一致，顶满编辑区。 */
+/* 纸张页只画背景，不参与布局：正文上下各留 32px 空白（纸张内部的留白），
+   页面本身从编辑区顶部贯到底部；行号 gutter 与源码模式完全一致。 */
 .cm-editor-container[data-workspace='true'] .cm-content {
   position: relative;
   z-index: 0;
@@ -928,8 +928,8 @@ a {
   position: absolute;
   left: 0;
   right: 0;
-  top: 32px;
-  bottom: 32px;
+  top: 0;
+  bottom: 0;
   z-index: -1;
   background: var(--editor-bg);
   border: 1px solid var(--live-page-border);
