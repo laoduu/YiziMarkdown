@@ -1,0 +1,145 @@
+/* 樱花粉 — 柔亮清甜的樱花粉（令牌化主题：颜色走令牌，选择器只留结构性装饰） */
+
+:root.theme-sakura {
+  --editor-bg: #FFF6FA;
+  --editor-text: #2E1220;
+  --editor-accent: #C71585;
+  --editor-border: #F6D5E6;
+  --toc-bg: color-mix(in srgb, var(--editor-surface) 55%, transparent);
+  --toc-border: 1px solid var(--editor-border);
+  --editor-surface: #FCE7F3;
+  --editor-hover: #FADCEB;
+  --editor-selection-bg: color-mix(in srgb, var(--editor-accent) 20%, transparent);
+  --editor-cursor: #C71585;
+  --editor-h1: #c71585;
+  --editor-h2: #b8157b;
+  --editor-h3: #a81471;
+  --editor-h4: #961465;
+  --editor-h5: #811457;
+  --editor-h6: #6b1348;
+  --sidebar-bg: #FCE7F3;
+  --sidebar-text: #7A3355;
+  --statusbar-bg: #C71585;
+  --statusbar-text: #ffffff;
+  --font-mono: 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+  --border-radius: 8px;
+  --quote-bg: color-mix(in srgb, var(--editor-surface) 65%, transparent);
+  --quote-fg: #7A3355;
+  --strong-color: #2E1220;
+  --em-color: #8A4A66;
+  --link-color: #C71585;
+  --marker-color: #C71585;
+  --inline-code-fg: #C71585;
+  --inline-code-bg: color-mix(in srgb, var(--editor-accent) 10%, var(--editor-surface));
+  --inline-code-border: #F6D5E6;
+  --code-pre-bg: #FCE7F3;
+  --code-pre-fg: #2E1220;
+  --table-head-bg: color-mix(in srgb, var(--editor-accent) 8%, var(--editor-surface));
+  --table-head-fg: #2E1220;
+  --on-accent: #ffffff;
+}
+
+:root.theme-sakura.dark {
+  --editor-bg: #1A1016;
+  --editor-text: #F0D9E4;
+  --editor-accent: #F472B6;
+  --editor-border: #3D2430;
+  --toc-bg: color-mix(in srgb, var(--editor-surface) 55%, transparent);
+  --toc-border: 1px solid var(--editor-border);
+  --editor-surface: #24151D;
+  --editor-hover: #2F1B25;
+  --editor-selection-bg: color-mix(in srgb, var(--editor-accent) 30%, transparent);
+  --editor-cursor: #F472B6;
+  --editor-h1: #f472b6;
+  --editor-h2: #f47cbb;
+  --editor-h3: #f387bf;
+  --editor-h4: #f393c5;
+  --editor-h5: #f2a1cb;
+  --editor-h6: #f2b0d2;
+  --sidebar-bg: #20121A;
+  --sidebar-text: #C48BA6;
+  --statusbar-bg: #2F1B25;
+  --statusbar-text: #E8C2D4;
+  --font-mono: 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+  --border-radius: 8px;
+  --quote-bg: color-mix(in srgb, var(--editor-surface) 65%, transparent);
+  --quote-fg: #C48BA6;
+  --strong-color: #F0D9E4;
+  --em-color: #C99AB0;
+  --link-color: #F472B6;
+  --marker-color: #F472B6;
+  --inline-code-fg: #F472B6;
+  --inline-code-bg: color-mix(in srgb, var(--editor-accent) 10%, var(--editor-surface));
+  --inline-code-border: #3D2430;
+  --code-pre-bg: #24151D;
+  --code-pre-fg: #F0D9E4;
+  --table-head-bg: color-mix(in srgb, var(--editor-accent) 8%, var(--editor-surface));
+  --table-head-fg: #F0D9E4;
+  --on-accent: #000000;
+}
+
+/* 结构性装饰：仅保留无法令牌化的部分（版式 / 渐变 / 阴影 / 伪元素） */
+
+.editor-content.theme-sakura h1 { font-weight: 700; letter-spacing: -0.01em }
+
+.editor-content.theme-sakura h2 { margin: 1.3em 0 0.4em }
+
+.editor-content.theme-sakura h3 { margin: 1.2em 0 0.3em }
+
+.editor-content.theme-sakura blockquote {
+  border-left: 3px solid var(--quote-bar);
+  margin: 0.5em 0;
+  color: var(--quote-fg);
+  background: var(--quote-bg);
+  border-radius: var(--radius-xs);
+}
+
+.editor-content.theme-sakura code {
+  background: var(--inline-code-bg);
+  color: var(--inline-code-fg);
+  border-radius: var(--radius-xs);
+}
+
+.editor-content.theme-sakura pre {
+  background: var(--code-pre-bg);
+  padding: 1em;
+  border-radius: var(--border-radius);
+  overflow-x: auto;
+  border: 1px solid var(--editor-border);
+}
+
+.editor-content.theme-sakura a { color: var(--link-color); border-bottom: 1px solid transparent }
+
+.editor-content.theme-sakura a:hover { border-bottom-color: var(--link-color) }
+
+.editor-content.theme-sakura img { border-radius: var(--border-radius); margin: 1em 0 }
+
+.editor-content.theme-sakura table {
+  margin: 1em 0;
+  border: 1px solid var(--table-border);
+  border-collapse: separate;
+  border-spacing: 0;
+  border-radius: var(--border-radius);
+  overflow: hidden;
+}
+
+.editor-content.theme-sakura th, .editor-content.theme-sakura td {
+  padding: 0.6em 1em;
+  border: 0;
+  border-color: var(--table-border);
+  border-bottom: 1px solid var(--table-border);
+  border-right: 1px solid var(--table-border);
+  text-align: left;
+}
+
+.editor-content.theme-sakura th { background: var(--table-head-bg) }
+
+.editor-content.theme-sakura th:last-child, .editor-content.theme-sakura td:last-child { border-right: 0 }
+
+.editor-content.theme-sakura tr:last-child td { border-bottom: 0 }
+
+.editor-content.theme-sakura hr { border: none; border-top: 1px solid var(--hr-color) }
+
+.editor-content.theme-sakura ul, .editor-content.theme-sakura ol { padding-left: 2em; margin: 0.5em 0 }
+
+.editor-content.theme-sakura { padding: 2em }

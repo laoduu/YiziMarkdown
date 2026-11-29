@@ -418,7 +418,7 @@ export const useSettingsStore = create<SettingsState>()(
       // v25: PPTX 导出范围持久化 —— 新增 pptxRangeMode / pptxRangeStart / pptxRangeEnd
       // v26: 划词格式条 —— 新增 selectionBarMode（工具条/格式条）与 selectionFormats
       // v27: 文档内 AI 快捷键去掉 Ctrl+Enter（与「发送」的惯性语义冲突），历史值迁移为双击 Ctrl
-      version: 29,
+      version: 30,
       migrate: (persisted: unknown) => {
         // 自动迁移旧字体栈到 MiSans 方案
         const oldFont = "'DengXian', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif"
@@ -546,6 +546,9 @@ export const useSettingsStore = create<SettingsState>()(
           if (typeof state.customCssBase === 'string' && retiredThemes[state.customCssBase]) {
             state.customCssBase = retiredThemes[state.customCssBase]
           }
+          // v30：梅子（plum）更名为樱花粉（sakura），色相由洋红 H309 调整为粉 H322。
+          if (state.currentTheme === 'plum') state.currentTheme = 'sakura'
+          if (state.customCssBase === 'plum') state.customCssBase = 'sakura'
           // v14：PPTX 导出。存量存档没有这四个键 ⇒ 补默认值。
           // 超页策略只认枚举值（手改 localStorage 写入非法值会让分段按钮全灭）。
           if (typeof state.pptxExportHintSeen !== 'boolean') state.pptxExportHintSeen = false

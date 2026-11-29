@@ -9,7 +9,7 @@
     <meta name="author" content="YiziPaper">
     <meta name="robots" content="index, follow">
     <meta name="docs-src" content="docs/THEME-DESIGN-SPEC.md">
-    <meta name="docs-hash" content="e3356de22a18b727ce70677b0d71157b94e09d3ba18196b3fac7ccc8ad9eed07">
+    <meta name="docs-hash" content="8fd155b1241ddda28748a69505a6084283cc101aa60b54cbc9ae894c163a816d">
     <link rel="canonical" href="https://md.yizigpt.com/theme-spec.html">
 
     <!-- Open Graph -->
@@ -312,11 +312,11 @@ node scripts/check-themes.mjs --strict # 发布前自查，告警也算失败
 </code></pre>
 <p>由 <code>check-themes.mjs</code> 第 4 项校验，<strong>不一致直接构建失败</strong>。</p>
 </div>
-<div class="help-sub" id="33-主题清单共-13-个正式主题" data-kw="3.3 主题清单（共 13 个正式主题） src-tauri/themes/ 下现有 13 个 CSS 文件，全部在 builtin.json 注册： academic cyberpunk liquidglass-prism lychee magazine minimal mint nature plum tundra typewriter vibrant violet 默认主题 = liquidglass-prism ，由 src/lib/themeOrder.ts 的 DEFAULT_THEME 常量定义，并在">
+<div class="help-sub" id="33-主题清单共-13-个正式主题" data-kw="3.3 主题清单（共 13 个正式主题） src-tauri/themes/ 下现有 13 个 CSS 文件，全部在 builtin.json 注册： academic cyberpunk liquidglass-prism lychee magazine minimal mint nature sakura tundra typewriter vibrant violet 默认主题 = liquidglass-prism ，由 src/lib/themeOrder.ts 的 DEFAULT_THEME 常量定义，">
 <h3>3.3 主题清单（共 13 个正式主题）</h3>
 <p><code>src-tauri/themes/</code> 下现有 13 个 CSS 文件，全部在 <code>builtin.json</code> 注册：</p>
 <pre><code>academic    cyberpunk  liquidglass-prism  lychee   magazine  minimal
-mint        nature    plum               tundra   typewriter
+mint        nature    sakura             tundra   typewriter
 vibrant     violet
 </code></pre>
 <p><strong>默认主题</strong> = <code>liquidglass-prism</code>，由 <code>src/lib/themeOrder.ts</code> 的 <code>DEFAULT_THEME</code> 常量定义，并在工具栏 / 设置面板 / 演示主题菜单三个消费点统一排到列表<strong>第一位</strong>。</p>

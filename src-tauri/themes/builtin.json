@@ -122,13 +122,13 @@
       ]
     },
     {
-      "id": "plum",
-      "file": "plum.css",
-      "name": "梅子",
-      "desc": "梅子紫红，轻盈浓郁",
+      "id": "sakura",
+      "file": "sakura.css",
+      "name": "樱花粉",
+      "desc": "柔亮清甜的樱花粉",
       "swatch": [
-        "#fdf2fa",
-        "#b5179e"
+        "#fff6fa",
+        "#c71585"
       ]
     }
   ]

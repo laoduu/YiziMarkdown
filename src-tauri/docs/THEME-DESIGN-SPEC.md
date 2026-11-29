@@ -208,7 +208,7 @@ node scripts/check-themes.mjs --strict # 发布前自查，告警也算失败
 
 ```
 academic    cyberpunk  liquidglass-prism  lychee   magazine  minimal
-mint        nature    plum               tundra   typewriter
+mint        nature    sakura             tundra   typewriter
 vibrant     violet
 ```
 
