@@ -2055,7 +2055,8 @@ const Editor = forwardRef<EditorRef, EditorProps>(({ content, onChange, onSearch
     let tries = 0
     const update = () => {
       const gutter = host.querySelector<HTMLElement>('.cm-gutters')
-      host.style.setProperty('--live-gutter-width', `${gutter ? Math.ceil(gutter.getBoundingClientRect().width) : 0}px`)
+      const width = gutter ? Math.round(gutter.getBoundingClientRect().width * 100) / 100 : 0
+      host.style.setProperty('--live-gutter-width', `${width}px`)
     }
     const attach = () => {
       const gutter = host.querySelector<HTMLElement>('.cm-gutters')

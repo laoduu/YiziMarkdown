@@ -926,6 +926,10 @@ a {
   pointer-events: none;
   z-index: 0;
 }
+/* 补条已经画了行号列的右分隔线，gutter 自己的那条线去掉，避免两条线叠在一起。 */
+.cm-editor-container[data-workspace='true'] .cm-gutters {
+  border-right: 0;
+}
 .cm-editor-container[data-workspace='true'] .cm-editor {
   box-sizing: border-box;
   padding-block: 32px;
