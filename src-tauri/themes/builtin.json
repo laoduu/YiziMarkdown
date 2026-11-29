@@ -112,16 +112,6 @@
       ]
     },
     {
-      "id": "tundra",
-      "file": "tundra.css",
-      "name": "苔原",
-      "desc": "低饱和橄榄绿，沉静耐读",
-      "swatch": [
-        "#f7f5e6",
-        "#5f6f1a"
-      ]
-    },
-    {
       "id": "sakura",
       "file": "sakura.css",
       "name": "樱花粉",

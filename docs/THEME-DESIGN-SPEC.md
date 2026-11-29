@@ -202,14 +202,13 @@ node scripts/check-themes.mjs --strict # 发布前自查，告警也算失败
 
 由 `check-themes.mjs` 第 4 项校验，**不一致直接构建失败**。
 
-### 3.3 主题清单（共 13 个正式主题）
+### 3.3 主题清单（共 12 个正式主题）
 
-`src-tauri/themes/` 下现有 13 个 CSS 文件，全部在 `builtin.json` 注册：
+`src-tauri/themes/` 下现有 12 个 CSS 文件，全部在 `builtin.json` 注册：
 
 ```
 academic    cyberpunk  liquidglass-prism  lychee   magazine  minimal
-mint        nature    sakura             tundra   typewriter
-vibrant     violet
+mint        nature    sakura             typewriter  vibrant  violet
 ```
 
 **默认主题** = `liquidglass-prism`，由 `src/lib/themeOrder.ts` 的 `DEFAULT_THEME` 常量定义，并在工具栏 / 设置面板 / 演示主题菜单三个消费点统一排到列表**第一位**。
@@ -977,7 +976,7 @@ h1 { /* … */ }
 
 ```bash
 node scripts/check-themes.mjs           # 默认：只让真 bug（1、4、7、8、9、10、11）失败
-node scripts/check-themes.mjs --strict  # 发布前自查：告警也算失败（当前 13 个主题全绿）
+node scripts/check-themes.mjs --strict  # 发布前自查：告警也算失败（当前 12 个主题全绿）
 node scripts/check-themes.mjs --quiet   # 只输出失败与统计
 ```
 
@@ -1576,7 +1575,7 @@ node scripts/check-themes.mjs --strict
 
 | 文件 | 角色 |
 |------|------|
-| `src-tauri/themes/*.css` | 13 个预设主题实现（运行时唯一读取目录） |
+| `src-tauri/themes/*.css` | 12 个预设主题实现（运行时唯一读取目录） |
 | `src-tauri/themes/builtin.json` | 内置主题元数据注册表（16 条） |
 | `~/Documents/yizimarkdown/themes/themes.user.json` | 用户层元数据（改名 / 排序 / 隐藏 / override 基准） |
 | `~/Documents/yizimarkdown/themes/custom/` | 用户自建主题目录（自动发现，无需注册） |

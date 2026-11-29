@@ -9,7 +9,7 @@
     <meta name="author" content="YiziPaper">
     <meta name="robots" content="index, follow">
     <meta name="docs-src" content="docs/THEME-DESIGN-SPEC.md">
-    <meta name="docs-hash" content="8fd155b1241ddda28748a69505a6084283cc101aa60b54cbc9ae894c163a816d">
+    <meta name="docs-hash" content="f82a7a7195805ae0a039fc954407b0353cab6da034f902149e3fce7addba5bf6">
     <link rel="canonical" href="https://md.yizigpt.com/theme-spec.html">
 
     <!-- Open Graph -->
@@ -312,12 +312,11 @@ node scripts/check-themes.mjs --strict # 发布前自查，告警也算失败
 </code></pre>
 <p>由 <code>check-themes.mjs</code> 第 4 项校验，<strong>不一致直接构建失败</strong>。</p>
 </div>
-<div class="help-sub" id="33-主题清单共-13-个正式主题" data-kw="3.3 主题清单（共 13 个正式主题） src-tauri/themes/ 下现有 13 个 CSS 文件，全部在 builtin.json 注册： academic cyberpunk liquidglass-prism lychee magazine minimal mint nature sakura tundra typewriter vibrant violet 默认主题 = liquidglass-prism ，由 src/lib/themeOrder.ts 的 DEFAULT_THEME 常量定义，">
-<h3>3.3 主题清单（共 13 个正式主题）</h3>
-<p><code>src-tauri/themes/</code> 下现有 13 个 CSS 文件，全部在 <code>builtin.json</code> 注册：</p>
+<div class="help-sub" id="33-主题清单共-12-个正式主题" data-kw="3.3 主题清单（共 12 个正式主题） src-tauri/themes/ 下现有 12 个 CSS 文件，全部在 builtin.json 注册： academic cyberpunk liquidglass-prism lychee magazine minimal mint nature sakura typewriter vibrant violet 默认主题 = liquidglass-prism ，由 src/lib/themeOrder.ts 的 DEFAULT_THEME 常量定义，并在工具栏 /">
+<h3>3.3 主题清单（共 12 个正式主题）</h3>
+<p><code>src-tauri/themes/</code> 下现有 12 个 CSS 文件，全部在 <code>builtin.json</code> 注册：</p>
 <pre><code>academic    cyberpunk  liquidglass-prism  lychee   magazine  minimal
-mint        nature    sakura             tundra   typewriter
-vibrant     violet
+mint        nature    sakura             typewriter  vibrant  violet
 </code></pre>
 <p><strong>默认主题</strong> = <code>liquidglass-prism</code>，由 <code>src/lib/themeOrder.ts</code> 的 <code>DEFAULT_THEME</code> 常量定义，并在工具栏 / 设置面板 / 演示主题菜单三个消费点统一排到列表<strong>第一位</strong>。</p>
 <blockquote>
@@ -2094,11 +2093,11 @@ h1 { /* … */ }
 </div>
 </section>
 
-<section class="help-section" id="8-校验门禁check-themes-十一项检查" data-icon="workflow" data-kw="8. 校验门禁：check-themes 十一项检查 scripts/check-themes.mjs 把「靠肉眼发现」变成「构建时失败」。 node scripts/check-themes.mjs # 默认：只让真 bug（1、4、7、8、9、10、11）失败 node scripts/check-themes.mjs --strict # 发布前自查：告警也算失败（当前 13 个主题全绿） node scripts/check-themes.mjs --quiet # 只输出失败与统计 # 检查 级别 含义 ">
+<section class="help-section" id="8-校验门禁check-themes-十一项检查" data-icon="workflow" data-kw="8. 校验门禁：check-themes 十一项检查 scripts/check-themes.mjs 把「靠肉眼发现」变成「构建时失败」。 node scripts/check-themes.mjs # 默认：只让真 bug（1、4、7、8、9、10、11）失败 node scripts/check-themes.mjs --strict # 发布前自查：告警也算失败（当前 12 个主题全绿） node scripts/check-themes.mjs --quiet # 只输出失败与统计 # 检查 级别 含义 ">
 <h2><a class="anchor" href="#8-校验门禁check-themes-十一项检查">#</a>8. 校验门禁：check-themes 十一项检查</h2>
 <p><code>scripts/check-themes.mjs</code> 把「靠肉眼发现」变成「构建时失败」。</p>
 <pre><code class="language-bash">node scripts/check-themes.mjs           # 默认：只让真 bug（1、4、7、8、9、10、11）失败
-node scripts/check-themes.mjs --strict  # 发布前自查：告警也算失败（当前 13 个主题全绿）
+node scripts/check-themes.mjs --strict  # 发布前自查：告警也算失败（当前 12 个主题全绿）
 node scripts/check-themes.mjs --quiet   # 只输出失败与统计
 </code></pre>
 <div class="help-table-wrap"><table class="docs-table docs-table--nowrap-first">
@@ -3508,7 +3507,7 @@ node scripts/check-themes.mjs --quiet   # 只输出失败与统计
 </div>
 </section>
 
-<section class="help-section" id="附录-b相关文件索引" data-icon="folder-open" data-kw="附录 B：相关文件索引 文件 角色 src-tauri/themes/*.css 13 个预设主题实现（运行时唯一读取目录） src-tauri/themes/builtin.json 内置主题元数据注册表（16 条） ~/Documents/yizimarkdown/themes/themes.user.json 用户层元数据（改名 / 排序 / 隐藏 / override 基准） ~/Documents/yizimarkdown/themes/custom/ 用户自建主题目录（自动发现，无需注册） ~/Docu">
+<section class="help-section" id="附录-b相关文件索引" data-icon="folder-open" data-kw="附录 B：相关文件索引 文件 角色 src-tauri/themes/*.css 12 个预设主题实现（运行时唯一读取目录） src-tauri/themes/builtin.json 内置主题元数据注册表（16 条） ~/Documents/yizimarkdown/themes/themes.user.json 用户层元数据（改名 / 排序 / 隐藏 / override 基准） ~/Documents/yizimarkdown/themes/custom/ 用户自建主题目录（自动发现，无需注册） ~/Docu">
 <h2><a class="anchor" href="#附录-b相关文件索引">#</a>附录 B：相关文件索引</h2>
 <div class="help-table-wrap"><table class="docs-table">
 <thead>
@@ -3520,7 +3519,7 @@ node scripts/check-themes.mjs --quiet   # 只输出失败与统计
 <tbody>
 <tr>
 <td><code>src-tauri/themes/*.css</code></td>
-<td>13 个预设主题实现（运行时唯一读取目录）</td>
+<td>12 个预设主题实现（运行时唯一读取目录）</td>
 </tr>
 <tr>
 <td><code>src-tauri/themes/builtin.json</code></td>
