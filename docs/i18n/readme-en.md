@@ -15,7 +15,7 @@ YiziMarkdown is a cross-platform Markdown editor built around writing. One `.md`
 
 Why build another Markdown editor? The options out there are either unpleasant to look at or bloated with features, and it is hard to find one that is both clean and comfortable to use. So YiziMarkdown was born, holding to three things: **a beautiful interface**, **formidable features**, **diverse scenarios**.
 
-That is how today's `YiziMarkdown` came to be: `3 operating systems`, `7 usage modes`, `16 interface languages`, `15 light/dark themes`, `5 AI skills`, `7 export formats` — plus built-in innovations such as the AI assistant, in-document AI rewriting and cloud storage, and open documentation for themes, skills and presentations, so you can assemble a workflow that is uniquely yours.
+That is how today's `YiziMarkdown` came to be: `3 operating systems`, `7 usage modes`, `16 interface languages`, `12 light/dark themes`, `5 AI skills`, `7 export formats` — plus built-in innovations such as the AI assistant, in-document AI rewriting and cloud storage, and open documentation for themes, skills and presentations, so you can assemble a workflow that is uniquely yours.
 
 This is no longer a simple Markdown editor, but a versatile application that truly covers your document scenarios in creation, work and daily life.
 
@@ -270,7 +270,7 @@ Configure the selection toolbar under Settings → Selection Assistant — add, 
 
 ### Themes and Appearance
 
-- **15 built-in themes**: Liquid Glass Prism (default), Academic Blue, Vibrant Orange, Tech, Minimalist, Magazine, Nature, Lychee Red, Violet, Cyberpunk, Facebook, Matrix, Mint, Sunset, Retro Typewriter — each with light and dark palettes
+- **12 built-in themes**: Liquid Glass Prism (default), Academic Blue, Vibrant Orange, Minimalist, Magazine, Nature, Mint, Lychee Red, Violet, Cyberpunk, Retro Typewriter, Sakura Pink — each with light and dark palettes
 - **Dark / light mode**: one-key toggle (`F2`)
 - **Font customization**: separate font, size and line height for source and preview
 - **Custom theme**: write CSS under Settings → Appearance → Custom CSS and save; a “custom theme” is generated on top of the current theme — paste a whole theme or tweak a few colors, effective immediately
@@ -328,20 +328,17 @@ YiziMarkdown/
 ├── keybindings.json        # Shortcut configuration
 ├── themes/                 # Theme CSS files
 │   ├── liquidglass-prism.css # Liquid Glass Prism (default)
-│   ├── academic.css        # Academic Blue
-│   ├── vibrant.css         # Vibrant Orange
-│   ├── tech.css            # Tech
-│   ├── minimal.css         # Minimalist
-│   ├── magazine.css        # Magazine
-│   ├── nature.css          # Nature
-│   ├── lychee.css          # Lychee Red
-│   ├── violet.css          # Violet
-│   ├── cyberpunk.css       # Cyberpunk
-│   ├── facebook.css        # Facebook
-│   ├── matrix.css          # Matrix
-│   ├── mint.css            # Mint
-│   ├── sunset.css          # Sunset
-│   └── typewriter.css      # Retro Typewriter
+│   ├── academic.css          # Academic Blue
+│   ├── vibrant.css           # Vibrant Orange
+│   ├── minimal.css           # Minimalist
+│   ├── magazine.css          # Magazine
+│   ├── nature.css            # Nature
+│   ├── mint.css              # Mint
+│   ├── lychee.css            # Lychee Red
+│   ├── violet.css            # Violet
+│   ├── cyberpunk.css         # Cyberpunk
+│   ├── typewriter.css        # Retro Typewriter
+│   ├── sakura.css            # Sakura Pink
 ├── skills/                 # AI skills
 │   ├── skills.json         # Skill list
 │   ├── slides-outline.md   # Presentation Outline

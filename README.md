@@ -15,7 +15,7 @@ YiziMarkdown 是一款以「写作」为中心的跨平台 Markdown 编辑器。
 
 为什么开发一款 Markdown 编辑器？市面上的选择，要么观感欠佳，要么功能繁杂臃肿，很难找到一款兼顾简洁美观与上手舒畅的工具。于是便有了 YiziMarkdown，并坚持三件事：**界面好看**，**功能彪悍**，**场景多元**。
 
-于是就有了现在的`YiziMarkdown`，涵盖`3种系统覆盖`、`7种使用模式`、`16种界面语言`、`15种明暗双色主题`、`5种AI Skill`、`7种导出格式`，而且，内置 AI 助手与**正文内 AI 改写**、云端存储、可配置 Skill 管理与划词助手等创新功能，以及主题、技能、演示等开放文档，您可以构建出更多与众不同的使用体验。
+于是就有了现在的`YiziMarkdown`，涵盖`3种系统覆盖`、`7种使用模式`、`16种界面语言`、`12种明暗双色主题`、`5种AI Skill`、`7种导出格式`，而且，内置 AI 助手与**正文内 AI 改写**、云端存储、可配置 Skill 管理与划词助手等创新功能，以及主题、技能、演示等开放文档，您可以构建出更多与众不同的使用体验。
 
 这已经不再是一个简单的markdown编辑器，而是一款真正能覆盖您创作、工作、生活多种文档场景的多功能应用。
 
@@ -268,7 +268,7 @@ Markdown 的价值不只在「写」，也在「给谁看、怎么看」。YiziM
 
 ### 主题与外观
 
-- **15 套内置主题**：液态玻璃 Prism（默认）、学术蓝、活力橙、科技感、极简风、杂志感、自然风、荔枝红、紫罗兰、赛博朋克、Facebook、黑客帝国、薄荷冰沙、落日熔金、复古打字机，每套均有亮暗两套配色
+- **12 套内置主题**：液态玻璃 Prism（默认）、学术蓝、活力橙、极简风、杂志感、自然风、薄荷冰沙、荔枝红、紫罗兰、赛博朋克、复古打字机、樱花粉，每套均有亮暗两套配色
 - **深色 / 亮色模式**：一键切换（`F2`）
 - **字体自定义**：源码与预览分别设置字体、字号、行高
 - **自定义主题**：设置 → 外观 → 自定义 CSS 中书写并保存，即以当前主题为基底生成「自定义主题」，粘贴整份新主题或只微调几个颜色都可以，保存立即生效
@@ -326,20 +326,17 @@ YiziMarkdown/
 ├── keybindings.json        # 快捷键配置
 ├── themes/                 # 主题 CSS 文件
 │   ├── liquidglass-prism.css # 液态玻璃 Prism（默认）
-│   ├── academic.css        # 学术蓝
-│   ├── vibrant.css         # 活力橙
-│   ├── tech.css            # 科技感
-│   ├── minimal.css         # 极简风
-│   ├── magazine.css        # 杂志感
-│   ├── nature.css          # 自然风
-│   ├── lychee.css          # 荔枝红
-│   ├── violet.css          # 紫罗兰
-│   ├── cyberpunk.css       # 赛博朋克
-│   ├── facebook.css        # Facebook
-│   ├── matrix.css          # 黑客帝国
-│   ├── mint.css            # 薄荷冰沙
-│   ├── sunset.css          # 落日熔金
-│   └── typewriter.css      # 复古打字机
+│   ├── academic.css          # 学术蓝
+│   ├── vibrant.css           # 活力橙
+│   ├── minimal.css           # 极简风
+│   ├── magazine.css          # 杂志感
+│   ├── nature.css            # 自然风
+│   ├── mint.css              # 薄荷冰沙
+│   ├── lychee.css            # 荔枝红
+│   ├── violet.css            # 紫罗兰
+│   ├── cyberpunk.css         # 赛博朋克
+│   ├── typewriter.css        # 复古打字机
+│   ├── sakura.css            # 樱花粉
 ├── skills/                 # AI 技能（Skill）
 │   ├── skills.json         # 技能清单
 │   ├── slides-outline.md   # 演示稿提炼

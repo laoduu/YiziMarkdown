@@ -15,7 +15,7 @@ YiziMarkdown, yazmayı merkeze alan platformlar arası bir Markdown editörüdü
 
 Neden bir Markdown editörü geliştirelim ki? Piyasadaki seçenekler ya görsel olarak hoş değil ya da gereğinden fazla özellikle şişkin; hem sade ve estetik hem de kullanımı keyifli bir araç bulmak zor. İşte YiziMarkdown böyle doğdu ve üç ilkeye bağlı kaldı: **güzel arayüz**, **güçlü özellikler**, **çok yönlü senaryolar**.
 
-Böylece bugünkü `YiziMarkdown` ortaya çıktı: `3 işletim sistemi desteği`, `7 kullanım modu`, `16 arayüz dili`, `15 açık/koyu çift tonlu tema`, `5 AI Skill`, `7 dışa aktarma biçimi` sunuyor; ayrıca yerleşik AI asistanı, belge içinde doğrudan AI ile yeniden yazma, bulut depolama gibi yenilikçi özellikler ve tema, yetenek, sunum gibi açık dokümantasyonla çok daha farklı kullanım deneyimleri oluşturabilirsiniz.
+Böylece bugünkü `YiziMarkdown` ortaya çıktı: `3 işletim sistemi desteği`, `7 kullanım modu`, `16 arayüz dili`, `12 açık/koyu çift tonlu tema`, `5 AI Skill`, `7 dışa aktarma biçimi` sunuyor; ayrıca yerleşik AI asistanı, belge içinde doğrudan AI ile yeniden yazma, bulut depolama gibi yenilikçi özellikler ve tema, yetenek, sunum gibi açık dokümantasyonla çok daha farklı kullanım deneyimleri oluşturabilirsiniz.
 
 Bu artık basit bir Markdown editörü değil; yaratıcılık, iş ve günlük yaşamınızdaki birçok belge senaryosunu gerçekten kapsayan çok işlevli bir uygulama.
 
@@ -270,7 +270,7 @@ Ayarlar → Seçim asistanı altında araç çubuğunu yapılandırın: skill ve
 
 ### Temalar ve Görünüm
 
-- **15 yerleşik tema**: Liquid Glass Prism (varsayılan), Akademik Mavi, Canlı Turuncu, Teknoloji, Minimalist, Dergi, Doğa, Liçi Kırmızısı, Menekşe, Cyberpunk, Facebook, Matrix, Nane, Gün Batımı, Retro Daktilo; her birinin açık ve koyu iki renk paleti vardır
+- **12 yerleşik tema**: Liquid Glass Prism (varsayılan), Akademik Mavi, Canlı Turuncu, Minimalist, Dergi, Doğa, Nane, Liçi Kırmızısı, Menekşe, Cyberpunk, Retro Daktilo, Kiraz Çiçeği Pembesi; her birinin açık ve koyu iki renk paleti vardır
 - **Koyu / açık mod**: tek tıkla geçiş (`F2`)
 - **Yazı tipi özelleştirme**: kaynak ve önizleme için ayrı yazı tipi, yazı boyutu ve satır yüksekliği
 - **Özel tema**: Ayarlar → Görünüm → Özel CSS bölümünde yazıp kaydedin; mevcut temayı temel alan bir «özel tema» oluşturulur; tam bir yeni tema yapıştırabilir veya yalnızca birkaç rengi değiştirebilirsiniz, kaydettiğinizde hemen etkili olur
@@ -328,20 +328,17 @@ YiziMarkdown/
 ├── keybindings.json        # Kısayol yapılandırması
 ├── themes/                 # Tema CSS dosyaları
 │   ├── liquidglass-prism.css # Liquid Glass Prism (varsayılan)
-│   ├── academic.css        # Akademik Mavi
-│   ├── vibrant.css         # Canlı Turuncu
-│   ├── tech.css            # Teknoloji
-│   ├── minimal.css         # Minimalist
-│   ├── magazine.css        # Dergi
-│   ├── nature.css          # Doğa
-│   ├── lychee.css          # Liçi Kırmızısı
-│   ├── violet.css          # Menekşe
-│   ├── cyberpunk.css       # Cyberpunk
-│   ├── facebook.css        # Facebook
-│   ├── matrix.css          # Matrix
-│   ├── mint.css            # Nane
-│   ├── sunset.css          # Gün Batımı
-│   └── typewriter.css      # Retro Daktilo
+│   ├── academic.css          # Akademik Mavi
+│   ├── vibrant.css           # Canlı Turuncu
+│   ├── minimal.css           # Minimalist
+│   ├── magazine.css          # Dergi
+│   ├── nature.css            # Doğa
+│   ├── mint.css              # Nane
+│   ├── lychee.css            # Liçi Kırmızısı
+│   ├── violet.css            # Menekşe
+│   ├── cyberpunk.css         # Cyberpunk
+│   ├── typewriter.css        # Retro Daktilo
+│   ├── sakura.css            # Kiraz Çiçeği Pembesi
 ├── skills/                 # AI yetenekleri (Skill)
 │   ├── skills.json         # Yetenek listesi
 │   ├── slides-outline.md   # Sunum taslağı çıkarma

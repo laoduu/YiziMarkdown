@@ -15,7 +15,7 @@ YiziMarkdown is een platformonafhankelijke Markdown-editor met schrijven als mid
 
 Waarom nog een Markdown-editor? Wat de markt biedt, is vaak niet mooi om naar te kijken of juist overladen met functies; een tool die tegelijk eenvoudig, mooi en prettig in gebruik is, is moeilijk te vinden. Zo is YiziMarkdown ontstaan, met drie vaste principes: **mooie interface**, **krachtige functies**, **veelzijdige scenario's**.
 
-Zo is het huidige `YiziMarkdown` geworden: `3 besturingssystemen`, `7 gebruiksmodi`, `16 interfacetalen`, `15 lichte en donkere thema's`, `5 AI-skills`, `7 exportformaten`, plus innovatieve functies als de ingebouwde AI-assistent, AI-herschrijven direct in het document en cloudopslag, en open documentatie over thema's, skills en presentaties waarmee je heel eigen werkwijzen kunt opbouwen.
+Zo is het huidige `YiziMarkdown` geworden: `3 besturingssystemen`, `7 gebruiksmodi`, `16 interfacetalen`, `12 lichte en donkere thema's`, `5 AI-skills`, `7 exportformaten`, plus innovatieve functies als de ingebouwde AI-assistent, AI-herschrijven direct in het document en cloudopslag, en open documentatie over thema's, skills en presentaties waarmee je heel eigen werkwijzen kunt opbouwen.
 
 Dit is allang geen eenvoudige Markdown-editor meer, maar een veelzijdige applicatie die alle documentsituaties bij het schrijven, op het werk en in het dagelijks leven echt dekt.
 
@@ -270,7 +270,7 @@ Configureer de werkbalk via Instellingen → Selectie-assistent: voeg acties uit
 
 ### Thema's en uiterlijk
 
-- **15 ingebouwde thema's**: Liquid Glass Prism (standaard), Academic Blue, Vibrant Orange, Tech, Minimalistisch, Magazine, Natuur, Lychee-rood, Violet, Cyberpunk, Facebook, Matrix, Mint, Sunset, Retro typemachine – elk met een lichte en een donkere variant
+- **12 ingebouwde thema's**: Liquid Glass Prism (standaard), Academic Blue, Vibrant Orange, Minimalistisch, Magazine, Natuur, Mint, Lychee-rood, Violet, Cyberpunk, Retro typemachine, Kersenbloesemroze – elk met een lichte en een donkere variant
 - **Donker / licht**: met één toets wisselen (`F2`)
 - **Lettertypen aanpassen**: lettertype, grootte en regelhoogte apart voor broncode en voorbeeld
 - **Eigen thema**: schrijf en bewaar CSS onder Instellingen → Uiterlijk → Eigen CSS; op basis van het huidige thema ontstaat een 'eigen thema' – een heel thema plakken of alleen een paar kleuren bijstellen, direct van kracht
@@ -328,20 +328,17 @@ YiziMarkdown/
 ├── keybindings.json        # Sneltoetsconfiguratie
 ├── themes/                 # Thema-CSS-bestanden
 │   ├── liquidglass-prism.css # Liquid Glass Prism (standaard)
-│   ├── academic.css        # Academic Blue
-│   ├── vibrant.css         # Vibrant Orange
-│   ├── tech.css            # Tech
-│   ├── minimal.css         # Minimalistisch
-│   ├── magazine.css        # Magazine
-│   ├── nature.css          # Natuur
-│   ├── lychee.css          # Lychee-rood
-│   ├── violet.css          # Violet
-│   ├── cyberpunk.css       # Cyberpunk
-│   ├── facebook.css        # Facebook
-│   ├── matrix.css          # Matrix
-│   ├── mint.css            # Mint
-│   ├── sunset.css          # Sunset
-│   └── typewriter.css      # Retro typemachine
+│   ├── academic.css          # Academic Blue
+│   ├── vibrant.css           # Vibrant Orange
+│   ├── minimal.css           # Minimalistisch
+│   ├── magazine.css          # Magazine
+│   ├── nature.css            # Natuur
+│   ├── mint.css              # Mint
+│   ├── lychee.css            # Lychee-rood
+│   ├── violet.css            # Violet
+│   ├── cyberpunk.css         # Cyberpunk
+│   ├── typewriter.css        # Retro typemachine
+│   ├── sakura.css            # Kersenbloesemroze
 ├── skills/                 # AI-skills
 │   ├── skills.json         # Skilllijst
 │   ├── slides-outline.md   # Presentatie verdichten

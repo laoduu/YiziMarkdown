@@ -15,7 +15,7 @@ YiziMarkdown est un éditeur Markdown multiplateforme centré sur l'écriture. U
 
 Pourquoi développer un éditeur Markdown ? Les solutions du marché sont soit peu agréables à l'œil, soit surchargées de fonctions, et il est difficile de trouver un outil qui réunisse simplicité, élégance et prise en main agréable. C'est ainsi qu'est né YiziMarkdown, avec trois exigences : **une interface soignée**, **des fonctions puissantes**, **des usages variés**.
 
-Voilà donc le `YiziMarkdown` d'aujourd'hui : `3 systèmes couverts`, `7 modes d'utilisation`, `16 langues d'interface`, `15 thèmes clair/sombre`, `5 AI Skills`, `7 formats d'export`, et en plus des fonctions originales comme l'assistant IA intégré, la réécriture IA directement dans le document et le stockage cloud, ainsi que de la documentation ouverte sur les thèmes, les skills et les présentations, avec lesquelles vous pouvez composer des expériences d'usage vraiment singulières.
+Voilà donc le `YiziMarkdown` d'aujourd'hui : `3 systèmes couverts`, `7 modes d'utilisation`, `16 langues d'interface`, `12 thèmes clair/sombre`, `5 AI Skills`, `7 formats d'export`, et en plus des fonctions originales comme l'assistant IA intégré, la réécriture IA directement dans le document et le stockage cloud, ainsi que de la documentation ouverte sur les thèmes, les skills et les présentations, avec lesquelles vous pouvez composer des expériences d'usage vraiment singulières.
 
 Ce n'est plus un simple éditeur Markdown, mais une application polyvalente qui couvre réellement vos scénarios documentaires : création, travail et vie quotidienne.
 
@@ -270,7 +270,7 @@ Dans Réglages → Assistant de sélection, configurez la barre : ajouter, retir
 
 ### Thèmes et apparence
 
-- **15 thèmes intégrés** : Prism verre liquide (par défaut), Bleu académique, Orange vibrant, Technologie, Minimaliste, Magazine, Nature, Rouge litchi, Violette, Cyberpunk, Facebook, Matrix, Menthe glacée, Coucher de soleil doré, Machine à écrire rétro — chacun avec une palette claire et une palette sombre
+- **12 thèmes intégrés** : Prism verre liquide (par défaut), Bleu académique, Orange vibrant, Minimaliste, Magazine, Nature, Menthe glacée, Rouge litchi, Violette, Cyberpunk, Machine à écrire rétro, Rose cerisier — chacun avec une palette claire et une palette sombre
 - **Mode sombre / clair** : bascule en un raccourci (`F2`)
 - **Polices personnalisées** : police, taille et interligne réglés séparément pour la source et l'aperçu
 - **Thème personnalisé** : écrivez du CSS dans Réglages → Apparence → CSS personnalisé puis enregistrez ; un « thème personnalisé » est généré sur la base du thème courant — collez un thème entier ou ajustez seulement quelques couleurs, l'effet est immédiat
@@ -328,20 +328,17 @@ YiziMarkdown/
 ├── keybindings.json        # Configuration des raccourcis
 ├── themes/                 # Fichiers CSS des thèmes
 │   ├── liquidglass-prism.css # Prism verre liquide (par défaut)
-│   ├── academic.css        # Bleu académique
-│   ├── vibrant.css         # Orange vibrant
-│   ├── tech.css            # Technologie
-│   ├── minimal.css         # Minimaliste
-│   ├── magazine.css        # Magazine
-│   ├── nature.css          # Nature
-│   ├── lychee.css          # Rouge litchi
-│   ├── violet.css          # Violette
-│   ├── cyberpunk.css       # Cyberpunk
-│   ├── facebook.css        # Facebook
-│   ├── matrix.css          # Matrix
-│   ├── mint.css            # Menthe glacée
-│   ├── sunset.css          # Coucher de soleil doré
-│   └── typewriter.css      # Machine à écrire rétro
+│   ├── academic.css          # Bleu académique
+│   ├── vibrant.css           # Orange vibrant
+│   ├── minimal.css           # Minimaliste
+│   ├── magazine.css          # Magazine
+│   ├── nature.css            # Nature
+│   ├── mint.css              # Menthe glacée
+│   ├── lychee.css            # Rouge litchi
+│   ├── violet.css            # Violette
+│   ├── cyberpunk.css         # Cyberpunk
+│   ├── typewriter.css        # Machine à écrire rétro
+│   ├── sakura.css            # Rose cerisier
 ├── skills/                 # Skills IA
 │   ├── skills.json         # Liste des skills
 │   ├── slides-outline.md   # Extraction de présentation

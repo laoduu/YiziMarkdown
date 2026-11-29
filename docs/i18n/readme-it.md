@@ -15,7 +15,7 @@ YiziMarkdown è un editor Markdown multipiattaforma incentrato sulla scrittura. 
 
 Perché sviluppare un altro editor Markdown? Le alternative in circolazione sono o poco gradevoli alla vista o sovraccariche di funzioni, ed è difficile trovarne una che unisca semplicità, bellezza e facilità d'uso. Così è nato YiziMarkdown, con tre convinzioni: **un'interfaccia curata**, **funzioni potenti**, **scenari d'uso molteplici**.
 
-Ecco quindi il `YiziMarkdown` di oggi: `3 sistemi coperti`, `7 modalità d'uso`, `16 lingue dell'interfaccia`, `15 temi chiaro/scuro`, `5 AI Skill`, `7 formati di esportazione`, e in più funzioni originali come l'assistente IA integrato, la riscrittura IA direttamente nel documento e l'archiviazione cloud, oltre a documentazione aperta su temi, skill e presentazioni, con cui potete costruire esperienze d'uso davvero fuori dal comune.
+Ecco quindi il `YiziMarkdown` di oggi: `3 sistemi coperti`, `7 modalità d'uso`, `16 lingue dell'interfaccia`, `12 temi chiaro/scuro`, `5 AI Skill`, `7 formati di esportazione`, e in più funzioni originali come l'assistente IA integrato, la riscrittura IA direttamente nel documento e l'archiviazione cloud, oltre a documentazione aperta su temi, skill e presentazioni, con cui potete costruire esperienze d'uso davvero fuori dal comune.
 
 Non è più un semplice editor Markdown, ma un'applicazione polivalente che copre davvero i vostri scenari documentali: creazione, lavoro e vita quotidiana.
 
@@ -270,7 +270,7 @@ In Impostazioni → Assistente di selezione puoi configurare la barra: aggiunger
 
 ### Temi e aspetto
 
-- **15 temi integrati**: Prism vetro liquido (predefinito), Blu accademico, Arancione vivace, Tecnologico, Minimalista, Magazine, Naturale, Rosso litchi, Viola, Cyberpunk, Facebook, Matrix, Menta ghiacciata, Tramonto dorato, Macchina da scrivere retrò — ognuno con una palette chiara e una scura
+- **12 temi integrati**: Prism vetro liquido (predefinito), Blu accademico, Arancione vivace, Minimalista, Magazine, Naturale, Menta ghiacciata, Rosso litchi, Viola, Cyberpunk, Macchina da scrivere retrò, Rosa ciliegio — ognuno con una palette chiara e una scura
 - **Modalità scura / chiara**: cambio con un tasto (`F2`)
 - **Font personalizzati**: font, corpo e interlinea impostati separatamente per sorgente e anteprima
 - **Tema personalizzato**: scrivi il CSS in Impostazioni → Aspetto → CSS personalizzato e salva; viene generato un «tema personalizzato» sulla base del tema corrente — puoi incollare un tema intero o ritoccare solo qualche colore, con effetto immediato
@@ -328,20 +328,17 @@ YiziMarkdown/
 ├── keybindings.json        # Configurazione dei tasti
 ├── themes/                 # File CSS dei temi
 │   ├── liquidglass-prism.css # Prism vetro liquido (predefinito)
-│   ├── academic.css        # Blu accademico
-│   ├── vibrant.css         # Arancione vivace
-│   ├── tech.css            # Tecnologico
-│   ├── minimal.css         # Minimalista
-│   ├── magazine.css        # Magazine
-│   ├── nature.css          # Naturale
-│   ├── lychee.css          # Rosso litchi
-│   ├── violet.css          # Viola
-│   ├── cyberpunk.css       # Cyberpunk
-│   ├── facebook.css        # Facebook
-│   ├── matrix.css          # Matrix
-│   ├── mint.css            # Menta ghiacciata
-│   ├── sunset.css          # Tramonto dorato
-│   └── typewriter.css      # Macchina da scrivere retrò
+│   ├── academic.css          # Blu accademico
+│   ├── vibrant.css           # Arancione vivace
+│   ├── minimal.css           # Minimalista
+│   ├── magazine.css          # Magazine
+│   ├── nature.css            # Naturale
+│   ├── mint.css              # Menta ghiacciata
+│   ├── lychee.css            # Rosso litchi
+│   ├── violet.css            # Viola
+│   ├── cyberpunk.css         # Cyberpunk
+│   ├── typewriter.css        # Macchina da scrivere retrò
+│   ├── sakura.css            # Rosa ciliegio
 ├── skills/                 # Skill IA
 │   ├── skills.json         # Elenco degli skill
 │   ├── slides-outline.md   # Estrazione presentazione

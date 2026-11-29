@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1141" height="600" viewBox="0 0 1141 600">
+  <rect width="1141" height="600" fill="#FFFFFF"/>
+  <rect x="0" y="0" width="14" height="600" fill="#D6336C"/>
+  <rect x="60" y="48" width="1021" height="504" rx="16" fill="#FCE7F3"/>
+  <text x="100" y="140" font-family="Microsoft YaHei, Noto Sans SC, sans-serif" font-size="54" font-weight="700" fill="#D6336C">樱花粉</text>
+  <text x="100" y="182" font-family="Segoe UI, sans-serif" font-size="20" fill="#7A3355">Sakura Pink · 12 套预设主题之一</text>
+  <g font-family="Microsoft YaHei, Noto Sans SC, sans-serif" fill="#2E1220">
+    <text x="100" y="250" font-size="26" font-weight="600">预览排版</text>
+    <text x="100" y="292" font-size="17" fill="#5A3A48">正文使用主题文字色，链接与强调使用深樱花粉。</text>
+    <text x="100" y="322" font-size="17" fill="#5A3A48">标题、引用、代码块与表格共用同一套令牌。</text>
+  </g>
+  <rect x="100" y="360" width="430" height="10" rx="5" fill="#F1B8D2"/>
+  <rect x="100" y="386" width="360" height="10" rx="5" fill="#F6D3E4"/>
+  <rect x="100" y="412" width="396" height="10" rx="5" fill="#F6D3E4"/>
+  <g>
+    <rect x="620" y="240" width="120" height="64" rx="10" fill="#FFFFFF" stroke="#F6D3E4"/>
+    <rect x="760" y="240" width="120" height="64" rx="10" fill="#FCE7F3" stroke="#F6D3E4"/>
+    <rect x="900" y="240" width="120" height="64" rx="10" fill="#D6336C"/>
+    <text x="620" y="330" font-family="Segoe UI, sans-serif" font-size="13" fill="#7A3355">#FFFFFF</text>
+    <text x="760" y="330" font-family="Segoe UI, sans-serif" font-size="13" fill="#7A3355">#FCE7F3</text>
+    <text x="900" y="330" font-family="Segoe UI, sans-serif" font-size="13" fill="#7A3355">#D6336C</text>
+  </g>
+  <rect x="620" y="370" width="400" height="120" rx="12" fill="#FFFFFF" stroke="#F6D3E4"/>
+  <text x="644" y="406" font-family="Microsoft YaHei, Noto Sans SC, sans-serif" font-size="16" font-weight="600" fill="#2E1220">引用 / 代码 / 表格</text>
+  <text x="644" y="438" font-family="Segoe UI, sans-serif" font-size="14" fill="#5A3A48">--editor-accent: #D6336C</text>
+  <text x="644" y="462" font-family="Segoe UI, sans-serif" font-size="14" fill="#5A3A48">--editor-surface: #FCE7F3</text>
+</svg>

@@ -15,7 +15,7 @@ YiziMarkdown är en plattformsoberoende Markdown-redigerare med skrivandet i cen
 
 Varför utveckla ännu en Markdown-redigerare? Alternativen på marknaden är antingen mindre vackra eller överfyllda med funktioner, och det är svårt att hitta ett verktyg som förenar enkel, vacker design med behaglig användning. Därför skapades YiziMarkdown, med tre löften: **snyggt gränssnitt**, **kraftfulla funktioner**, **många användningsområden**.
 
-Så uppstod dagens `YiziMarkdown`: `3 system`, `7 arbetslägen`, `16 gränssnittsspråk`, `15 ljusa och mörka teman`, `5 AI-färdigheter (Skill)`, `7 exportformat` – plus innovativa funktioner som AI-assistenten, AI-omskrivning direkt i dokumentet och molnlagringen, och öppen dokumentation för teman, färdigheter och presentationer, så att du kan bygga ännu mer unika upplevelser.
+Så uppstod dagens `YiziMarkdown`: `3 system`, `7 arbetslägen`, `16 gränssnittsspråk`, `12 ljusa och mörka teman`, `5 AI-färdigheter (Skill)`, `7 exportformat` – plus innovativa funktioner som AI-assistenten, AI-omskrivning direkt i dokumentet och molnlagringen, och öppen dokumentation för teman, färdigheter och presentationer, så att du kan bygga ännu mer unika upplevelser.
 
 Det här är inte längre en enkel Markdown-redigerare, utan en verkligt mångsidig app som täcker många dokumentsituationer i ditt skapande, arbete och vardagsliv.
 
@@ -270,7 +270,7 @@ Under Inställningar → Urvalsassistent kan du konfigurera verktygsfältet: lä
 
 ### Teman och utseende
 
-- **15 inbyggda teman**: Liquid Glass Prism (standard), Akademiskt blått, Levande orange, Teknik, Minimalistisk, Tidskrift, Natur, Lychee-röd, Violett, Cyberpunk, Facebook, Matrix, Mint, Solnedgång, Retro skrivmaskin — varje med ljust och mörkt schema
+- **12 inbyggda teman**: Liquid Glass Prism (standard), Akademiskt blått, Levande orange, Minimalistisk, Tidskrift, Natur, Mint, Lychee-röd, Violett, Cyberpunk, Retro skrivmaskin, Körsbärsblomrosa — varje med ljust och mörkt schema
 - **Mörkt / ljust läge**: växlas med ett tangenttryck (`F2`)
 - **Anpassade typsnitt**: separat typsnitt, storlek och radavstånd för källa och förhandsvisning
 - **Anpassat tema**: skriv och spara CSS under Inställningar → Utseende → Anpassad CSS, och ett ”anpassat tema” skapas på basis av det aktuella temat — du kan klistra in ett helt nytt tema eller bara justera några färger; sparningen gäller omedelbart
@@ -328,20 +328,17 @@ YiziMarkdown/
 ├── keybindings.json        # Tangentbordskonfiguration
 ├── themes/                 # Tema-CSS-filer
 │   ├── liquidglass-prism.css # Liquid Glass Prism (standard)
-│   ├── academic.css        # Akademiskt blått
-│   ├── vibrant.css         # Levande orange
-│   ├── tech.css            # Teknik
-│   ├── minimal.css         # Minimalistisk
-│   ├── magazine.css        # Tidskrift
-│   ├── nature.css          # Natur
-│   ├── lychee.css          # Lychee-röd
-│   ├── violet.css          # Violett
-│   ├── cyberpunk.css       # Cyberpunk
-│   ├── facebook.css        # Facebook
-│   ├── matrix.css          # Matrix
-│   ├── mint.css            # Mint
-│   ├── sunset.css          # Solnedgång
-│   └── typewriter.css      # Retro skrivmaskin
+│   ├── academic.css          # Akademiskt blått
+│   ├── vibrant.css           # Levande orange
+│   ├── minimal.css           # Minimalistisk
+│   ├── magazine.css          # Tidskrift
+│   ├── nature.css            # Natur
+│   ├── mint.css              # Mint
+│   ├── lychee.css            # Lychee-röd
+│   ├── violet.css            # Violett
+│   ├── cyberpunk.css         # Cyberpunk
+│   ├── typewriter.css        # Retro skrivmaskin
+│   ├── sakura.css            # Körsbärsblomrosa
 ├── skills/                 # AI-färdigheter (Skill)
 │   ├── skills.json         # Färdighetslista
 │   ├── slides-outline.md   # Presentationsdisposition

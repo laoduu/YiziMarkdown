@@ -15,7 +15,7 @@ YiziMarkdown to wieloplatformowy edytor Markdown skoncentrowany na pisaniu. Ten 
 
 Po co tworzyć kolejny edytor Markdown? Dostępne na rynku rozwiązania albo brzydko wyglądają, albo są przeładowane funkcjami — trudno znaleźć narzędzie, które łączy prostotę i estetykę z komfortem pracy. Tak powstał YiziMarkdown, wierny trzem zasadom: **ładny interfejs**, **mocne możliwości**, **wiele zastosowań**.
 
-Tak narodził się obecny `YiziMarkdown`, obejmujący `3 systemy`, `7 trybów pracy`, `16 języków interfejsu`, `15 jasnych i ciemnych motywów`, `5 umiejętności AI (Skill)`, `7 formatów eksportu`, a do tego nowatorskie funkcje, takie jak asystent AI, przepisywanie AI bezpośrednio w dokumencie i pamięć w chmurze, oraz otwartą dokumentację motywów, umiejętności i prezentacji — dzięki niej możesz zbudować jeszcze bardziej wyjątkowe doświadczenia.
+Tak narodził się obecny `YiziMarkdown`, obejmujący `3 systemy`, `7 trybów pracy`, `16 języków interfejsu`, `12 jasnych i ciemnych motywów`, `5 umiejętności AI (Skill)`, `7 formatów eksportu`, a do tego nowatorskie funkcje, takie jak asystent AI, przepisywanie AI bezpośrednio w dokumencie i pamięć w chmurze, oraz otwartą dokumentację motywów, umiejętności i prezentacji — dzięki niej możesz zbudować jeszcze bardziej wyjątkowe doświadczenia.
 
 To już nie jest zwykły edytor Markdown, ale naprawdę wszechstronna aplikacja obejmująca wiele scenariuszy dokumentów — w twórczości, pracy i życiu codziennym.
 
@@ -270,7 +270,7 @@ W Ustawieniach → Asystent zaznaczania skonfiguruj pasek: dodawaj, usuwaj i por
 
 ### Motywy i wygląd
 
-- **15 wbudowanych motywów**: Liquid Glass Prism (domyślny), Akademicki błękit, Żywiołowy oranż, Tech, Minimalistyczny, Magazynowy, Natura, Czerwone liczi, Fiolet, Cyberpunk, Facebook, Matrix, Mięta, Zachód słońca, Retro maszyna do pisania — każdy w jasnej i ciemnej wersji
+- **12 wbudowanych motywów**: Liquid Glass Prism (domyślny), Akademicki błękit, Żywiołowy oranż, Minimalistyczny, Magazynowy, Natura, Mięta, Czerwone liczi, Fiolet, Cyberpunk, Retro maszyna do pisania, Różowa sakura — każdy w jasnej i ciemnej wersji
 - **Tryb ciemny / jasny**: przełączanie jednym klawiszem (`F2`)
 - **Personalizacja czcionek**: osobne ustawienia czcionki, rozmiaru i interlinii dla źródła i podglądu
 - **Motyw własny**: napisz i zapisz CSS w Ustawienia → Wygląd → Własny CSS, a na bazie obecnego motywu powstanie „motyw własny” — można wkleić cały nowy motyw lub zmienić kilka kolorów; zapis działa natychmiast
@@ -328,20 +328,17 @@ YiziMarkdown/
 ├── keybindings.json        # Konfiguracja skrótów klawiszowych
 ├── themes/                 # Pliki CSS motywów
 │   ├── liquidglass-prism.css # Liquid Glass Prism (domyślny)
-│   ├── academic.css        # Akademicki błękit
-│   ├── vibrant.css         # Żywiołowy oranż
-│   ├── tech.css            # Tech
-│   ├── minimal.css         # Minimalistyczny
-│   ├── magazine.css        # Magazynowy
-│   ├── nature.css          # Natura
-│   ├── lychee.css          # Czerwone liczi
-│   ├── violet.css          # Fiolet
-│   ├── cyberpunk.css       # Cyberpunk
-│   ├── facebook.css        # Facebook
-│   ├── matrix.css          # Matrix
-│   ├── mint.css            # Mięta
-│   ├── sunset.css          # Zachód słońca
-│   └── typewriter.css      # Retro maszyna do pisania
+│   ├── academic.css          # Akademicki błękit
+│   ├── vibrant.css           # Żywiołowy oranż
+│   ├── minimal.css           # Minimalistyczny
+│   ├── magazine.css          # Magazynowy
+│   ├── nature.css            # Natura
+│   ├── mint.css              # Mięta
+│   ├── lychee.css            # Czerwone liczi
+│   ├── violet.css            # Fiolet
+│   ├── cyberpunk.css         # Cyberpunk
+│   ├── typewriter.css        # Retro maszyna do pisania
+│   ├── sakura.css            # Różowa sakura
 ├── skills/                 # Umiejętności AI (Skill)
 │   ├── skills.json         # Lista umiejętności
 │   ├── slides-outline.md   # Szkic prezentacji
