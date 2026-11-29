@@ -42,7 +42,7 @@ import { loadPlugin, unloadPlugin, getEnabledExporters, getStartupPluginIds } fr
 import { ensureCoreRenderers } from './renderers/index'
 import { useI18n, translate, getCurrentLang, type Language } from './i18n'
 import { refreshThemeCursorVars } from './lib/themeCursor'
-import { applyThemeStyles } from './lib/themeLoader'
+import { prepareThemeStyles, commitThemeStyles } from './lib/themeLoader'
 import { deriveDocumentTitle } from './lib/docTitle'
 import {
   presentationProgressKey, loadPresentationProgress, savePresentationProgress,
@@ -414,12 +414,23 @@ function App() {
   // 动态加载主题 CSS（含「自定义主题」= 基底主题 + user.css）。
   // 注入逻辑统一在 lib/themeLoader.ts —— 保存自定义 CSS 的路径复用同一函数；
   // 历史上两条路径各写一份，保存那条漏了提权 ⇒ 改了 CSS 保存后毫无反应、必须重启。
+  //
+  // 顺序很重要：先**异步读好**新主题 CSS（此时旧主题仍完整生效），再在同一个同步块里
+  // 写 <style> + 换 <html> 的 theme-* 类。之前 class 与样式各自独立更新，读盘期间
+  // 新 class 匹配不到任何主题 ⇒ 先回落到 globals 默认配色，再过渡到新主题，
+  // 视觉上就是「中间闪了一下别的主题」。
   useEffect(() => {
-    // 事件是主信号；promise 完成再 bump 一次，保证首次挂载时即使监听器时序偏晚也能重渲染。
-    applyThemeStyles(currentTheme, customCssBase).then(
-      () => setThemeCssRevision((v) => v + 1),
-      () => setThemeCssRevision((v) => v + 1),
-    )
+    let cancelled = false
+    prepareThemeStyles(currentTheme, customCssBase)
+      .then((prepared) => {
+        if (cancelled) return
+        commitThemeStyles(prepared)
+        setThemeCssRevision((v) => v + 1)
+      })
+      .catch(() => {
+        if (!cancelled) setThemeCssRevision((v) => v + 1)
+      })
+    return () => { cancelled = true }
   }, [currentTheme, customCssBase])
 
   // themeLoader 在主题/用户 CSS 落位后会派发事件：预览/实时等按 computed 取色的模块据此重渲染。
@@ -781,20 +792,10 @@ function App() {
     }
   }, [activeTabId])
 
-  // 切换主题class
+  // 明暗模式 class：与主题切换解耦（主题 class 由 themeLoader 在样式就绪后同步切换）
   useEffect(() => {
-    // 动态移除所有 theme-* class，添加当前主题 class
-    document.documentElement.classList.forEach((cls) => {
-      if (cls.startsWith('theme-')) document.documentElement.classList.remove(cls)
-    })
-    document.documentElement.classList.add(`theme-${currentTheme}`)
-    
-    if (isDark) {
-      document.documentElement.classList.add('dark')
-    } else {
-      document.documentElement.classList.remove('dark')
-    }
-  }, [currentTheme, isDark])
+    document.documentElement.classList.toggle('dark', isDark)
+  }, [isDark])
 
   // 光标样式：默认原生；选择「加粗」时才启用主题自绘箭头/I-beam。
   // 放在 body 上，让全站（编辑器、阅读、演示）都能按同一档切换。

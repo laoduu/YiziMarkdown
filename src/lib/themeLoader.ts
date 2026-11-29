@@ -32,24 +32,57 @@ export async function readUserCss(): Promise<string> {
   return (await invokeTauri<string>('read_user_css')) || ''
 }
 
+/** 预读好的主题样式：在旧主题仍生效时读完，再一次性提交（避免中间态闪主题） */
+export interface PreparedThemeStyles {
+  theme: string
+  themeCss: string
+  userCss: string
+}
+
 /**
- * 应用主题样式。先 `#theme` 后 `#user` 落位，用户规则才能在同特异性下胜出。
- * @param userCss 显式传入用户 CSS（保存路径用它免去一次磁盘往返）；省略则从磁盘读
+ * 读取并归一主题 CSS（不落盘、不改 DOM）。
+ * 自定义主题 = 基底主题 + user.css，二者都归一到 theme-custom。
  */
-export async function applyThemeStyles(theme: string, base: string, userCss?: string): Promise<void> {
+export async function prepareThemeStyles(theme: string, base: string, userCss?: string): Promise<PreparedThemeStyles> {
   const isCustom = theme === CUSTOM_THEME
   const baseName = isCustom ? (base || DEFAULT_THEME) : theme
 
   const themeCss = (await invokeTauri<string>('read_theme_css', { name: `${baseName}.css` })) || ''
-  setStyle(THEME_CSS_STYLE_ID, themeCss ? retargetThemeCss(themeCss, theme) : '')
-
-  // 非自定义主题不叠加 user.css —— 否则「选中态 ≠ 观感」，用户会分不清自己选了什么
-  if (!isCustom) {
-    setStyle(USER_CSS_STYLE_ID, '')
-  } else {
+  let finalUserCss = ''
+  if (isCustom) {
     const raw = userCss ?? (await readUserCss())
-    setStyle(USER_CSS_STYLE_ID, raw.trim() ? normalizeUserCss(raw, CUSTOM_THEME) : '')
+    finalUserCss = raw.trim() ? normalizeUserCss(raw, CUSTOM_THEME) : ''
   }
+  return {
+    theme,
+    themeCss: themeCss ? retargetThemeCss(themeCss, theme) : '',
+    userCss: finalUserCss,
+  }
+}
+
+/**
+ * 提交主题样式：写 <style> 与切换 `<html>` 上的 theme-* 类必须在**同一个同步块**里完成。
+ * 只换 class 不换样式（或反过来）都会让页面短暂匹配不到任何主题，回落到 globals 默认配色；
+ * 再叠加 `.theme-transition` 的全局颜色过渡，就会看到「中间过渡了另一个主题」。
+ */
+export function commitThemeStyles(prepared: PreparedThemeStyles): void {
+  setStyle(THEME_CSS_STYLE_ID, prepared.themeCss)
+  setStyle(USER_CSS_STYLE_ID, prepared.userCss)
+
+  const root = document.documentElement
+  for (const cls of [...root.classList]) {
+    if (cls.startsWith('theme-')) root.classList.remove(cls)
+  }
+  root.classList.add(`theme-${prepared.theme}`)
+
   // 主题/用户 CSS 落位完成：通知依赖 computed 主题色的渲染器（Mermaid 等）重新取色。
   if (typeof window !== 'undefined') window.dispatchEvent(new Event('yizi-theme-css-ready'))
+}
+
+/**
+ * 应用主题样式（读 + 提交）。先 `#theme` 后 `#user` 落位，用户规则才能在同特异性下胜出。
+ * @param userCss 显式传入用户 CSS（保存路径用它免去一次磁盘往返）；省略则从磁盘读
+ */
+export async function applyThemeStyles(theme: string, base: string, userCss?: string): Promise<void> {
+  commitThemeStyles(await prepareThemeStyles(theme, base, userCss))
 }

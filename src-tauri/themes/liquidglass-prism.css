@@ -351,6 +351,9 @@
 
 .editor-content.theme-liquidglass-prism th, .editor-content.theme-liquidglass-prism td {
   padding: 0.65em 1em;
+  /* 表格自身已有 1px 圆角外框；单元格如果再带四周 1px 边框，
+     圆角处会出现「外圈圆、内圈方」的双线。这里只保留行分隔线。 */
+  border: 0;
   border-bottom: 1px solid var(--table-border);
   text-align: left;
 }
