@@ -290,7 +290,6 @@ App.tsx
 - `--font-size-base` / `--line-height` / `--paragraph-spacing`
 - `--border-radius` / `--radius-xs|sm|md|lg|xl|full`
 - `--toc-bg` / `--toc-border` / `--toc-radius` / `--toc-padding` / `--toc-margin` —— 派生自 `--editor-surface` / `--editor-border`，只写一次即正确
-- `--sel-toolbar-bg|text|border|hover|accent` —— **用户明确确认的有意设计**：划词工具栏是浮动小面板，暗色下若跟着变暗会显著影响可见性，故刻意沿用亮色值
 - 正则匹配：`^--font-`（字体族不分明暗）、`-(deco|sheen)-`（装饰尺寸 / 节奏 / 混合模式不是颜色）
 
 ---
@@ -301,7 +300,7 @@ App.tsx
 |----|-------------|------|------|------|
 | L0 基础 | `--editor-*` | 9 | 编辑器内容区配色骨架 | §6.1 |
 | L0 基础 | `--sidebar-bg/text`、`--statusbar-bg/text` | 4 | 侧栏 / 状态栏基础色 | §6.1 |
-| L0 基础 | `--sel-toolbar-*` | 5 | 划词助手浮动工具栏（明暗无关） | §6.1 |
+| L0 基础 | `--sel-toolbar-*` | 5 | 划词工具栏 / 文档内 AI 浮层（跟随主题） | §6.1 |
 | L0 基础 | `--font-*` | 8 | 字体三通道 + 字号 / 行高 | §6.8 |
 | L0 基础 | `--radius-*` / `--border-radius` | 6 + 1 | 圆角阶梯 | §6.2 |
 | L1 区域 | `--toolbar-*` | 8 | 顶部工具栏 | §6.3 |
@@ -350,11 +349,11 @@ App.tsx
 | `--sidebar-text` | color | `#666666` | `#858585` | 次级 / 弱化文字（大量用于 muted 场景） |
 | `--statusbar-bg` | color | `#f5f5f5` | `#007acc` | 状态栏背景（**接受渐变**，见 §6.3） |
 | `--statusbar-text` | color | `#888888` | `#ffffff` | 状态栏文字 |
-| `--sel-toolbar-bg` | color | `#ffffff` | — | 划词工具栏背景（**明暗无关**） |
-| `--sel-toolbar-text` | color | `#333333` | — | 划词工具栏文字 |
-| `--sel-toolbar-border` | color | `#e5e5e5` | — | 划词工具栏描边 |
-| `--sel-toolbar-hover` | color | `rgba(0,0,0,0.03)` | — | 划词工具栏悬停 |
-| `--sel-toolbar-accent` | color | `#0066cc` | — | 划词工具栏强调色 |
+| `--sel-toolbar-bg` | color | `var(--editor-bg)` | 同左（跟随主题） | 划词工具栏 / 文档内 AI 浮层背景 |
+| `--sel-toolbar-text` | color | `var(--editor-text)` | 同左 | 划词工具栏文字与图标 |
+| `--sel-toolbar-border` | color | `var(--editor-border)` | 同左 | 划词工具栏描边 |
+| `--sel-toolbar-hover` | color | `var(--editor-hover)` | 同左 | 划词工具栏悬停 |
+| `--sel-toolbar-accent` | color | `var(--editor-accent)` | 同左 | 划词工具栏强调色（图标激活 / 已应用格式 / AI 面板按钮） |
 
 #### 设计指引
 
@@ -1424,11 +1423,11 @@ node scripts/check-themes.mjs --strict
 | `--sidebar-text` | C | `#666666` | ● |
 | `--statusbar-bg` | V | `#f5f5f5` | ● 接受渐变 |
 | `--statusbar-text` | C | `#888888` | ● |
-| `--sel-toolbar-bg` | C | `#ffffff` | ● 明暗无关 |
-| `--sel-toolbar-text` | C | `#333333` | ● 明暗无关 |
-| `--sel-toolbar-border` | C | `#e5e5e5` | ● 明暗无关 |
-| `--sel-toolbar-hover` | C | `rgba(0,0,0,0.03)` | ● 明暗无关 |
-| `--sel-toolbar-accent` | C | `#0066cc` | ● 明暗无关 |
+| `--sel-toolbar-bg` | C | `var(--editor-bg)` | ● 跟随主题 |
+| `--sel-toolbar-text` | C | `var(--editor-text)` | ● 跟随主题 |
+| `--sel-toolbar-border` | C | `var(--editor-border)` | ● 跟随主题 |
+| `--sel-toolbar-hover` | C | `var(--editor-hover)` | ● 跟随主题 |
+| `--sel-toolbar-accent` | C | `var(--editor-accent)` | ● 跟随主题 |
 
 ### A.2 圆角
 

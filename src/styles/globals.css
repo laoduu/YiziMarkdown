@@ -18,14 +18,14 @@
   --editor-cursor: #0066cc;
   --sidebar-bg: #fafafa;
   --sidebar-text: #666666;
-  /* 划词助手浮动工具栏：用户明确确认的**有意设计** —— 明暗无关，始终沿用亮色值。
-     它是浮在正文上的小面板，暗色下若跟着变暗会显著影响可见性。
-     注意：与顶部工具栏（--toolbar-*）无关；改顶栏请用 --toolbar-*。 */
-  --sel-toolbar-bg: #ffffff;
-  --sel-toolbar-text: #333333;
-  --sel-toolbar-border: #e5e5e5;
-  --sel-toolbar-hover: rgba(0, 0, 0, 0.03);
-  --sel-toolbar-accent: #0066cc;
+  /* 划词助手浮动工具栏 / 文档内 AI 浮层：跟随主题（与主界面共用同一套令牌）。
+     以前这里是写死的亮色，暗色主题下也固定为白底蓝字；现在背景/文字/描边/强调色
+     全部派生自 --editor-*，换主题时图标、已应用格式与 AI 面板按钮一起变色。 */
+  --sel-toolbar-bg: var(--editor-bg);
+  --sel-toolbar-text: var(--editor-text);
+  --sel-toolbar-border: var(--editor-border);
+  --sel-toolbar-hover: var(--editor-hover);
+  --sel-toolbar-accent: var(--editor-accent);
   --statusbar-bg: #f5f5f5;
   --statusbar-text: #888888;
   --font-sans: 'MiSans', 'Mi Sans', system-ui, -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
@@ -3038,7 +3038,6 @@ a {
   align-items: center;
   gap: 2px;
   padding: 4px 6px;
-  color-scheme: light;
   background: var(--sel-toolbar-bg);
   border: 1px solid var(--sel-toolbar-border);
   border-radius: var(--radius-md);

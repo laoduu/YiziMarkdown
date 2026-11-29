@@ -4,6 +4,19 @@
 
 > **开发中**（2026-11-26 起）。用户向说明见 `docs/changelog/CHANGELOG-V0.4.6.md`，发布前再整理。
 
+### 划词工具条 / 文档内 AI 浮层跟随主题（2026-11-29）
+
+**问题**
+- 划词工具栏与文档内 AI 浮层的 `--sel-toolbar-*` 在 globals 里是写死的亮色值（白底 `#333` 文字、`#0066cc` 强调），主题即使声明过也在令牌化时被当成重复项删掉 ⇒ 无论哪个主题，图标激活态、已应用格式、AI 面板按钮始终是蓝色；暗色下浮层也仍是白底。
+
+**实现**
+- `--sel-toolbar-bg/text/border/hover/accent` 改为 `var(--editor-bg/text/border/hover/accent)`，随主题与明暗一起变化；移除 `.selection-toolbar` 的 `color-scheme: light`。
+- `--sel-toolbar-*` 从门禁的「明暗无关」豁免中移除：主题若要自定义，需亮/暗各声明一次；默认无需声明。
+- 规范 §4.6 / §6.1 / 附录同步。
+
+**验证**
+- `check-themes --strict` 0 失败 0 告警；`npm test` 774 项、`tsc --noEmit`、`check:docs` / `check:docs-site` 通过。
+
 ### 主题：精简为 12 套 + 新增樱花粉（2026-11-29）
 
 **需求**

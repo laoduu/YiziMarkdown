@@ -9,7 +9,7 @@
     <meta name="author" content="YiziPaper">
     <meta name="robots" content="index, follow">
     <meta name="docs-src" content="docs/THEME-DESIGN-SPEC.md">
-    <meta name="docs-hash" content="f82a7a7195805ae0a039fc954407b0353cab6da034f902149e3fce7addba5bf6">
+    <meta name="docs-hash" content="1669aa831a718bc8e549f1521ff7c7c5ed7cf5fd763f562a624c5aa07d3c7bf4">
     <link rel="canonical" href="https://md.yizigpt.com/theme-spec.html">
 
     <!-- Open Graph -->
@@ -433,13 +433,12 @@ mint        nature    sakura             typewriter  vibrant  violet
 <li><code>--font-size-base</code> / <code>--line-height</code> / <code>--paragraph-spacing</code></li>
 <li><code>--border-radius</code> / <code>--radius-xs|sm|md|lg|xl|full</code></li>
 <li><code>--toc-bg</code> / <code>--toc-border</code> / <code>--toc-radius</code> / <code>--toc-padding</code> / <code>--toc-margin</code> —— 派生自 <code>--editor-surface</code> / <code>--editor-border</code>，只写一次即正确</li>
-<li><code>--sel-toolbar-bg|text|border|hover|accent</code> —— <strong>用户明确确认的有意设计</strong>：划词工具栏是浮动小面板，暗色下若跟着变暗会显著影响可见性，故刻意沿用亮色值</li>
 <li>正则匹配：<code>^--font-</code>（字体族不分明暗）、<code>-(deco|sheen)-</code>（装饰尺寸 / 节奏 / 混合模式不是颜色）</li>
 </ul>
 </div>
 </section>
 
-<section class="help-section" id="5-令牌分层总览" data-icon="list" data-kw="5. 令牌分层总览 层 前缀 / 令牌 数量 角色 详见 L0 基础 --editor-* 9 编辑器内容区配色骨架 §6.1 L0 基础 --sidebar-bg/text 、 --statusbar-bg/text 4 侧栏 / 状态栏基础色 §6.1 L0 基础 --sel-toolbar-* 5 划词助手浮动工具栏（明暗无关） §6.1 L0 基础 --font-* 8 字体三通道 + 字号 / 行高 §6.8 L0 基础 --radius-* / --border-radius 6 + 1 圆角阶梯 §6">
+<section class="help-section" id="5-令牌分层总览" data-icon="list" data-kw="5. 令牌分层总览 层 前缀 / 令牌 数量 角色 详见 L0 基础 --editor-* 9 编辑器内容区配色骨架 §6.1 L0 基础 --sidebar-bg/text 、 --statusbar-bg/text 4 侧栏 / 状态栏基础色 §6.1 L0 基础 --sel-toolbar-* 5 划词工具栏 / 文档内 AI 浮层（跟随主题） §6.1 L0 基础 --font-* 8 字体三通道 + 字号 / 行高 §6.8 L0 基础 --radius-* / --border-radius 6 + 1">
 <h2><a class="anchor" href="#5-令牌分层总览">#</a>5. 令牌分层总览</h2>
 <div class="help-table-wrap"><table class="docs-table docs-table--nowrap-first">
 <thead>
@@ -470,7 +469,7 @@ mint        nature    sakura             typewriter  vibrant  violet
 <td>L0 基础</td>
 <td><code>--sel-toolbar-*</code></td>
 <td class="docs-cell-num">5</td>
-<td>划词助手浮动工具栏（明暗无关）</td>
+<td>划词工具栏 / 文档内 AI 浮层（跟随主题）</td>
 <td>§6.1</td>
 </tr>
 <tr>
@@ -703,37 +702,37 @@ mint        nature    sakura             typewriter  vibrant  violet
 <tr>
 <td><code>--sel-toolbar-bg</code></td>
 <td>color</td>
-<td><code>#ffffff</code></td>
-<td>—</td>
-<td>划词工具栏背景（<strong>明暗无关</strong>）</td>
+<td><code>var(--editor-bg)</code></td>
+<td>同左（跟随主题）</td>
+<td>划词工具栏 / 文档内 AI 浮层背景</td>
 </tr>
 <tr>
 <td><code>--sel-toolbar-text</code></td>
 <td>color</td>
-<td><code>#333333</code></td>
-<td>—</td>
-<td>划词工具栏文字</td>
+<td><code>var(--editor-text)</code></td>
+<td>同左</td>
+<td>划词工具栏文字与图标</td>
 </tr>
 <tr>
 <td><code>--sel-toolbar-border</code></td>
 <td>color</td>
-<td><code>#e5e5e5</code></td>
-<td>—</td>
+<td><code>var(--editor-border)</code></td>
+<td>同左</td>
 <td>划词工具栏描边</td>
 </tr>
 <tr>
 <td><code>--sel-toolbar-hover</code></td>
 <td>color</td>
-<td><code>rgba(0,0,0,0.03)</code></td>
-<td>—</td>
+<td><code>var(--editor-hover)</code></td>
+<td>同左</td>
 <td>划词工具栏悬停</td>
 </tr>
 <tr>
 <td><code>--sel-toolbar-accent</code></td>
 <td>color</td>
-<td><code>#0066cc</code></td>
-<td>—</td>
-<td>划词工具栏强调色</td>
+<td><code>var(--editor-accent)</code></td>
+<td>同左</td>
+<td>划词工具栏强调色（图标激活 / 已应用格式 / AI 面板按钮）</td>
 </tr>
 </tbody>
 </table></div>
@@ -2839,32 +2838,32 @@ node scripts/check-themes.mjs --quiet   # 只输出失败与统计
 <tr>
 <td><code>--sel-toolbar-bg</code></td>
 <td style="text-align:center">C</td>
-<td><code>#ffffff</code></td>
-<td style="text-align:center">● 明暗无关</td>
+<td><code>var(--editor-bg)</code></td>
+<td style="text-align:center">● 跟随主题</td>
 </tr>
 <tr>
 <td><code>--sel-toolbar-text</code></td>
 <td style="text-align:center">C</td>
-<td><code>#333333</code></td>
-<td style="text-align:center">● 明暗无关</td>
+<td><code>var(--editor-text)</code></td>
+<td style="text-align:center">● 跟随主题</td>
 </tr>
 <tr>
 <td><code>--sel-toolbar-border</code></td>
 <td style="text-align:center">C</td>
-<td><code>#e5e5e5</code></td>
-<td style="text-align:center">● 明暗无关</td>
+<td><code>var(--editor-border)</code></td>
+<td style="text-align:center">● 跟随主题</td>
 </tr>
 <tr>
 <td><code>--sel-toolbar-hover</code></td>
 <td style="text-align:center">C</td>
-<td><code>rgba(0,0,0,0.03)</code></td>
-<td style="text-align:center">● 明暗无关</td>
+<td><code>var(--editor-hover)</code></td>
+<td style="text-align:center">● 跟随主题</td>
 </tr>
 <tr>
 <td><code>--sel-toolbar-accent</code></td>
 <td style="text-align:center">C</td>
-<td><code>#0066cc</code></td>
-<td style="text-align:center">● 明暗无关</td>
+<td><code>var(--editor-accent)</code></td>
+<td style="text-align:center">● 跟随主题</td>
 </tr>
 </tbody>
 </table></div>

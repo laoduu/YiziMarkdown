@@ -50,15 +50,12 @@ const JS_INJECTED = new Map([
 /** 与明暗模式无关的变量：只定义一次就是正确的，不该按"亮/暗各一次"去要求。
  *  装饰/流光的尺寸、节奏、混合模式也属于这一类（它们不是颜色）。
  *  字体族同理：字体不分明暗，只写一次是对的。
- *  --sel-toolbar-* 是**用户明确确认的有意设计**：划词工具栏是浮动小面板，
- *  暗色模式下若跟着变暗会显著影响可见性，所以刻意沿用亮色值 ⇒ 不参与本检查。 */
+ *  --toc-* 派生自 --editor-surface/--editor-border，也只需写一次。 */
 const MODE_INDEPENDENT = new Set([
   '--font-size-base', '--line-height', '--paragraph-spacing',
   '--border-radius', '--radius-xs', '--radius-sm', '--radius-md',
   '--radius-lg', '--radius-xl', '--radius-full',
   '--toc-bg', '--toc-border', '--toc-radius', '--toc-padding', '--toc-margin',
-  '--sel-toolbar-bg', '--sel-toolbar-text', '--sel-toolbar-border',
-  '--sel-toolbar-hover', '--sel-toolbar-accent',
 ])
 const isModeIndependent = (v) =>
   MODE_INDEPENDENT.has(v) || /^--font-/.test(v) || /-(deco|sheen)-/.test(v)
