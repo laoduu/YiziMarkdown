@@ -418,7 +418,7 @@ export const useSettingsStore = create<SettingsState>()(
       // v25: PPTX 导出范围持久化 —— 新增 pptxRangeMode / pptxRangeStart / pptxRangeEnd
       // v26: 划词格式条 —— 新增 selectionBarMode（工具条/格式条）与 selectionFormats
       // v27: 文档内 AI 快捷键去掉 Ctrl+Enter（与「发送」的惯性语义冲突），历史值迁移为双击 Ctrl
-      version: 28,
+      version: 29,
       migrate: (persisted: unknown) => {
         // 自动迁移旧字体栈到 MiSans 方案
         const oldFont = "'DengXian', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif"
@@ -532,6 +532,20 @@ export const useSettingsStore = create<SettingsState>()(
           // 自定义主题的基底若是 brocade 同理回退（基底缺失会让整个自定义主题空白）。
           if (state.currentTheme === 'brocade') state.currentTheme = DEFAULT_THEME
           if (state.customCssBase === 'brocade') state.customCssBase = DEFAULT_THEME
+          // v29：精简预设主题（facebook / tech / matrix / sunset 移出，移入 scripts/theme-samples/）。
+          // 选中过被删主题的存档按「最接近的保留主题」回退，避免 read_theme_css 取不到文件而空白。
+          const retiredThemes: Record<string, string> = {
+            facebook: 'academic',
+            tech: 'academic',
+            matrix: 'cyberpunk',
+            sunset: 'vibrant',
+          }
+          if (typeof state.currentTheme === 'string' && retiredThemes[state.currentTheme]) {
+            state.currentTheme = retiredThemes[state.currentTheme]
+          }
+          if (typeof state.customCssBase === 'string' && retiredThemes[state.customCssBase]) {
+            state.customCssBase = retiredThemes[state.customCssBase]
+          }
           // v14：PPTX 导出。存量存档没有这四个键 ⇒ 补默认值。
           // 超页策略只认枚举值（手改 localStorage 写入非法值会让分段按钮全灭）。
           if (typeof state.pptxExportHintSeen !== 'boolean') state.pptxExportHintSeen = false

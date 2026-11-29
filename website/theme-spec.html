@@ -9,7 +9,7 @@
     <meta name="author" content="YiziPaper">
     <meta name="robots" content="index, follow">
     <meta name="docs-src" content="docs/THEME-DESIGN-SPEC.md">
-    <meta name="docs-hash" content="944515471a9a41e4ae01f4e24354b103b2d4ba812aef30c841de529035e214e5">
+    <meta name="docs-hash" content="e3356de22a18b727ce70677b0d71157b94e09d3ba18196b3fac7ccc8ad9eed07">
     <link rel="canonical" href="https://md.yizigpt.com/theme-spec.html">
 
     <!-- Open Graph -->
@@ -312,16 +312,16 @@ node scripts/check-themes.mjs --strict # 发布前自查，告警也算失败
 </code></pre>
 <p>由 <code>check-themes.mjs</code> 第 4 项校验，<strong>不一致直接构建失败</strong>。</p>
 </div>
-<div class="help-sub" id="33-主题清单共-15-个正式主题-1-个开发样本" data-kw="3.3 主题清单（共 15 个正式主题 + 1 个开发样本） src-tauri/themes/ 下现有 15 个 CSS 文件，全部在 builtin.json 注册： academic cyberpunk facebook liquidglass-prism lychee magazine matrix minimal mint nature sunset tech typewriter vibrant violet 默认主题 = liquidglass-prism ，由 src/lib/themeOrder.">
-<h3>3.3 主题清单（共 15 个正式主题 + 1 个开发样本）</h3>
-<p><code>src-tauri/themes/</code> 下现有 15 个 CSS 文件，全部在 <code>builtin.json</code> 注册：</p>
-<pre><code>academic  cyberpunk  facebook  liquidglass-prism  lychee  magazine
-matrix    minimal    mint      nature             sunset  tech
-typewriter vibrant   violet
+<div class="help-sub" id="33-主题清单共-13-个正式主题" data-kw="3.3 主题清单（共 13 个正式主题） src-tauri/themes/ 下现有 13 个 CSS 文件，全部在 builtin.json 注册： academic cyberpunk liquidglass-prism lychee magazine minimal mint nature plum tundra typewriter vibrant violet 默认主题 = liquidglass-prism ，由 src/lib/themeOrder.ts 的 DEFAULT_THEME 常量定义，并在">
+<h3>3.3 主题清单（共 13 个正式主题）</h3>
+<p><code>src-tauri/themes/</code> 下现有 13 个 CSS 文件，全部在 <code>builtin.json</code> 注册：</p>
+<pre><code>academic    cyberpunk  liquidglass-prism  lychee   magazine  minimal
+mint        nature    plum               tundra   typewriter
+vibrant     violet
 </code></pre>
 <p><strong>默认主题</strong> = <code>liquidglass-prism</code>，由 <code>src/lib/themeOrder.ts</code> 的 <code>DEFAULT_THEME</code> 常量定义，并在工具栏 / 设置面板 / 演示主题菜单三个消费点统一排到列表<strong>第一位</strong>。</p>
 <blockquote>
-<p><strong>开发用样本</strong>：<code>brocade.css</code>（织锦）已从预设移出，仅保留在 <code>scripts/theme-samples/</code>（不随包分发、不进运行时目录）。它是纹路 / 流光能力的验证样本（第一个使用 <code>--&lt;region&gt;-deco-*</code> / <code>--&lt;region&gt;-sheen-*</code> 与 <code>--texture-grid/dots/paper</code> 预设的主题）；旧存档选中它时会在 v28 迁移中回退默认主题。</p>
+<p><strong>开发用样本</strong>：<code>scripts/theme-samples/</code> 保存了不在预设里的主题——<code>brocade</code>（纹路 / 流光验证样本）以及 2026-11 精简掉的 <code>facebook</code> / <code>tech</code> / <code>matrix</code> / <code>sunset</code>。它们不随包分发、不进运行时目录；旧存档选中时会在设置迁移里回退到最接近的保留主题（v28 brocade → 默认；v29 四个精简主题 → academic / cyberpunk / vibrant）。</p>
 </blockquote>
 </div>
 </section>
@@ -2094,11 +2094,11 @@ h1 { /* … */ }
 </div>
 </section>
 
-<section class="help-section" id="8-校验门禁check-themes-十一项检查" data-icon="workflow" data-kw="8. 校验门禁：check-themes 十一项检查 scripts/check-themes.mjs 把「靠肉眼发现」变成「构建时失败」。 node scripts/check-themes.mjs # 默认：只让真 bug（1、4、7、8、9、10、11）失败 node scripts/check-themes.mjs --strict # 发布前自查：告警也算失败（当前 15 个主题全绿） node scripts/check-themes.mjs --quiet # 只输出失败与统计 # 检查 级别 含义 ">
+<section class="help-section" id="8-校验门禁check-themes-十一项检查" data-icon="workflow" data-kw="8. 校验门禁：check-themes 十一项检查 scripts/check-themes.mjs 把「靠肉眼发现」变成「构建时失败」。 node scripts/check-themes.mjs # 默认：只让真 bug（1、4、7、8、9、10、11）失败 node scripts/check-themes.mjs --strict # 发布前自查：告警也算失败（当前 13 个主题全绿） node scripts/check-themes.mjs --quiet # 只输出失败与统计 # 检查 级别 含义 ">
 <h2><a class="anchor" href="#8-校验门禁check-themes-十一项检查">#</a>8. 校验门禁：check-themes 十一项检查</h2>
 <p><code>scripts/check-themes.mjs</code> 把「靠肉眼发现」变成「构建时失败」。</p>
 <pre><code class="language-bash">node scripts/check-themes.mjs           # 默认：只让真 bug（1、4、7、8、9、10、11）失败
-node scripts/check-themes.mjs --strict  # 发布前自查：告警也算失败（当前 15 个主题全绿）
+node scripts/check-themes.mjs --strict  # 发布前自查：告警也算失败（当前 13 个主题全绿）
 node scripts/check-themes.mjs --quiet   # 只输出失败与统计
 </code></pre>
 <div class="help-table-wrap"><table class="docs-table docs-table--nowrap-first">
@@ -3508,7 +3508,7 @@ node scripts/check-themes.mjs --quiet   # 只输出失败与统计
 </div>
 </section>
 
-<section class="help-section" id="附录-b相关文件索引" data-icon="folder-open" data-kw="附录 B：相关文件索引 文件 角色 src-tauri/themes/*.css 15 个预设主题实现（运行时唯一读取目录） src-tauri/themes/builtin.json 内置主题元数据注册表（16 条） ~/Documents/yizimarkdown/themes/themes.user.json 用户层元数据（改名 / 排序 / 隐藏 / override 基准） ~/Documents/yizimarkdown/themes/custom/ 用户自建主题目录（自动发现，无需注册） ~/Docu">
+<section class="help-section" id="附录-b相关文件索引" data-icon="folder-open" data-kw="附录 B：相关文件索引 文件 角色 src-tauri/themes/*.css 13 个预设主题实现（运行时唯一读取目录） src-tauri/themes/builtin.json 内置主题元数据注册表（16 条） ~/Documents/yizimarkdown/themes/themes.user.json 用户层元数据（改名 / 排序 / 隐藏 / override 基准） ~/Documents/yizimarkdown/themes/custom/ 用户自建主题目录（自动发现，无需注册） ~/Docu">
 <h2><a class="anchor" href="#附录-b相关文件索引">#</a>附录 B：相关文件索引</h2>
 <div class="help-table-wrap"><table class="docs-table">
 <thead>
@@ -3520,7 +3520,7 @@ node scripts/check-themes.mjs --quiet   # 只输出失败与统计
 <tbody>
 <tr>
 <td><code>src-tauri/themes/*.css</code></td>
-<td>15 个预设主题实现（运行时唯一读取目录）</td>
+<td>13 个预设主题实现（运行时唯一读取目录）</td>
 </tr>
 <tr>
 <td><code>src-tauri/themes/builtin.json</code></td>

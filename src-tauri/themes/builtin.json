@@ -22,23 +22,13 @@
       ]
     },
     {
-      "id": "tech",
-      "file": "tech.css",
-      "name": "科技感",
-      "desc": "冷蓝灰，亮暗双面",
-      "swatch": [
-        "#f0f4f8",
-        "#2b6cb0"
-      ]
-    },
-    {
       "id": "minimal",
       "file": "minimal.css",
       "name": "极简风",
-      "desc": "清爽干净的原始风格",
+      "desc": "黑白灰零色彩，只靠排版层级",
       "swatch": [
         "#ffffff",
-        "#0066cc"
+        "#27272a"
       ]
     },
     {
@@ -102,26 +92,6 @@
       ]
     },
     {
-      "id": "facebook",
-      "file": "facebook.css",
-      "name": "Facebook",
-      "desc": "经典蓝白，简洁社交风",
-      "swatch": [
-        "#f0f2f5",
-        "#1877F2"
-      ]
-    },
-    {
-      "id": "matrix",
-      "file": "matrix.css",
-      "name": "黑客帝国",
-      "desc": "白底绿字终端风，暗色经典黑客帝国",
-      "swatch": [
-        "#f5faf5",
-        "#008a2e"
-      ]
-    },
-    {
       "id": "mint",
       "file": "mint.css",
       "name": "薄荷冰沙",
@@ -132,16 +102,6 @@
       ]
     },
     {
-      "id": "sunset",
-      "file": "sunset.css",
-      "name": "落日熔金",
-      "desc": "暖白底琥珀色，暗色金红落日熔金",
-      "swatch": [
-        "#fef8f0",
-        "#b45309"
-      ]
-    },
-    {
       "id": "typewriter",
       "file": "typewriter.css",
       "name": "复古打字机",
@@ -149,6 +109,26 @@
       "swatch": [
         "#f5f0e8",
         "#8b6914"
+      ]
+    },
+    {
+      "id": "tundra",
+      "file": "tundra.css",
+      "name": "苔原",
+      "desc": "低饱和橄榄绿，沉静耐读",
+      "swatch": [
+        "#f6f7ee",
+        "#3f6212"
+      ]
+    },
+    {
+      "id": "plum",
+      "file": "plum.css",
+      "name": "梅子",
+      "desc": "梅子紫红，轻盈浓郁",
+      "swatch": [
+        "#fdf5fe",
+        "#a21caf"
       ]
     }
   ]

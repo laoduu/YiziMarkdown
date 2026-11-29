@@ -1,0 +1,145 @@
+/* 苔原 — 低饱和橄榄绿，沉静耐读（令牌化主题：颜色走令牌，选择器只留结构性装饰） */
+
+:root.theme-tundra {
+  --editor-bg: #F6F7EE;
+  --editor-text: #1F2717;
+  --editor-accent: #3F6212;
+  --editor-border: #DDE3C8;
+  --toc-bg: color-mix(in srgb, var(--editor-surface) 55%, transparent);
+  --toc-border: 1px solid var(--editor-border);
+  --editor-surface: #EDF0DF;
+  --editor-hover: #E2E8CF;
+  --editor-selection-bg: color-mix(in srgb, var(--editor-accent) 20%, transparent);
+  --editor-cursor: #3F6212;
+  --editor-h1: #3f6212;
+  --editor-h2: #3c5c13;
+  --editor-h3: #395613;
+  --editor-h4: #354f14;
+  --editor-h5: #304714;
+  --editor-h6: #2c3f15;
+  --sidebar-bg: #EDF0DF;
+  --sidebar-text: #4B5A2E;
+  --statusbar-bg: #3F6212;
+  --statusbar-text: #ffffff;
+  --font-mono: 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+  --border-radius: 6px;
+  --quote-bg: color-mix(in srgb, var(--editor-surface) 65%, transparent);
+  --quote-fg: #4B5A2E;
+  --strong-color: #1F2717;
+  --em-color: #55643F;
+  --link-color: #3F6212;
+  --marker-color: #3F6212;
+  --inline-code-fg: #3F6212;
+  --inline-code-bg: color-mix(in srgb, var(--editor-accent) 10%, var(--editor-surface));
+  --inline-code-border: #DDE3C8;
+  --code-pre-bg: #EDF0DF;
+  --code-pre-fg: #1F2717;
+  --table-head-bg: color-mix(in srgb, var(--editor-accent) 8%, var(--editor-surface));
+  --table-head-fg: #1F2717;
+  --on-accent: #ffffff;
+}
+
+:root.theme-tundra.dark {
+  --editor-bg: #151A10;
+  --editor-text: #DCE4CE;
+  --editor-accent: #A3C46A;
+  --editor-border: #2E3A22;
+  --toc-bg: color-mix(in srgb, var(--editor-surface) 55%, transparent);
+  --toc-border: 1px solid var(--editor-border);
+  --editor-surface: #1D2416;
+  --editor-hover: #26301C;
+  --editor-selection-bg: color-mix(in srgb, var(--editor-accent) 30%, transparent);
+  --editor-cursor: #A3C46A;
+  --editor-h1: #a3c46a;
+  --editor-h2: #a9c774;
+  --editor-h3: #aeca7e;
+  --editor-h4: #b5ce8a;
+  --editor-h5: #bdd398;
+  --editor-h6: #c5d7a6;
+  --sidebar-bg: #1A2113;
+  --sidebar-text: #9CB07E;
+  --statusbar-bg: #26301C;
+  --statusbar-text: #C8D8AE;
+  --font-mono: 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+  --border-radius: 6px;
+  --quote-bg: color-mix(in srgb, var(--editor-surface) 65%, transparent);
+  --quote-fg: #9CB07E;
+  --strong-color: #DCE4CE;
+  --em-color: #A6B78D;
+  --link-color: #A3C46A;
+  --marker-color: #A3C46A;
+  --inline-code-fg: #A3C46A;
+  --inline-code-bg: color-mix(in srgb, var(--editor-accent) 10%, var(--editor-surface));
+  --inline-code-border: #2E3A22;
+  --code-pre-bg: #1D2416;
+  --code-pre-fg: #DCE4CE;
+  --table-head-bg: color-mix(in srgb, var(--editor-accent) 8%, var(--editor-surface));
+  --table-head-fg: #DCE4CE;
+  --on-accent: #000000;
+}
+
+/* 结构性装饰：仅保留无法令牌化的部分（版式 / 渐变 / 阴影 / 伪元素） */
+
+.editor-content.theme-tundra h1 { font-weight: 700; letter-spacing: -0.015em }
+
+.editor-content.theme-tundra h2 { margin: 1.3em 0 0.4em; letter-spacing: -0.005em }
+
+.editor-content.theme-tundra h3 { margin: 1.2em 0 0.3em }
+
+.editor-content.theme-tundra blockquote {
+  border-left: 3px solid var(--quote-bar);
+  margin: 0.5em 0;
+  color: var(--quote-fg);
+  background: var(--quote-bg);
+  border-radius: var(--radius-xs);
+}
+
+.editor-content.theme-tundra code {
+  background: var(--inline-code-bg);
+  color: var(--inline-code-fg);
+  border-radius: var(--radius-xs);
+}
+
+.editor-content.theme-tundra pre {
+  background: var(--code-pre-bg);
+  padding: 1em;
+  border-radius: var(--border-radius);
+  overflow-x: auto;
+  border: 1px solid var(--editor-border);
+}
+
+.editor-content.theme-tundra a { color: var(--link-color); border-bottom: 1px solid transparent }
+
+.editor-content.theme-tundra a:hover { border-bottom-color: var(--link-color) }
+
+.editor-content.theme-tundra img { border-radius: var(--border-radius); margin: 1em 0 }
+
+.editor-content.theme-tundra table {
+  margin: 1em 0;
+  border: 1px solid var(--table-border);
+  border-collapse: separate;
+  border-spacing: 0;
+  border-radius: var(--border-radius);
+  overflow: hidden;
+}
+
+.editor-content.theme-tundra th, .editor-content.theme-tundra td {
+  padding: 0.6em 1em;
+  border: 0;
+  border-color: var(--table-border);
+  border-bottom: 1px solid var(--table-border);
+  border-right: 1px solid var(--table-border);
+  text-align: left;
+}
+
+.editor-content.theme-tundra th { background: var(--table-head-bg) }
+
+.editor-content.theme-tundra th:last-child, .editor-content.theme-tundra td:last-child { border-right: 0 }
+
+.editor-content.theme-tundra tr:last-child td { border-bottom: 0 }
+
+.editor-content.theme-tundra hr { border: none; border-top: 1px solid var(--hr-color) }
+
+.editor-content.theme-tundra ul, .editor-content.theme-tundra ol { padding-left: 2em; margin: 0.5em 0 }
+
+.editor-content.theme-tundra { padding: 2em }

@@ -59,7 +59,7 @@ const globalsDark = varsOf(globals, '\\.dark')
 
 test('主题清单与文件一一对应（brocade 已移出预设）', () => {
   const files = readdirSync(ROOT).filter((f) => f.endsWith('.css')).sort()
-  assert.equal(files.length, 15)
+  assert.equal(files.length, 13)
   assert.deepEqual(files, manifest.themes.map((t) => t.file).sort())
   assert.ok(!files.includes('brocade.css'))
   // 开发样本仍在仓库里，但不随运行时目录分发
