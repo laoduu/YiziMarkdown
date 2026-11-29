@@ -909,33 +909,17 @@ a {
 /* 实时模式「页面工作区」：只在实时模式且开关打开时命中。
    页面画在 .cm-content 上，行号 gutter 与滚动条留在编辑区原位（工作区里）。 */
 .cm-editor-container[data-workspace='true'] {
-  position: relative;
   background: var(--live-workspace-bg);
 }
-/* 工作区把正文上下内缩后，行号 gutter 会被一起缩短；用一条同色补条把左侧行号列
-   顶到编辑区上下边缘，行号本身的位置不变。宽度由 Editor 测量 gutter 后写入。 */
-.cm-editor-container[data-workspace='true'][data-line-numbers='true']::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: var(--live-gutter-width, 0px);
-  background: var(--editor-bg);
-  border-right: 1px solid var(--editor-border);
-  pointer-events: none;
-  z-index: 0;
-}
-/* 补条已经画了行号列的右分隔线，gutter 自己的那条线去掉，避免两条线叠在一起。 */
-.cm-editor-container[data-workspace='true'] .cm-gutters {
-  border-right: 0;
-}
 .cm-editor-container[data-workspace='true'] .cm-editor {
-  box-sizing: border-box;
-  padding-block: 32px;
   background: transparent;
-  position: relative;
-  z-index: 1;
+}
+.cm-editor-container[data-workspace='true'] .cm-content {
+  margin: 0 auto;
+  background: var(--editor-bg);
+  border: 1px solid var(--live-page-border);
+  border-radius: var(--border-radius, 8px);
+  box-shadow: var(--live-page-shadow);
 }
 .cm-editor-container[data-workspace='true'] .cm-scroller {
   padding-block: 0;

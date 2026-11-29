@@ -12,7 +12,7 @@
 **实现**
 - `settings.livePageFrame`（默认关）持久化字段；设置 → 实时模式新增「页面工作区」开关，恢复默认时与动画方案一起复位。
 - 实时模式下给 `.cm-editor-container` 加 `data-workspace="true"`；工作区底色 `--live-workspace-bg` 由 `--editor-text` / `--editor-bg` 派生，暗色单独加深，页面边框 / 阴影同样走令牌，随主题与明暗自动变化。
-- 纸张页画在 `.cm-content` 上（背景、圆角、边框、阴影），上下留白放在 `.cm-editor`，不改变 scroller 内部坐标；行号 gutter 仍在编辑区原位，滚动条仍在编辑区右缘，不进入纸张页。行号列另用一条随 gutter 宽度测量的同色补条顶满编辑区上下，不再被工作区的上下留白切断。切换开关 / 视图后主动 `requestMeasure()`，避免 HMR 或即时切换时行号沿用旧位置而错位。
+- 纸张页画在 `.cm-content` 上（背景、圆角、边框、阴影）；不再给编辑区加额外上下留白，行号 gutter 与滚动条完全沿用源码模式的位置和样式。切换开关 / 视图后主动 `requestMeasure()`，避免行位置沿用旧测量结果。
 - 16 个界面语言补充 `settings.livePageFrame*` 文案；帮助文档与 changelog 同步。
 
 **验证**
