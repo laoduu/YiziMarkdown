@@ -159,11 +159,9 @@
   visibility: visible;
 }
 
-/* 免疫主题过渡工具类：App 根容器带 .theme-transition（globals.css），
-   其 `.theme-transition *` 规则（background/color/border 0.3s）会把
-   .ys-slide 的 transition 覆盖掉（globals.css 在 main.tsx 中晚于
-   App 模块树加载，同特异性下后者胜），导致翻页动画静默失效。
-   此处用 (0,2,0) 特异性夺回过渡定义，与导入顺序无关。 */
+/* 翻页过渡：App 根容器保留 .theme-transition 作为祖先标记（换肤本身已不再做全局
+   颜色过渡）。这里用 (0,2,0) 明确 .ys-slide 的过渡，避免被任何通配 transition
+   覆盖，保证翻页动画与主题切换解耦。 */
 .theme-transition .ys-slide {
   transition: opacity 0.4s cubic-bezier(0.22, 0.61, 0.36, 1),
     transform 0.4s cubic-bezier(0.22, 0.61, 0.36, 1);

@@ -62,8 +62,8 @@ export async function prepareThemeStyles(theme: string, base: string, userCss?: 
 
 /**
  * 提交主题样式：写 <style> 与切换 `<html>` 上的 theme-* 类必须在**同一个同步块**里完成。
- * 只换 class 不换样式（或反过来）都会让页面短暂匹配不到任何主题，回落到 globals 默认配色；
- * 再叠加 `.theme-transition` 的全局颜色过渡，就会看到「中间过渡了另一个主题」。
+ * 只换 class 不换样式（或反过来）都会让页面短暂匹配不到任何主题，回落到 globals 默认配色。
+ * 换肤现在不做全局颜色过渡（见 globals.css 的说明），因此提交后下一帧直接是新主题。
  */
 export function commitThemeStyles(prepared: PreparedThemeStyles): void {
   setStyle(THEME_CSS_STYLE_ID, prepared.themeCss)

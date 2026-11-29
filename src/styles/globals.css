@@ -628,9 +628,8 @@ a {
    而不是一收折就被 overflow:hidden 裁没（实测：grid-template-columns 实际会瞬间跳变，
    不靠它的插值，靠「延迟期间保持旧值」来撑住可见窗口）。 */
 /* ⚠️ 必须用 `.toolbar .fmt-strip`（0,2,0）而非 `.fmt-strip`（0,1,0）——
-   否则会被 `.theme-transition *`（0,1,0，源顺序更靠后）的
-   `transition: background-color...` 覆盖掉 grid-template-columns 过渡，
-   导致收折宽度瞬间跳变、级联渐隐被 overflow:hidden 裁没（真实 bug）。 */
+   避免被任何更靠后的通配 transition（历史上曾有过 `.theme-transition *`）覆盖掉
+   grid-template-columns 过渡，导致收折宽度瞬间跳变、级联渐隐被 overflow:hidden 裁没。 */
 .toolbar .fmt-strip {
   display: grid;
   grid-template-columns: 0fr;
@@ -959,22 +958,13 @@ a {
   outline-offset: 2px;
 }
 
-/* ===== 过渡动画 ===== */
-.theme-transition * {
-  transition: background-color 0.3s ease, color 0.3s ease, border-color 0.3s ease;
-}
-
-/* 表格线的颜色不做过渡：上一帧如果是「无边框」主题，计算出的 border-color 是
-   currentColor（近黑），过渡会让纵线先黑一下再变成主题色。边框直接切到新颜色，
-   单元格背景仍保留过渡。 */
-.theme-transition table,
-.theme-transition thead,
-.theme-transition tbody,
-.theme-transition tr,
-.theme-transition th,
-.theme-transition td {
-  transition: background-color 0.3s ease;
-}
+/* ===== 主题切换：直接落位，不做全局颜色过渡 =====
+   以前这里有一条 `.theme-transition * { transition: background-color/color/border-color 0.3s }`。
+   换主题时几十个颜色同时插值，混出来的中间色（蓝+米白→灰、蓝+橙→褐）会被看成
+   「中间闪了另一个主题」，比直接切换更突兀。现在主题切换是原子的：先读好新 CSS，
+   再同一个同步块里换 <style> 与 theme-* 类，浏览器下一帧直接呈现新主题。
+   `.theme-transition` 类仍保留在 App 根容器上：slideshow.css 用它作为
+   「台灯免疫」的祖先选择器（.theme-transition .ys-slide 等），与换肤过渡无关。 */
 
 /* ===== 动画效果 ===== */
 @keyframes fadeIn {
@@ -2805,8 +2795,8 @@ a {
 }
 
 /* 图标与文字的颜色继承自按钮，按钮自身只过渡背景 / 边框，颜色一次到位。
-   这里再兜一层：图标内部的 path / g 不能吃到 `.theme-transition *` 的 0.3s
-   color 过渡（它们也会参与 currentColor 解析，否则描边仍会慢半拍）。 */
+   这里再兜一层：图标内部的 path / g 不参与 transition（防止未来新增的通配过渡
+   让描边慢半拍）。 */
 .slash-menu-grid-item svg,
 .slash-menu-grid-item svg *,
 .slash-menu-grid-item > .slash-menu-grid-label {
