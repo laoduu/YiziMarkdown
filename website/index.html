@@ -395,7 +395,8 @@
     </div>
     <div class="changelog-container">
         <div class="changelog-tabs" id="changelogTabs">
-            <button class="changelog-tab active" data-version="0.4.5">v0.4.5</button>
+            <button class="changelog-tab active" data-version="0.4.6">v0.4.6</button>
+            <button class="changelog-tab" data-version="0.4.5">v0.4.5</button>
             <button class="changelog-tab" data-version="0.4.4">v0.4.4</button>
             <button class="changelog-tab" data-version="0.4.3">v0.4.3</button>
             <button class="changelog-tab" data-version="0.4.2">v0.4.2</button>
@@ -421,7 +422,31 @@
             <button class="changelog-tab" data-version="0.1.3">v0.1.3</button>
         </div>
         <div class="changelog-content" id="changelogContent">
-            <div class="changelog-panel active" data-version="0.4.5">
+            <div class="changelog-panel active" data-version="0.4.6">
+                <div class="changelog-card">
+                    <div class="changelog-card-head">
+                        <div class="changelog-head-left">
+                            <span class="changelog-version">v0.4.6</span>
+                            <span class="changelog-badge">实时工作区 · 13 主题</span>
+                        </div>
+                        <span class="changelog-date">开发中</span>
+                    </div>
+                    <div class="changelog-divider"></div>
+                    <ul class="changelog-list">
+                        <li><span class="changelog-tag new">新增</span><strong>实时模式「页面工作区」</strong>：设置 → 实时模式可开关。开启后正文像 Word / WPS 一样居中显示为一张纸张页，四周是与主题协调的工作区底色，纸张内部上下留 32px 空白；行号列与滚动条完全沿用源码模式的位置和样式。仅实时模式生效，源码模式不变</li>
+                        <li><span class="changelog-tag new">新增</span><strong>「织锦黄」正式主题</strong>：米白纸底、琥珀金线、衬线标题与锦缎纹样，标题栏保留斜纹与金线流光；补齐代码、表格、行内代码与按钮对比度，亮暗双模式完整</li>
+                        <li><span class="changelog-tag new">新增</span><strong>「樱花粉」主题</strong>：柔亮深粉 + 浅粉纸张，补上粉色色相；强调色、状态栏与按钮均通过 4.5:1 对比度校验</li>
+                        <li><span class="changelog-tag improve">优化</span><strong>主题全面体检与整理</strong>：预设整理为 13 套，暗色代码高亮、按钮文字、侧栏 / 状态栏 / 链接 / 表头统一达到对比度要求；清掉空规则、重复规则与大量写死颜色，改主题只需改令牌</li>
+                        <li><span class="changelog-tag improve">优化</span><strong>三套主题重新取色</strong>：活力橙改为深橙 + 暖奶油面，荔枝红改为更正的红，薄荷冰沙改为更冷的冰青；自然风加深为森林绿，杂志感改为白纸 + 酒红衬线</li>
+                        <li><span class="changelog-tag new">新增</span><strong>多屏演示</strong>：有第二块屏幕时可选择演示屏幕，幻灯片在所选屏幕全屏播放，当前窗口继续编辑、查资料</li>
+                        <li><span class="changelog-tag new">新增</span><strong>演示进度可续播</strong>：退出、切换窗口或全屏被打断后再次进入，会提示上次停在第几页，可继续或从头开始；列表片段进度一并恢复</li>
+                        <li><span class="changelog-tag new">新增</span><strong>文档定位更顺</strong>：打开 / 切换文档后侧栏自动回到大纲；云端文档切回云端标签时自动展开目录并高亮定位</li>
+                        <li><span class="changelog-tag improve">优化</span><strong>交互细节</strong>：斜杠菜单在窗口边缘不再被裁、视觉与划词工具条对齐；文档内 AI 快捷键可开可收；移除与「发送」习惯冲突的 Ctrl+Enter 选项；圆角表格边线与预览上下留白统一</li>
+                        <li><span class="changelog-tag fix">修复</span><strong>一批体验问题</strong>：划词工具条与文档内 AI 浮层跟随主题配色；切换主题不再先闪「中间主题」；空行上应用标题 / 列表 / 引用生效；禅模式滚动条贴住窗口右缘</li>
+                    </ul>
+                </div>
+            </div>
+            <div class="changelog-panel" data-version="0.4.5">
                 <div class="changelog-card">
                     <div class="changelog-card-head">
                         <div class="changelog-head-left">
