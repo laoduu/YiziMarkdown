@@ -359,6 +359,7 @@ export const ja = {
     livePageFrame: "ページワークスペース",
     livePageFrameEnable: "ページワークスペースを表示",
     livePageFrameDesc: "ライブモードで、Word / WPS のように本文を中央のページに配置し、その外側にワークスペース背景を表示します。ライブモードのみ有効で、ソースモードは変わりません。",
+    livePageFrameOff: "無効",
 
     animScheme: 'アニメーション方式',
     animIntro: 'ライブモードで Markdown マーカーが現れるときの文字のアニメーション。カードをクリックしてプレビューできます。',

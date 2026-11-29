@@ -390,6 +390,7 @@ export const sv = {
     livePageFrame: "Arbetsyta",
     livePageFrameEnable: "Visa sidans arbetsyta",
     livePageFrameDesc: "I live-läget placeras dokumentet på en centrerad sida med en avvikande arbetsytebakgrund, som i Word / WPS. Gäller endast live-läget; källläget ändras inte.",
+    livePageFrameOff: "Inaktiverad",
 
     animScheme: 'Animationer',
     animIntro: 'Övergångsanimation när Markdown-markeringar visas i live-läget. Klicka på ett kort för förhandsvisning.',

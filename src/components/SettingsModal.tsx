@@ -816,7 +816,9 @@ function LiveModeSettings() {
                   onChange={(e) => setField('livePageFrame', e.target.checked)}
                   className="settings-checkbox"
                 />
-                <span className="text-xs text-[var(--editor-text)]">{t('common.enabled')}</span>
+                <span className={`text-xs ${livePageFrame ? 'text-[var(--editor-text)]' : 'text-[var(--sidebar-text)]'}`}>
+                  {livePageFrame ? t('common.enabled') : t('settings.livePageFrameOff')}
+                </span>
               </label>
             </Row>
             <p className="text-[0.6875rem] text-[var(--sidebar-text)] px-5 mt-1">{t('settings.livePageFrameDesc')}</p>

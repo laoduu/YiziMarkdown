@@ -359,6 +359,7 @@ export const ko = {
     livePageFrame: "페이지 작업 공간",
     livePageFrameEnable: "페이지 작업 공간 표시",
     livePageFrameDesc: "라이브 모드에서 Word / WPS처럼 본문을 가운데 페이지에 배치하고 바깥에 작업 공간 배경을 표시합니다. 라이브 모드에만 적용되며 소스 모드는 그대로 유지됩니다.",
+    livePageFrameOff: "비활성화됨",
 
     animScheme: '애니메이션 방식',
     animIntro: '라이브 모드에서 Markdown 표시가 나타날 때 텍스트 전환 애니메이션입니다. 카드를 클릭하여 미리 볼 수 있습니다.',

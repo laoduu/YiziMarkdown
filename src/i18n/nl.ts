@@ -390,6 +390,7 @@ export const nl = {
     livePageFrame: "Werkruimte",
     livePageFrameEnable: "Pagina-werkruimte tonen",
     livePageFrameDesc: "In live-modus staat het document op een gecentreerde pagina met een afwijkende werkruimte-achtergrond, zoals in Word / WPS. Geldt alleen voor live-modus; bronmodus blijft ongewijzigd.",
+    livePageFrameOff: "Uitgeschakeld",
 
     animScheme: 'Animatievarianten',
     animIntro: 'Overgangsanimatie wanneer Markdown-markeringen verschijnen in de livemodus. Klik op een kaart voor voorbeeld.',

@@ -359,6 +359,7 @@ export const tr = {
     livePageFrame: "Çalışma alanı",
     livePageFrameEnable: "Sayfa çalışma alanını göster",
     livePageFrameDesc: "Canlı modda belge, Word / WPS’deki gibi ortalanmış bir sayfada ve farklı bir çalışma alanı arka planıyla gösterilir. Yalnızca canlı mod için geçerlidir; kaynak modu değişmez.",
+    livePageFrameOff: "Kapalı",
 
     animScheme: 'Animasyonlar',
     animIntro: 'Canlı modda Markdown işaretleri belirirken geçiş animasyonu. Önizleme için bir karta tıklayın.',

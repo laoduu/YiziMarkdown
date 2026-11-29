@@ -297,6 +297,7 @@ export const zh = {
     livePageFrame: "页面工作区",
     livePageFrameEnable: "显示页面工作区",
     livePageFrameDesc: "像 Word / WPS 一样，在实时模式中把正文放在居中的纸张页面上，页面外显示工作区背景；仅实时模式生效，源码模式保持不变。",
+    livePageFrameOff: "未启用",
 
     animScheme: '动画方案',
     animIntro: '实时模式下，Markdown标记出现时文字的过渡动画效果。点击下方卡片可实时预览。',

@@ -359,6 +359,7 @@ export const pt = {
     livePageFrame: "Área de trabalho",
     livePageFrameEnable: "Mostrar área de trabalho",
     livePageFrameDesc: "No modo ao vivo, coloca o documento numa página centralizada com um fundo de área de trabalho distinto, como no Word / WPS. Aplica-se apenas ao modo ao vivo; o modo fonte não muda.",
+    livePageFrameOff: "Desativado",
 
     animScheme: 'Animações',
     animIntro: 'Animação de transição quando marcadores Markdown aparecem no modo ao vivo. Clique em um card para pré-visualizar.',

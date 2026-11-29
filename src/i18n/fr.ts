@@ -359,6 +359,7 @@ export const fr = {
     livePageFrame: "Espace de travail",
     livePageFrameEnable: "Afficher l’espace de travail",
     livePageFrameDesc: "En mode direct, place le document sur une page centrée avec un fond d’espace de travail distinct, comme dans Word / WPS. S’applique uniquement au mode direct ; le mode source reste inchangé.",
+    livePageFrameOff: "Désactivé",
 
     animScheme: 'Animations',
     animIntro: 'Animation de transition quand les marqueurs Markdown apparaissent en mode live. Cliquez sur une carte pour prévisualiser.',

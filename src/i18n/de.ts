@@ -390,6 +390,7 @@ export const de = {
     livePageFrame: "Seitenarbeitsbereich",
     livePageFrameEnable: "Seitenarbeitsbereich anzeigen",
     livePageFrameDesc: "Im Live-Modus wird das Dokument wie in Word / WPS auf einer zentrierten Seite mit abgesetztem Arbeitsbereichshintergrund dargestellt. Gilt nur für den Live-Modus; der Quellmodus bleibt unverändert.",
+    livePageFrameOff: "Deaktiviert",
 
     animScheme: 'Animationsvarianten',
     animIntro: 'Übergangsanimation, wenn Markdown-Marker im Live-Modus erscheinen. Karte anklicken für Vorschau.',
