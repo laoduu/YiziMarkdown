@@ -3483,6 +3483,19 @@ a {
 /* 熄灭后整块屏幕是一张同色纸 */
 .app-container.zen-mode { background: var(--editor-bg); }
 
+/* 实时模式的「页面工作区」在禅模式下同样消隐：只留内容，背景统一成一张纸。
+   工作区底色（.cm-editor-container 上的 --live-workspace-bg）与纸张页
+   （.cm-content::before 的底色 / 边框 / 圆角）全部压平，与上一行的 --editor-bg 同色；
+   只改背景与描边，不动 padding —— 正文位置仍然一个像素都不动。 */
+.app-container.zen-mode .cm-editor-container[data-workspace='true'] {
+  background: var(--editor-bg);
+}
+.app-container.zen-mode .cm-editor-container[data-workspace='true'] .cm-content::before {
+  background: transparent;
+  border-color: transparent;
+  border-radius: 0;
+}
+
 /* 进入时鼠标通常还停在刚点击的按钮上：hover 底色会在收折过程中变成一块"色块"。
    禅模式（且未唤回顶部）期间禁掉工具栏按钮的 hover 底色，切换过程中不再闪色块。 */
 .app-container.zen-mode:not(.zen-awake-top) .toolbar button:hover {

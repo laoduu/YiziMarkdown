@@ -44,6 +44,19 @@
 **验证**
 - 用真实 WebKitGTK 2.52.6 与 Chromium 分别渲染 480×48 条带逐像素比对：改动后两个引擎的条纹位置、数量、宽度一致（仅 231/232 的 ±1 舍入差），1x 与 2x 缩放均对齐；`check:themes`、`check:docs`、`check:docs-site` 通过。
 
+### 禅模式：页面工作区风格一并消隐（2026-12-01）
+
+**需求**
+- 实时模式开启「页面工作区」后再进禅模式，纸张页的边框与更深的工作区底色还在，背景仍分三层（工作区 / 纸张页 / 内容）。禅模式的核心是只留内容、整块背景统一，这层风格应当隐藏。
+
+**实现**
+- `globals.css` 禅模式段新增两条覆盖：`.app-container.zen-mode .cm-editor-container[data-workspace='true']` 的底色改成 `--editor-bg`（不再用派生的 `--live-workspace-bg`）；纸张页 `.cm-content::before` 的底色、边框、圆角全部压平。
+- 只改背景与描边，不动 padding / margin —— 正文位置仍逐像素不变，符合禅模式的既有铁律；退出禅模式后工作区自动恢复。
+
+**验证**
+- 用 `dist/` 编译后的真实 CSS + 最小 DOM 在 WebKitGTK 与 Chromium 分别渲染：未进禅模式时工作区底色 233（暗角处 241）、纸张页 255、边框可见；加 `zen-mode` 后整行统一 255，边框与分层都消失，两引擎结果一致。
+- `tests/zenMode.test.ts` 新增断言锁住这两条规则（防止后续重构把「禅模式压平工作区」改掉）；`npm test` 795 项通过。
+
 ## v0.4.6
 
 > **2026-11-30 发布**。用户向说明见 `docs/changelog/CHANGELOG-V0.4.6.md`。
