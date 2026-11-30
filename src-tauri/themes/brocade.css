@@ -3,7 +3,7 @@
 
    视觉语言：米白纸底 + 金线，暗色为深棕底 + 暖金。
    纹路（background-image，纯 CSS 渐变，不需要图片）：
-     · 顶部工具栏 —— 自定义斜纹（2px/10px，8% currentColor）
+     · 顶部工具栏 —— 自定义斜纹（2px/9.9px，8% currentColor，14px 整数 tile）
    流光（区域 ::after 层，z-index:1，内容之上、菜单之下）：
      · 工具栏 —— 金线左→右扫过（deco-sweep）
    侧栏、标签栏与状态栏保持纯色，只留标题栏的纹路与色彩动画。
@@ -81,10 +81,14 @@
   --code-function: #854d0e;
   --code-comment: #675e4c;
 
-  /* ── 纹路（仅标题栏；currentColor 自动跟随明暗文字色） ── */
+  /* ── 纹路（仅标题栏；currentColor 自动跟随明暗文字色） ──
+     ⚠️ 渐变纹路必须给**显式整数** background-size：WebKit（Linux WebKitGTK / macOS）
+     对 auto 尺寸的重复渐变会先按小图栅格化再拉伸，斜线边缘被插值糊成 4~6px、宽窄不匀
+     （Chromium 直接按元素尺寸绘制，所以 Windows 上是清晰的细线）。
+     tile 14px 的对角线 14√2 ≈ 19.8 = 2 × 9.9，正好两个周期 ⇒ 平铺无缝，两引擎一致。 */
   --toolbar-deco-image: repeating-linear-gradient(135deg,
-      color-mix(in srgb, currentColor 8%, transparent) 0 2px, transparent 2px 10px);
-  --toolbar-deco-size: auto;
+      color-mix(in srgb, currentColor 8%, transparent) 0 2px, transparent 2px 9.9px);
+  --toolbar-deco-size: 14px 14px;
   --toolbar-deco-repeat: repeat;
   --toolbar-deco-blend: normal;
 

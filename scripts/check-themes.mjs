@@ -6,7 +6,7 @@
  * slideshow.css 消费它，于是「标题色」这个旋钮长期是死的）。
  * 这个脚本把这类问题从"靠肉眼发现"变成"构建时失败"。
  *
- * 八项检查：
+ * 检查项：
  *   1) 变量白名单 —— var(--x) 里的 x 必须真的存在（拼写错误）  【默认失败】
  *   2) 亮/暗一致性 —— 同一变量应同时定义在亮色与暗色块          【告警】
  *   3) 死声明     —— 主题定义了但全仓无人消费的变量              【告警】
@@ -15,6 +15,9 @@
  *   6) 双目录漂移 —— src/assets/themes/ 与 src-tauri/themes/ 不一致【告警】
  *   7) 标题六阶   —— 每个主题必须声明 --editor-h1..h6 且具备 H4-H6 规则【默认失败】
  *   8) 标题对比度 —— H1-H4 ≥ 3:1，H5-H6 ≥ 4.5:1                【默认失败】
+ *  13) 纹路几何   —— 渐变纹路必须给显式整数 background-size      【失败/告警】
+ *       · auto：WebKit 会先栅格化再拉伸 ⇒ Linux 上斜纹变粗且不匀，Windows 正常
+ *       · 小数 tile：Chromium 会重采样 ⇒ Windows 上发糊
  *
  * 用法：node scripts/check-themes.mjs [--strict] [--quiet]
  *   --strict 把告警也视为失败（用于发布前自查；默认只让真 bug 失败）
@@ -63,6 +66,15 @@ const isModeIndependent = (v) =>
 const read = (p) => readFileSync(p, 'utf8')
 const declaredVars = (text) => [...text.matchAll(/^\s*(--[\w-]+)\s*:/gm)].map((m) => m[1])
 const usedVars = (text) => [...text.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) => m[1])
+
+/** 纹路声明取值：值可能跨行（渐变常分行写），所以按 ; 截止而不是按行取 */
+function decoDecl(text, region, kind) {
+  const m = new RegExp(`--${region}-deco-${kind}\\s*:\\s*([^;]+);`).exec(text)
+  return m ? m[1].replace(/\s+/g, ' ').trim() : null
+}
+
+/** 支持纹路的四个区域（与 globals.css 的 --<region>-deco-* / -sheen-* 对齐） */
+const DECO_REGIONS = ['toolbar', 'tabbar', 'sidebar', 'statusbar']
 
 /** 解析 #rgb / #rrggbb；其它颜色格式返回 null（对比度检查会跳过并告警）。 */
 function parseHexColor(v) {
@@ -338,6 +350,33 @@ for (const file of themeFiles) {
 
   // 12) 标题色阶断裂检测属于「设计建议」不设门禁：cyberpunk 这类多色标题是有意设计，
   //     机器很难区分「故意多色」与「配错」，只在规范里给指引。
+
+  // 13) 纹路几何：渐变/图案必须给**显式整数** background-size。
+  //     · auto：WebKit（Linux WebKitGTK / macOS）会先把重复渐变栅格化成小图再拉伸，
+  //       斜线边缘被插值糊开（2px → 4~6px 且宽窄不匀），Chromium 直接按元素尺寸绘制 ——
+  //       v0.4.7 织锦黄「Linux 斜纹更粗」就是这个原因。
+  //     · 小数 px：反过来，Chromium 会重采样导致 Windows 上发糊。
+  //     url() 纹路用 auto = 按图片原始尺寸平铺，不重采样，不参与本检查。
+  for (const region of DECO_REGIONS) {
+    const image = decoDecl(text, region, 'image')
+    if (!image || image === 'none' || image.startsWith('url(')) continue
+    const size = decoDecl(text, region, 'size') ?? 'auto' // 未声明时回落到 globals 的 auto
+    if (size === 'auto') {
+      failures.push(
+        `${file}  --${region}-deco-size: auto 用于渐变/图案纹路 —— WebKit 会先栅格化再拉伸，` +
+          `Linux / macOS 上纹路变粗且宽窄不匀（Windows 正常）；请改成显式整数 tile，` +
+          `斜纹示例：--${region}-deco-size: 14px 14px（周期取 14√2 / 2 = 9.9px）`
+      )
+      continue
+    }
+    const fractional = [...size.matchAll(/(\d*\.\d+)\s*px/g)].map((m) => `${m[1]}px`)
+    if (fractional.length) {
+      warnings.push(
+        `${file}  --${region}-deco-size: ${size} 含小数像素（${fractional.join(', ')}）—— ` +
+          `Chromium 会对 tile 重采样，Windows 上纹路发糊；请改用整数 tile`
+      )
+    }
+  }
 
   // 5) 反模式：这些是"变量体系表达力不足"的症状，应当改用令牌。
   //    必须先剥掉注释 —— 否则连"文档里提到 !important"都会被算成反模式（真实踩过）。

@@ -27,6 +27,23 @@
 - 在 Chromium（Blink，等同 Windows WebView2 路径）里跑同一组探针，确认 `shadowRoot.getSelection()` 分支仍被优先命中、光标读写与方向键判定与旧版一致，Windows 行为不变。
 - 新增 `caretAtEdge` 单测（折叠/非折叠、格内/格外、首尾边界、读不到选区），`npm test` 781 项通过；`tsc --noEmit`、`npm run build` 通过。
 
+### 织锦黄：Linux 标题栏斜纹过粗且不均匀（2026-12-01）
+
+**问题**
+- Linux 版织锦黄主题的顶部标题栏斜纹明显比 Windows 粗：Windows 上是 2px 细线，Linux 上看是 4~6px 且宽窄不一致。
+
+**原因**
+- 纹路是 `repeating-linear-gradient(135deg, …2px/10px)` + `--toolbar-deco-size: auto`。WebKitGTK 对 `auto` 尺寸的重复渐变会先按小图栅格化再拉伸到元素尺寸，斜线边缘被插值糊开；Chromium（Windows WebView2）直接按元素尺寸绘制，边缘是硬边。同一份 CSS 只有 WebKit 变粗。
+- 实测 480×48 条带：Chromium 条纹横向宽度稳定 2~3px、无过渡像素；WebKitGTK 宽度在 3~6px 之间跳动，两侧各约 1px 的渐变过渡。
+
+**实现**
+- 改为显式整数 tile：`--toolbar-deco-size: 14px 14px`，周期 10px → 9.9px（14√2 ≈ 19.8 = 2 × 9.9），tile 对角线正好两个周期 ⇒ 平铺无缝；线宽 2px 与 8% 透明度保持不变。
+- 主题设计规范「设计指引」补一条：渐变纹路必须给显式整数 `background-size`，否则 WebKit 会把斜纹糊宽。
+- `check-themes.mjs` 新增第 13 项「纹路几何」：渐变/图案纹路写 `-deco-size: auto` 直接失败，写小数 px（Chromium 会重采样）告警；`tests/themeTokens.test.ts` 同步一条同源断言，`npm test` 阶段即可拦住。
+
+**验证**
+- 用真实 WebKitGTK 2.52.6 与 Chromium 分别渲染 480×48 条带逐像素比对：改动后两个引擎的条纹位置、数量、宽度一致（仅 231/232 的 ±1 舍入差），1x 与 2x 缩放均对齐；`check:themes`、`check:docs`、`check:docs-site` 通过。
+
 ## v0.4.6
 
 > **2026-11-30 发布**。用户向说明见 `docs/changelog/CHANGELOG-V0.4.6.md`。

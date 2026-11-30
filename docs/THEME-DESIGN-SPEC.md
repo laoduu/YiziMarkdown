@@ -589,6 +589,7 @@ App.tsx
 - **流光渐变两端必须透明**（`rgba(..., 0)`），否则扫过时会看到硬边。
 - **节奏要慢**：`14s ease-in-out infinite` 是经过验证的舒适值；快于 6s 会显得躁动。
 - **纹路用 `currentColor` 派生**：`--texture-*` 预设内部用 `currentColor` ⇒ 自动跟随所在区域的文字色，主题不必为每种色再写一遍。
+- **渐变纹路必须给显式整数 `background-size`**：留 `auto` 时 WebKit（Linux WebKitGTK / macOS）会先把重复渐变按小图栅格化再拉伸，斜线边缘被插值糊宽（2px 会变成 4~6px 且宽窄不匀），Chromium 则直接按元素尺寸绘制 —— 同一主题在 Windows 与 Linux 上观感不同。用整数 tile，并让 tile 的对角线是周期的整数倍即可无缝：`14px 14px` + 9.9px 周期（14√2 ≈ 19.8 = 2 × 9.9）是 `brocade` 工具栏的取值。
 - **无障碍已内置**：`prefers-reduced-motion: reduce` 时所有 `::after` 动画自动静止（令牌保留，只是不动）。
 
 #### 实现效果

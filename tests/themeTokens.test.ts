@@ -148,6 +148,26 @@ for (const theme of manifest.themes) {
     assert.ok(!/\[class\*?=/.test(code), '出现属性子串选择器')
     assert.ok(!/(^|[;\s])z-index\s*:/.test(code), '出现裸 z-index')
   })
+
+  // 与 check-themes.mjs 第 13 项同源：渐变纹路必须给显式整数 background-size。
+  // auto 在 WebKit 上会被栅格化后拉伸（Linux 斜纹变粗且不匀），小数 px 在 Chromium 上会被重采样发糊。
+  test(`${name}: 纹路尺寸是显式整数 tile（跨引擎一致）`, () => {
+    const deco = (region: string, kind: string): string | null => {
+      const m = new RegExp(`--${region}-deco-${kind}\\s*:\\s*([^;]+);`).exec(text)
+      return m ? m[1].replace(/\s+/g, ' ').trim() : null
+    }
+    for (const region of ['toolbar', 'tabbar', 'sidebar', 'statusbar']) {
+      const image = deco(region, 'image')
+      if (!image || image === 'none' || image.startsWith('url(')) continue
+      const size = deco(region, 'size')
+      assert.ok(size, `--${region}-deco-image 是渐变/图案，但没写 --${region}-deco-size`)
+      assert.notEqual(size, 'auto', `--${region}-deco-size: auto 会让 WebKit 拉伸纹路（Linux 变粗）`)
+      assert.ok(
+        !/\d*\.\d+\s*px/.test(size ?? ''),
+        `--${region}-deco-size: ${size} 含小数像素，Chromium 会重采样发糊`,
+      )
+    }
+  })
 }
 
 test('brocade 正式主题保留纹路/流光能力且结构健康', () => {
