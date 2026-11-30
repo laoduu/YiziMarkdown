@@ -7,7 +7,7 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { arrowTarget, enterTarget, tabTarget, toggleWrap } from '../src/lib/tableCells.ts'
+import { arrowTarget, caretAtEdge, enterTarget, tabTarget, toggleWrap } from '../src/lib/tableCells.ts'
 
 test('Tab 在行内向右移一格', () => {
   assert.deepEqual(tabTarget(1, 0, 3, 3, 1), { r: 1, c: 1 })
@@ -41,6 +41,29 @@ test('方向键越界返回 null', () => {
   assert.equal(arrowTarget(2, 2, 3, 3, 'ArrowRight'), null)
   assert.deepEqual(arrowTarget(1, 1, 3, 3, 'ArrowRight'), { r: 1, c: 2 })
   assert.deepEqual(arrowTarget(1, 1, 3, 3, 'ArrowUp'), { r: 0, c: 1 })
+})
+
+// 方向键只在光标位于文本边界时换格。这一组同时锁住 Linux（WebKit）读不到选区时
+// 的退化行为：必须返回 false，否则会把「读不到」当成「在行首」而乱跳。
+test('上下方向键：折叠光标在格内即换格（单行单元格没有行内移动语义）', () => {
+  const info = { offset: 3, collapsed: true, inside: true }
+  assert.equal(caretAtEdge(info, 'ArrowUp', 11), true)
+  assert.equal(caretAtEdge(info, 'ArrowDown', 11), true)
+})
+
+test('左右方向键：仅在文本首/尾换格', () => {
+  assert.equal(caretAtEdge({ offset: 0, collapsed: true, inside: true }, 'ArrowLeft', 11), true)
+  assert.equal(caretAtEdge({ offset: 1, collapsed: true, inside: true }, 'ArrowLeft', 11), false)
+  assert.equal(caretAtEdge({ offset: 11, collapsed: true, inside: true }, 'ArrowRight', 11), true)
+  assert.equal(caretAtEdge({ offset: 10, collapsed: true, inside: true }, 'ArrowRight', 11), false)
+  assert.equal(caretAtEdge({ offset: 0, collapsed: true, inside: true }, 'ArrowRight', 0), true)
+})
+
+test('有文本选区 / 选区不在格内 / 读不到选区时都不换格', () => {
+  assert.equal(caretAtEdge({ offset: 0, collapsed: false, inside: true }, 'ArrowLeft', 11), false)
+  assert.equal(caretAtEdge({ offset: 11, collapsed: true, inside: false }, 'ArrowDown', 11), false)
+  assert.equal(caretAtEdge(null, 'ArrowDown', 11), false)
+  assert.equal(caretAtEdge(null, 'ArrowLeft', 11), false)
 })
 
 test('无选区时对整格加粗 / 去加粗', () => {

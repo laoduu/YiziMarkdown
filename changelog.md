@@ -1,5 +1,32 @@
 # YiziMarkdown 开发日志
 
+## v0.4.7
+
+> **开发中**（2026-12-01 起）。
+
+### Linux：实时模式表格方向键无法换格（2026-12-01）
+
+**问题**
+- Linux 版在实时模式的表格里，聚焦单元格后按 ↑ ↓ ← → 不换格（Windows 正常）；Tab / Enter 也时好时坏。
+
+**原因**
+- 单元格是 Shadow DOM 里的 `contenteditable`，而「光标是否在文本边界」读的是 `window.getSelection()`：
+  - Chromium（Windows WebView2）对它只会返回锚在宿主上的空 Range，所以旧实现加了非标准的 `shadowRoot.getSelection()`；
+  - WebKit（Linux WebKitGTK / macOS）没有 `shadowRoot.getSelection()`，`window.getSelection()` 同样把选区重定向到 body ⇒ `td.contains(startContainer)` 永远 false ⇒ 方向键判定「不在边界」，一次都不换格。
+- 同一处根因还影响**写**光标：WebKit 上 `removeAllRanges() + addRange()` 传入 shadow 内的 Range 会直接把选区清空（实测 `rangeCount` 变 0），所以换格后光标也可能没有落点。
+
+**实现**
+- 新增 `src/lib/shadowSelection.ts` 统一读写 Shadow DOM 选区：
+  - 读：Chrome 走 `shadowRoot.getSelection()` → WebKit 走标准的 `Selection.getComposedRanges({ shadowRoots })` → Firefox 退回 `document` 选区（其本来就能穿透 shadow）。
+  - 写：Chrome 用 shadow 作用域的 `addRange()`；WebKit 改用 `setBaseAndExtent()`（`addRange()` 在 WebKit 会丢选区）。
+- 表格 widget 的 5 处调用点（点击落点、进入单元格、`placeCaretAt`、边界判定、格式化后恢复选区）改走该模块。
+- 边界判定抽成纯函数 `caretAtEdge`（`src/lib/tableCells.ts`）：读不到选区时一律不换格，避免用宿主上的假 Range 算出偏移 0 而乱跳。
+
+**验证**
+- 在 WebKitGTK 2.52.6 里用真实 Shadow DOM + contenteditable 验证：`getComposedRanges()` 能取到格内真实偏移；`setBaseAndExtent()` 落光标后再输入，字符出现在正确位置；`removeAllRanges()+addRange()` 确实会清空选区。
+- 在 Chromium（Blink，等同 Windows WebView2 路径）里跑同一组探针，确认 `shadowRoot.getSelection()` 分支仍被优先命中、光标读写与方向键判定与旧版一致，Windows 行为不变。
+- 新增 `caretAtEdge` 单测（折叠/非折叠、格内/格外、首尾边界、读不到选区），`npm test` 781 项通过；`tsc --noEmit`、`npm run build` 通过。
+
 ## v0.4.6
 
 > **2026-11-30 发布**。用户向说明见 `docs/changelog/CHANGELOG-V0.4.6.md`。

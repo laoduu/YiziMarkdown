@@ -44,7 +44,14 @@ import {
   type TableAlign,
   type TocHeading,
 } from './liveSyntax.ts'
-import { arrowTarget, enterTarget, tabTarget, type CellTarget } from './tableCells.ts'
+import {
+  arrowTarget,
+  caretAtEdge as caretAtEdgeFromSnapshot,
+  enterTarget,
+  tabTarget,
+  type CellTarget,
+} from './tableCells.ts'
+import { readShadowRange, setShadowCaret, setShadowCaretInElement, setShadowRange } from './shadowSelection.ts'
 import { inlinePairOf, toggleWrap } from './inlineWrap.ts'
 import hljs from 'highlight.js'
 import { StateField, StateEffect } from '@codemirror/state'
@@ -763,15 +770,13 @@ function formatActiveCell(act: ActiveCellRef, open: string, close: string): bool
   const td = act.td
   // 聚焦态下 td 显示的就是原始 Markdown，DOM 偏移可以直接映射到 cell.text
   const text = td.textContent ?? ''
-  const shadowSel = (act.shadow as ShadowRoot & { getSelection?: () => Selection | null }).getSelection?.()
-  const sel = shadowSel ?? window.getSelection()
   let start = 0
   let end = 0
-  if (sel && sel.rangeCount > 0 && !sel.isCollapsed) {
-    const range = sel.getRangeAt(0)
-    if (td.contains(range.startContainer) && td.contains(range.endContainer)) {
-      const a = textOffsetWithin(td, range.startContainer, range.startOffset)
-      const b = textOffsetWithin(td, range.endContainer, range.endOffset)
+  const snap = readShadowRange(act.shadow)
+  if (snap && !snap.collapsed) {
+    if (td.contains(snap.startContainer) && td.contains(snap.endContainer)) {
+      const a = textOffsetWithin(td, snap.startContainer, snap.startOffset)
+      const b = textOffsetWithin(td, snap.endContainer, snap.endOffset)
       start = Math.min(a, b)
       end = Math.max(a, b)
     }
@@ -1134,13 +1139,7 @@ class EditableTableWidget extends WidgetType {
         const score = dy * 10 + dx
         if (score < bestScore) { bestScore = score; best = i }
       }
-      const shadowSel = (shadow as ShadowRoot & { getSelection?: () => Selection | null }).getSelection?.()
-      const sel = shadowSel ?? window.getSelection()
-      if (!sel) return
-      range.setStart(textNode, best)
-      range.setEnd(textNode, best)
-      sel.removeAllRanges()
-      sel.addRange(range)
+      setShadowCaret(shadow, textNode, best)
     }
 
     for (let r = 0; r < rowCount; r++) {
@@ -1236,13 +1235,7 @@ class EditableTableWidget extends WidgetType {
           activeTableCell = { view, shadow, host, td, r, c, cell, tableFrom: this.data.from }
           if (td.textContent !== cell.text) {
             td.textContent = cell.text
-            const shadowSel = (shadow as ShadowRoot & { getSelection?: () => Selection | null }).getSelection?.()
-            const selectionApi = shadowSel ?? window.getSelection()
-            const range = document.createRange()
-            range.selectNodeContents(td)
-            range.collapse(false)
-            selectionApi?.removeAllRanges()
-            selectionApi?.addRange(range)
+            setShadowCaretInElement(shadow, td, 'end')
           }
         })
 
@@ -1475,43 +1468,30 @@ class EditableTableWidget extends WidgetType {
     const placeCaretAt = (td: HTMLElement, caret: PendingCaret): void => {
       td.focus()
       const text = td.textContent ?? ''
-      const shadowSel = (shadow as ShadowRoot & { getSelection?: () => Selection | null }).getSelection?.()
-      const sel = shadowSel ?? window.getSelection()
-      if (!sel) return
       let offset: number
       if (typeof caret === 'object' && 'ratio' in caret) offset = Math.round(caret.ratio * text.length)
       else if (typeof caret === 'object') offset = caret.offset
       else offset = caret === 'start' ? 0 : text.length
       offset = Math.max(0, Math.min(offset, text.length))
+      // 空单元格没有文本节点，光标只能挂在元素本身；setShadowCaret 负责区分引擎写法。
       const node = td.firstChild
-      const range = document.createRange()
-      if (node && node.nodeType === Node.TEXT_NODE) {
-        range.setStart(node as Text, offset)
-        range.collapse(true)
-      } else {
-        range.selectNodeContents(td)
-        range.collapse(caret === 'start')
-      }
-      sel.removeAllRanges()
-      sel.addRange(range)
+      if (node && node.nodeType === Node.TEXT_NODE) setShadowCaret(shadow, node as Text, offset)
+      else setShadowCaret(shadow, td, 0)
     }
 
     /** 光标是否位于单元格文本边界（方向键只在此时切格，否则单元格内没法编辑） */
     const caretAtEdge = (td: HTMLElement, key: string): boolean => {
-      // ⚠️ 必须读 ShadowRoot 的 selection：Chrome 里 window.getSelection()
-      // 对 shadow 内的选区只会返回锚在宿主上的空 Range（startContainer 是宿主 DIV），
-      // 用它算偏移永远是 0，方向键切格会完全失效。
-      const shadowSel = (shadow as ShadowRoot & { getSelection?: () => Selection | null }).getSelection?.()
-      const sel = shadowSel ?? window.getSelection()
-      if (!sel || sel.rangeCount === 0) return false
-      const range = sel.getRangeAt(0)
-      if (!range.collapsed || !td.contains(range.startContainer)) return false
-      // 表格单元格是单行文本（Markdown 单元格里不可能有换行），上下方向键没有
-      // 「行内移动」的语义，直接切格；左右仍要求位于文本首/尾，否则没法移动光标。
-      if (key === 'ArrowUp' || key === 'ArrowDown') return true
-      const offset = textOffsetWithin(td, range.startContainer, range.startOffset)
+      // ⚠️ 选区必须从 shadow 作用域读：Chrome 要走非标准的 shadowRoot.getSelection()，
+      // WebKit（Linux WebKitGTK / macOS）只能走 getComposedRanges —— 两者的
+      // window.getSelection() 都只会返回锚在宿主上的假 Range，读不到真实偏移（详见 shadowSelection.ts）。
+      const snap = readShadowRange(shadow)
       const len = (td.textContent ?? '').length
-      return key === 'ArrowLeft' ? offset === 0 : offset === len
+      const info = snap && {
+        offset: textOffsetWithin(td, snap.startContainer, snap.startOffset),
+        collapsed: snap.collapsed,
+        inside: td.contains(snap.startContainer),
+      }
+      return caretAtEdgeFromSnapshot(info, key as 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight', len)
     }
 
     /**
@@ -2046,15 +2026,9 @@ class EditableTableWidget extends WidgetType {
       const node = td.firstChild
       if (!node || node.nodeType !== Node.TEXT_NODE) return
       const text = node as Text
-      const range = document.createRange()
       const from = Math.min(p.focus.selectFrom, text.length)
       const to = Math.min(p.focus.selectTo, text.length)
-      range.setStart(text, from)
-      range.setEnd(text, to)
-      const shadowSel = (shadow as ShadowRoot & { getSelection?: () => Selection | null }).getSelection?.()
-      const sel = shadowSel ?? window.getSelection()
-      sel?.removeAllRanges()
-      sel?.addRange(range)
+      setShadowRange(shadow, text, from, text, to)
     }
 
     // 两个时机都试：

@@ -46,6 +46,35 @@ export function enterTarget(r: number, c: number, rowCount: number): CellTarget 
   return { r: rowCount, c, addRow: true }
 }
 
+/** 判断「该不该切格」所需的光标信息（DOM 侧只负责填充，判定逻辑留在本文件便于测试） */
+export interface CaretEdgeInfo {
+  /** 光标在单元格纯文本里的偏移 */
+  offset: number
+  /** 选区是否折叠（有文本选区时方向键应先收起选区，不切格） */
+  collapsed: boolean
+  /** 选区端点是否都落在本单元格内 */
+  inside: boolean
+}
+
+/**
+ * 方向键是否位于单元格文本边界。
+ *
+ * 单元格是单行文本，上下方向键没有「行内移动」的语义，直接切格；
+ * 左右仍要求位于文本首/尾，否则单元格内没法移动光标。
+ *
+ * `info` 为 null 表示读不到 shadow 里的选区（老实现在 WebKit 上就是这种情况），
+ * 一律按「不在边界」处理，避免用宿主上的假 Range 算出偏移 0 而误切格。
+ */
+export function caretAtEdge(
+  info: CaretEdgeInfo | null,
+  key: 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight',
+  textLength: number,
+): boolean {
+  if (!info || !info.collapsed || !info.inside) return false
+  if (key === 'ArrowUp' || key === 'ArrowDown') return true
+  return key === 'ArrowLeft' ? info.offset === 0 : info.offset === textLength
+}
+
 /**
  * 方向键的目标单元格（不做边界判定，越界返回 null）。
  * 是否「该切格」由 widget 侧根据光标是否位于文本边界决定：
