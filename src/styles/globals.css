@@ -520,10 +520,23 @@ a {
   user-select: none;
   vertical-align: middle;
   cursor: default;
+  /* 胶囊永不内部换行：.ai-chat-editor 是 white-space: pre-wrap，选中文本里的换行
+     会把胶囊撑成多行（首行短的选段最明显）。超宽交给下面的 max-width + 省略号。 */
+  white-space: nowrap;
+  flex-wrap: nowrap;
+  max-width: min(100%, 240px);
+  box-sizing: border-box;
 }
 .skill-tag-icon {
   font-size: 0.95em;
   flex-shrink: 0;
+}
+/* 名称是可压缩的那一段：min-width 归零后才能把省略号显示出来 */
+.skill-tag-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .skill-tag-x {
   font-size: 0.85em;

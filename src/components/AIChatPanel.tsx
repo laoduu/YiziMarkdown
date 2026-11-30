@@ -7,6 +7,7 @@ import { invokeTauriOrThrow } from '../lib/tauri'
 import { writeClipboardText } from '../lib/clipboard'
 import { loadSkills, loadSkillPrompt, type Skill } from '../lib/ai-skills'
 import { SKILLS_CHANGED_EVENT } from '../lib/skillsAdmin'
+import { capsuleLabel } from '../lib/capsuleLabel'
 import SkillIcon from './SkillIcon'
 import { useI18n } from '../i18n'
 
@@ -237,10 +238,8 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
           capsuleTextMap.current.set(capsuleId, aiPendingAction.selectedText)
           textCapsule.innerHTML =
             '<span class="skill-tag-icon">📄</span><span class="skill-tag-name"></span><span class="skill-tag-x">✕</span>'
-          const displayName = aiPendingAction.selectedText.length > 20
-            ? aiPendingAction.selectedText.slice(0, 20) + '…'
-            : aiPendingAction.selectedText
-          ;(textCapsule.querySelector('.skill-tag-name') as HTMLElement).textContent = displayName
+          ;(textCapsule.querySelector('.skill-tag-name') as HTMLElement).textContent =
+            capsuleLabel(aiPendingAction.selectedText)
           ;(textCapsule.querySelector('.skill-tag-x') as HTMLElement).addEventListener('click', () => textCapsule.remove())
           el.appendChild(textCapsule)
           const space1 = document.createTextNode('\u00A0')
@@ -285,10 +284,8 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
         capsuleTextMap.current.set(capsuleId, aiPendingAction.text)
         capsule.innerHTML =
           '<span class="skill-tag-icon">📄</span><span class="skill-tag-name"></span><span class="skill-tag-x">✕</span>'
-        const displayName = aiPendingAction.text.length > 20
-          ? aiPendingAction.text.slice(0, 20) + '…'
-          : aiPendingAction.text
-        ;(capsule.querySelector('.skill-tag-name') as HTMLElement).textContent = displayName
+        ;(capsule.querySelector('.skill-tag-name') as HTMLElement).textContent =
+          capsuleLabel(aiPendingAction.text)
         ;(capsule.querySelector('.skill-tag-x') as HTMLElement).addEventListener('click', () => capsule.remove())
         el.appendChild(capsule)
         const space = document.createTextNode('\u00A0')

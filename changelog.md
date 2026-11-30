@@ -57,6 +57,23 @@
 - 用 `dist/` 编译后的真实 CSS + 最小 DOM 在 WebKitGTK 与 Chromium 分别渲染：未进禅模式时工作区底色 233（暗角处 241）、纸张页 255、边框可见；加 `zen-mode` 后整行统一 255，边框与分层都消失，两引擎结果一致。
 - `tests/zenMode.test.ts` 新增断言锁住这两条规则（防止后续重构把「禅模式压平工作区」改掉）；`npm test` 795 项通过。
 
+### 对话输入区：文本胶囊强制单行 + 超宽省略（2026-12-01）
+
+**问题**
+- 划词「添加到对话」插入的文本胶囊，如果选中文本首行很短（后面跟空行或长段落），胶囊内部会换行，把胶囊撑成多行、顶高整个输入区。
+
+**原因**
+- 胶囊渲染在 `.ai-chat-editor` 里，那个容器是 `white-space: pre-wrap`；胶囊文案直接取选中文本前 20 个字符，其中的 `\n` 在胶囊内部变成真换行。
+- 胶囊是 `inline-flex`，既没有 `nowrap` 也没有宽度上限，名称 span 默认可换行、可被压到任意窄。
+
+**实现**
+- 新增 `src/lib/capsuleLabel.ts`：把连续空白（换行 / 制表符 / 缩进）压成单个空格，再截到 60 字符 —— 完整文本仍存在 `capsuleTextMap` 里，hover 预览气泡不受影响。
+- CSS：`.skill-tag` 加 `white-space: nowrap`、`flex-wrap: nowrap`、`max-width: min(100%, 240px)`、`box-sizing: border-box`；`.skill-tag-name` 加 `min-width: 0` + `overflow: hidden` + `text-overflow: ellipsis`，超宽即省略号。
+
+**验证**
+- 用 `dist/` 编译后的 CSS 在 WebKitGTK 与 Chromium 渲染：长文本胶囊宽度正好 240px、高度 24px（单行），名称 `scrollWidth 504 > clientWidth 191`（省略号生效）；容器缩到 180px 时胶囊跟着缩到 150px、仍单行；短技能名不受影响（无省略号）。
+- 新增 `tests/capsuleLabel.test.ts` 4 组断言（压平空白 / 空串 / 截断 / 截断后无换行），`npm test` 799 项通过。
+
 ## v0.4.6
 
 > **2026-11-30 发布**。用户向说明见 `docs/changelog/CHANGELOG-V0.4.6.md`。
