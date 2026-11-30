@@ -101,7 +101,12 @@
     "fileAssociations": [
       {
         "ext": [
-          "md"
+          "md",
+          "markdown",
+          "mdown",
+          "mkd",
+          "mkdn",
+          "mdwn"
         ],
         "name": "Markdown File",
         "description": "Markdown Document",

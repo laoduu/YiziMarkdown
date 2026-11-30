@@ -118,7 +118,7 @@ const openFileDialog = async (): Promise<OpenDialogResult | null> => {
   return new Promise((resolve) => {
     const input = document.createElement('input')
     input.type = 'file'
-    input.accept = '.md,.markdown,.txt,.epub'
+    input.accept = '.md,.markdown,.mdown,.mkd,.mkdn,.mdwn,.txt,.epub'
     input.style.display = 'none'
 
     input.onchange = (e) => {
@@ -485,6 +485,30 @@ function App() {
   useEffect(() => {
     document.documentElement.classList.toggle('toc-frame-off', !tocFrame)
   }, [tocFrame])
+
+  // 文件关联自愈：用户开过「默认编辑器 / 默认阅读器」时，每次升级到新版本重放一次注册。
+  //
+  // 为什么需要：系统里的关联并不总是跨版本稳定 —— AppImage 换文件名后 desktop 条目 ID 变、
+  // 便携版换目录后注册表里的 exe 路径失效、安装器也可能重写关联。判断依据是版本号
+  // （assocAppliedVersion），只在「换过版本」时动作一次，不会每次都抢系统默认。
+  useEffect(() => {
+    const { assocMarkdown, assocEpub, assocAppliedVersion, updateSettings } = useSettingsStore.getState()
+    if (!assocMarkdown && !assocEpub) return
+    let alive = true
+    ;(async () => {
+      const version = await invokeTauri<string>('get_app_version')
+      if (!alive || !version || version === assocAppliedVersion) return
+      try {
+        if (assocMarkdown) await invokeTauriOrThrow<boolean>('associate_md_files')
+        if (assocEpub) await invokeTauriOrThrow<boolean>('associate_epub_files')
+        updateSettings({ assocAppliedVersion: version })
+      } catch (e) {
+        // 失败（例如 Linux 上还没安装 desktop 条目）留到下次启动再试，不打扰用户
+        console.warn('[file-assoc] re-apply failed:', e)
+      }
+    })()
+    return () => { alive = false }
+  }, [])
 
   // 自动保存（仅已保存过的文件）
   const activeTab = useEditorStore(s => s.tabs.find(t => t.id === s.activeTabId) ?? null)

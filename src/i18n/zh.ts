@@ -229,7 +229,7 @@ export const zh = {
     // 通用
     fileAssoc: '文件关联',
     setDefaultEditor: '设为默认 Markdown 编辑器',
-    setDefaultEditorHint: '将 .md 文件关联到 YiziMarkdown，双击即可打开',
+    setDefaultEditorHint: '将 .md / .markdown / .mkd 等 Markdown 文件关联到 YiziMarkdown，双击即可打开',
     processing: '处理中...',
     isDefault: '已设为默认',
     notAssociated: '未关联',

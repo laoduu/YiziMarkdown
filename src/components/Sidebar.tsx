@@ -49,7 +49,8 @@ interface FileNode {
   loaded?: boolean
 }
 
-const MARKDOWN_EXTS = ['.md', '.markdown', '.txt', '.epub']
+// 侧栏只列这些后缀。Markdown 一系与文件关联清单保持一致（.md/.markdown/.mdown/.mkd/.mkdn/.mdwn）
+const MARKDOWN_EXTS = ['.md', '.markdown', '.mdown', '.mkd', '.mkdn', '.mdwn', '.txt', '.epub']
 
 function isMarkdownFile(name: string): boolean {
   const lower = name.toLowerCase()
@@ -288,7 +289,7 @@ export default function Sidebar({ visible, currentFile, currentFolder, content, 
       if (dialog.kind === 'newFile') {
         if (!name) throw new Error(t('sidebar.namePlaceholder'))
         // 不带已知后缀时自动补 .md
-        const fileName = /\.(md|markdown|txt)$/i.test(name) ? name : `${name}.md`
+        const fileName = MARKDOWN_EXTS.some((ext) => name.toLowerCase().endsWith(ext)) ? name : `${name}.md`
         await invokeTauriOrThrow('save_file', { path: joinLocalPath(currentFolder, fileName), content: '' })
       } else if (dialog.kind === 'newFolder') {
         if (!name) throw new Error(t('cloud.folderNamePlaceholder'))

@@ -211,6 +211,12 @@ function GeneralSettings() {
       // 以实际系统状态为准：命令返回的是「操作成功」，不是「当前是默认」
       const actual = await invokeTauriOrThrow<boolean>('is_md_associated')
       setIsDefaultEditor(actual === true)
+      // 记住意图：下次升级到这个应用的新版本时自动重放一次注册（见 App.tsx）
+      store.setField('assocMarkdown', actual === true)
+      if (actual === true) {
+        const version = await invokeTauri<string>('get_app_version')
+        if (version) store.setField('assocAppliedVersion', version)
+      }
     } catch (e) {
       console.error('File association failed:', e)
       setAssocError(String(e))
@@ -229,6 +235,11 @@ function GeneralSettings() {
       }
       const actual = await invokeTauriOrThrow<boolean>('is_epub_associated')
       setIsDefaultEpubReader(actual === true)
+      store.setField('assocEpub', actual === true)
+      if (actual === true) {
+        const version = await invokeTauri<string>('get_app_version')
+        if (version) store.setField('assocAppliedVersion', version)
+      }
     } catch (e) {
       console.error('EPUB file association failed:', e)
       setAssocError(String(e))

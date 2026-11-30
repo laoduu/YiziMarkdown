@@ -203,6 +203,15 @@ export interface SettingsState {
    *  跳过 0.3.5 不影响 0.3.6 的提示；清单版本相同也不会反复打扰 */
   skippedUpdateVersion: string
 
+  // 文件关联（v0.4.7）
+  /** 用户开过「Markdown 默认编辑器」：跨版本记住意图，升级后据此自动重放一次注册 */
+  assocMarkdown: boolean
+  /** 用户开过「EPUB 默认阅读器」：同上 */
+  assocEpub: boolean
+  /** 上次成功注册关联的应用版本。与当前版本不一致时，启动后重放一次
+   *  （覆盖 AppImage 换文件名 / 便携版换目录 / 安装器重写注册表导致的失效） */
+  assocAppliedVersion: string
+
   // PPTX 导出（v0.4.0）
   /** 「PPTX 导出说明」首次提示是否已读：只在第一次打开导出弹窗时展示 */
   pptxExportHintSeen: boolean
@@ -357,6 +366,11 @@ export const useSettingsStore = create<SettingsState>()(
       autoCheckUpdate: true,
       skippedUpdateVersion: '',
 
+      // 文件关联（v0.4.7）：默认不接管系统默认程序；没注册过任何版本
+      assocMarkdown: false,
+      assocEpub: false,
+      assocAppliedVersion: '',
+
       // PPTX 导出（v0.4.0）：首次提示未读；默认写备注与页脚；超页默认「警告并列出页码」
       pptxExportHintSeen: false,
       pptxIncludeNotes: true,
@@ -421,7 +435,9 @@ export const useSettingsStore = create<SettingsState>()(
       // v25: PPTX 导出范围持久化 —— 新增 pptxRangeMode / pptxRangeStart / pptxRangeEnd
       // v26: 划词格式条 —— 新增 selectionBarMode（工具条/格式条）与 selectionFormats
       // v27: 文档内 AI 快捷键去掉 Ctrl+Enter（与「发送」的惯性语义冲突），历史值迁移为双击 Ctrl
-      version: 31,
+      // v32: 文件关联跨版本记忆 —— 新增 assocMarkdown / assocEpub / assocAppliedVersion，
+      //      升级后据此自动重放注册（AppImage 换文件名、便携版换目录都会让系统关联失效）
+      version: 32,
       migrate: (persisted: unknown) => {
         // 自动迁移旧字体栈到 MiSans 方案
         const oldFont = "'DengXian', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif"
@@ -551,6 +567,11 @@ export const useSettingsStore = create<SettingsState>()(
           // v31：苔原（tundra）与自然风辨识度不足，移出预设；存档回退自然风。
           if (state.currentTheme === 'tundra') state.currentTheme = 'nature'
           if (state.customCssBase === 'tundra') state.customCssBase = 'nature'
+          // v32：文件关联的跨版本记忆。存量存档没有这三个键 ⇒ 补默认值
+          // （默认不接管系统默认程序，也不会因为缺键而在启动时误注册）。
+          if (typeof state.assocMarkdown !== 'boolean') state.assocMarkdown = false
+          if (typeof state.assocEpub !== 'boolean') state.assocEpub = false
+          if (typeof state.assocAppliedVersion !== 'string') state.assocAppliedVersion = ''
           // v14：PPTX 导出。存量存档没有这四个键 ⇒ 补默认值。
           // 超页策略只认枚举值（手改 localStorage 写入非法值会让分段按钮全灭）。
           if (typeof state.pptxExportHintSeen !== 'boolean') state.pptxExportHintSeen = false

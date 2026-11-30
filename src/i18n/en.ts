@@ -229,7 +229,7 @@ export const en = {
     // 通用
     fileAssoc: 'File Association',
     setDefaultEditor: 'Set as default Markdown editor',
-    setDefaultEditorHint: 'Associate .md files with YiziMarkdown so they open on double-click',
+    setDefaultEditorHint: 'Associate .md / .markdown / .mkd and other Markdown files with YiziMarkdown so they open on double-click',
     processing: 'Processing...',
     isDefault: 'Default',
     notAssociated: 'Not associated',

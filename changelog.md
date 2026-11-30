@@ -102,6 +102,28 @@
 **验证**
 - 用 `dist/` 编译后的 CSS 在 WebKitGTK 复刻同一套 DOM：760px 高的设置面板里，预览高度从 240px 变为 552.6px，底边距面板底部只剩 16.7px（滚动容器 12px + 区块底距 4px）；面板高度缩小时按 260px 最小高度回落为整页滚动。
 
+### 文件关联：跨版本持久化 + 扩展名补齐（2026-12-01）
+
+**问题**
+- 每次升级新版本都要重新在设置里关联一次 EPUB 阅读器 / Markdown 编辑器；另外关联只覆盖 `.md`，`.markdown` 等常见后缀不在清单里。
+
+**原因**
+- Linux：`xdg-mime default` 写的是 `~/.config/mimeapps.list`，文件本身跨版本保留；但 desktop 条目 ID 会随安装形态变化 —— AppImage 换文件名后集成出的 `.desktop` 名字变了，旧 ID 指向不存在的条目，关联看起来就「丢了」。deb 的安装路径稳定，不受影响。
+- Windows：注册表里存的是 `shell\open\command` 的**绝对 exe 路径**，便携版换目录 / 换文件名后旧路径失效；而 `is_*_associated` 只检查扩展名指向哪个 ProgID，看不出路径已陈旧，所以界面仍显示「已关联」。
+- 之前没有记住「用户开过关联」，升级后程序无从自动恢复。
+
+**实现**
+- 设置新增 `assocMarkdown` / `assocEpub` / `assocAppliedVersion`（settings v32）：开关生效后以当前版本记录意图。
+- 启动自愈：用户开过关联、且 `assocAppliedVersion` 与当前版本不同时，重放一次注册 —— 只在新版本第一次启动时动作，不会每次启动抢系统默认；失败静默，下次启动再试。
+- Windows `is_md_associated` / `is_epub_associated` 增加命令路径校验：注册的 exe 路径不是当前进程即视为未关联，自愈会把新路径写回去。
+- Markdown 扩展名从 `md` 补齐为 `md / markdown / mdown / mkd / mkdn / mdwn`，同步到 `tauri.conf.json`（安装包）、Windows 注册表循环、打开对话框、模板列表、侧栏过滤与文件选择框。
+- Linux 说明：shared-mime-info 只把 `.md / .markdown / .mkd` 映射到 `text/markdown`，其余后缀在该平台要等系统 MIME 支持才会生效；清单保留以保证跨平台一致。
+
+**验证**
+- 新增 `tests/fileAssociations.test.ts`：锁住安装包 / Windows 注册表 / 侧栏三处扩展名清单一致，并要求 `.md`、`.markdown` 不得缺席。
+- 本机复核：`~/.config/mimeapps.list` 的 `[Default Applications]` 中 `text/markdown` 与 `application/epub+zip` 均指向 `YiziMarkdown.desktop`；`/usr/share/applications/YiziMarkdown.desktop` 的 `MimeType` 同时含这两个类型。
+- `cargo check`、`tsc --noEmit`、`check:i18n`、`check:docs`、`npm test`（801 项）通过。
+
 ## v0.4.6
 
 > **2026-11-30 发布**。用户向说明见 `docs/changelog/CHANGELOG-V0.4.6.md`。
