@@ -1,9 +1,8 @@
 # 推送 v* 标签时自动构建并创建 GitHub Release（草稿）。
 #
-# 资产（5 个 + 1 份签名，v0.3.4 起不再发布 MSI）：
+# 资产（6 个，v0.3.4 起不再发布 MSI）：
 #   - YiziMarkdown_<ver>_x64-setup.exe     NSIS 安装包       （Windows 腿）
-#   - YiziMarkdown_<ver>_x64-setup.exe.sig minisign 签名     （Windows 腿，在线更新校验用）
-#   - latest.json                          在线更新清单      （Windows 腿，应用内更新端点）
+#   - latest.json                          在线更新清单      （Windows 腿，带「内部更新清单」标签）
 #   - YiziMarkdown_<ver>_x64-portable.zip  便携版            （Windows 腿，make-portable.ps1）
 #   - YiziMarkdown_<ver>_source.zip        源码包            （Windows 腿，git archive）
 #   - YiziMarkdown_<ver>_universal.dmg     macOS 通用 dmg    （macOS 腿）
@@ -243,3 +242,25 @@ jobs:
             --out .release_tmp/latest.json
           gh release upload "$RELEASE_TAG" .release_tmp/latest.json --clobber
           echo "::notice::latest.json 已上传；Release 仍是草稿，Publish 之后 /releases/latest 才会指向它"
+
+      # 签名已经内嵌在 latest.json 的 signature 字段里，.sig 只是构建中间产物；
+      # 从 Release 附件中清掉，避免普通用户误下载。顺带给清单加「无需下载」标签。
+      - name: Hide updater internals from release assets
+        if: matrix.platform == 'windows-latest'
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name' |
+            while IFS= read -r name; do
+              case "$name" in
+                *.sig) gh release delete-asset "$RELEASE_TAG" "$name" -y ;;
+              esac
+            done
+          asset_id=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${RELEASE_TAG}" \
+            --jq '.assets[] | select(.name == "latest.json") | .id')
+          test -n "$asset_id" || { echo "::error::找不到 latest.json 附件"; exit 1; }
+          gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/assets/${asset_id}" \
+            -f label='内部更新清单 · 无需下载' >/dev/null
+          echo "::notice::已移除 .sig 附件，并为 latest.json 加上内部更新清单标签"
