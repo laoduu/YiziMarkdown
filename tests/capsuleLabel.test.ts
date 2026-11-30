@@ -9,9 +9,10 @@ import assert from 'node:assert/strict'
 import { capsuleLabel } from '../src/lib/capsuleLabel.ts'
 
 test('换行 / 制表符 / 连续空格压成单个空格', () => {
-  assert.equal(capsuleLabel('# 标题\n\n正文第一段'), '# 标题 正文第一段')
-  assert.equal(capsuleLabel('a\t\tb   c'), 'a b c')
-  assert.equal(capsuleLabel('  \n  前导与尾随  \n '), '前导与尾随')
+  const flat = (s: string) => capsuleLabel(s, 100)
+  assert.equal(flat('# 标题\n\n正文第一段'), '# 标题 正文第一段')
+  assert.equal(flat('a\t\tb   c'), 'a b c')
+  assert.equal(flat('  \n  前导与尾随  \n '), '前导与尾随')
 })
 
 test('空内容返回空串（不留一个孤立空格）', () => {
@@ -19,11 +20,12 @@ test('空内容返回空串（不留一个孤立空格）', () => {
   assert.equal(capsuleLabel('   \n\t '), '')
 })
 
-test('超过上限时按压平后的文本截断并加省略号', () => {
+test('超过上限时按压平后的文本截断并加省略号（默认 8 字符）', () => {
   const long = 'x'.repeat(80)
   const out = capsuleLabel(long)
-  assert.equal(out, 'x'.repeat(60) + '…')
+  assert.equal(out, 'x'.repeat(8) + '…')
   assert.equal(capsuleLabel('短文本'), '短文本')
+  assert.equal(capsuleLabel('一二三四五六七八九十'), '一二三四五六七八…')
   assert.equal(capsuleLabel(long, 5), 'xxxxx…')
 })
 

@@ -67,12 +67,27 @@
 - 胶囊是 `inline-flex`，既没有 `nowrap` 也没有宽度上限，名称 span 默认可换行、可被压到任意窄。
 
 **实现**
-- 新增 `src/lib/capsuleLabel.ts`：把连续空白（换行 / 制表符 / 缩进）压成单个空格，再截到 60 字符 —— 完整文本仍存在 `capsuleTextMap` 里，hover 预览气泡不受影响。
+- 新增 `src/lib/capsuleLabel.ts`：把连续空白（换行 / 制表符 / 缩进）压成单个空格，再截到 8 个字符 —— 完整文本仍存在 `capsuleTextMap` 里，hover 预览气泡不受影响。
 - CSS：`.skill-tag` 加 `white-space: nowrap`、`flex-wrap: nowrap`、`max-width: min(100%, 240px)`、`box-sizing: border-box`；`.skill-tag-name` 加 `min-width: 0` + `overflow: hidden` + `text-overflow: ellipsis`，超宽即省略号。
 
 **验证**
 - 用 `dist/` 编译后的 CSS 在 WebKitGTK 与 Chromium 渲染：长文本胶囊宽度正好 240px、高度 24px（单行），名称 `scrollWidth 504 > clientWidth 191`（省略号生效）；容器缩到 180px 时胶囊跟着缩到 150px、仍单行；短技能名不受影响（无省略号）。
 - 新增 `tests/capsuleLabel.test.ts` 4 组断言（压平空白 / 空串 / 截断 / 截断后无换行），`npm test` 799 项通过。
+
+### 对话输入区：胶囊不再从第二行开始（2026-12-01）
+
+**问题**
+- 往对话输入区添加文本胶囊时，首行空着，胶囊从第二行排起。
+
+**原因**
+- contenteditable 里把文字删干净后，浏览器会留下一个 `<br>`（WebKit 与 Chromium 都如此）。胶囊直接 `appendChild` 就落在它后面 ⇒ 第一行只剩一个光标。
+- 上一版之前胶囊本身会换成多行，这个空行不明显；胶囊压成单行后，这行残留就显形了。
+
+**实现**
+- 新增 `resetEmptyEditor`：插入胶囊前，若输入区既没有真实文字（忽略 NBSP 与空白）也没有任何胶囊，先清空残留节点再插入；有文字或已有胶囊时完全不动。
+
+**验证**
+- WebKitGTK + Chromium 实测：残留 `<br>` 时旧逻辑胶囊 `top = 39`（第二行），清理后 `top = 13`（第一行）；输入区有文字时不清空、文字保留。
 
 ## v0.4.6
 
