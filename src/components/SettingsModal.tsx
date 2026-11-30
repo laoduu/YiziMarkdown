@@ -128,11 +128,11 @@ const categories: Array<{ key: CategoryKey; labelKey: string; icon: React.ReactN
   { key: 'products', labelKey: 'settings.products', icon: <Boxes size={16} /> },
 ]
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({ title, children, fill = false }: { title: string; children: React.ReactNode; fill?: boolean }) {
   return (
-    <div className="mb-3">
+    <div className={fill ? 'flex-1 flex flex-col min-h-0' : 'mb-3'}>
       <h3 className="settings-section-title">{title}</h3>
-      <div className="px-5 pb-1 space-y-1">{children}</div>
+      <div className={fill ? 'px-5 pb-1 space-y-1 flex-1 flex flex-col min-h-0' : 'px-5 pb-1 space-y-1'}>{children}</div>
     </div>
   )
 }
@@ -1621,9 +1621,9 @@ function SkillsSettings() {
   }
 
   return (
-    <div className="settings-content-scroll">
-      <div className="space-y-4">
-        <Section title={t('settings.skills')}>
+    <div className="settings-content-scroll flex flex-col min-h-0">
+      <div className="space-y-4 flex-1 flex flex-col min-h-0">
+        <Section title={t('settings.skills')} fill={!editing}>
           <div className="flex items-center justify-between pb-2">
             <p className="text-[0.6875rem] text-[var(--sidebar-text)]">{t('settings.skillHint')}</p>
             <button onClick={beginNew} className="text-[0.6875rem] text-[var(--editor-accent)] hover:underline">
@@ -1769,8 +1769,8 @@ function SkillsSettings() {
               </div>
             </div>
           ) : (
-            <div className="flex gap-3">
-              <div className="w-56 border border-[var(--editor-border)] rounded-lg overflow-hidden bg-[var(--editor-surface)]" style={{ maxHeight: '320px', overflowY: 'auto' }}>
+            <div className="flex gap-3 flex-1 min-h-0" style={{ minHeight: 260 }}>
+              <div className="w-56 border border-[var(--editor-border)] rounded-lg overflow-y-auto bg-[var(--editor-surface)]">
                 {(manifest?.skills ?? []).map((skill) => (
                   <button
                     key={skill.id}
@@ -1789,7 +1789,7 @@ function SkillsSettings() {
                 )}
               </div>
 
-              <div className="flex-1 flex flex-col min-w-0">
+              <div className="flex-1 flex flex-col min-w-0 min-h-0">
                 {selected && (
                   <div className="flex items-center justify-end gap-1 mb-1 -mt-1">
                     <button onClick={beginEdit} className="text-[0.6875rem] text-[var(--editor-accent)] hover:underline px-2 py-1">{t('settings.edit')}</button>
@@ -1811,10 +1811,10 @@ function SkillsSettings() {
                       {selected.summary && <p className="text-[0.6875rem] text-[var(--sidebar-text)] mt-0.5">{selected.summary}</p>}
                       {selected.description && <p className="text-[0.6875rem] text-[var(--sidebar-text)] mt-1 whitespace-pre-wrap">{selected.description}</p>}
                     </div>
-                    <MarkdownEditPreview value={content} readOnly minHeight={240} />
+                    <MarkdownEditPreview value={content} readOnly fill />
                   </>
                 ) : (
-                  <div className="flex items-center justify-center h-36 text-xs text-[var(--sidebar-text)] border border-[var(--editor-border)] rounded-lg bg-[var(--editor-surface)]">{t('settings.selectSkillToEdit')}</div>
+                  <div className="flex-1 flex items-center justify-center text-xs text-[var(--sidebar-text)] border border-[var(--editor-border)] rounded-lg bg-[var(--editor-surface)]" style={{ minHeight: 144 }}>{t('settings.selectSkillToEdit')}</div>
                 )}
 
                 {selected && deleteOpen && (

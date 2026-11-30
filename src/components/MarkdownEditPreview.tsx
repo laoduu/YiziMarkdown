@@ -18,6 +18,8 @@ interface MarkdownEditPreviewProps {
   placeholder?: string
   /** 编辑区 / 预览区的最小高度（px） */
   minHeight?: number
+  /** 撑满父级剩余高度（父级需是 flex 列且有确定高度）；Skill 管理用它铺到面板底部 */
+  fill?: boolean
 }
 
 export default function MarkdownEditPreview({
@@ -26,6 +28,7 @@ export default function MarkdownEditPreview({
   readOnly = false,
   placeholder,
   minHeight = 240,
+  fill = false,
 }: MarkdownEditPreviewProps) {
   const { t } = useI18n()
   const currentTheme = useSettingsStore((s) => s.currentTheme)
@@ -40,8 +43,10 @@ export default function MarkdownEditPreview({
     <div
       className={`settings-md-preview editor-content prose max-w-none theme-${currentTheme} overflow-x-hidden overflow-y-auto`}
       style={{
-        minHeight,
-        maxHeight: minHeight,
+        // fill 模式下高度交给 flex 决定：min/max 归零，否则会被固定高度钉死
+        minHeight: fill ? 0 : minHeight,
+        maxHeight: fill ? undefined : minHeight,
+        flex: fill ? '1 1 0%' : undefined,
         padding: '10px 12px',
         fontSize: '0.8125rem',
         lineHeight: 1.6,
@@ -55,10 +60,16 @@ export default function MarkdownEditPreview({
     />
   )
 
-  if (readOnly) return <div className="min-w-0">{preview}</div>
+  if (readOnly) {
+    return (
+      <div className={fill ? 'min-w-0 flex-1 flex flex-col min-h-0' : 'min-w-0'}>
+        {preview}
+      </div>
+    )
+  }
 
   return (
-    <div className="min-w-0">
+    <div className={fill ? 'min-w-0 flex-1 flex flex-col min-h-0' : 'min-w-0'}>
       <div className="flex items-center justify-end gap-1 mb-1">
         {[
           { key: 'edit' as const, label: t('settings.edit'), icon: <Code size={12} /> },
@@ -90,7 +101,7 @@ export default function MarkdownEditPreview({
           onChange={(e) => onChange?.(e.target.value)}
           placeholder={placeholder}
           className="settings-textarea font-mono"
-          style={{ minHeight, height: minHeight }}
+          style={fill ? { minHeight: 0, flex: '1 1 0%' } : { minHeight, height: minHeight }}
         />
       )}
     </div>
