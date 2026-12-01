@@ -26,12 +26,16 @@ interface WindowStateStore {
   fullscreen: boolean
   /** 当前是否原生最大化 */
   maximized: boolean
+  /** 是否处于 macOS「简易全屏」（pre-Lion 全屏：铺满屏幕并自动隐藏菜单栏/程序坞） */
+  simpleFullscreen: boolean
   /** 进入全屏前的快照；退出全屏时消费（消费后置 null，保证幂等） */
   preFullscreen: PreFullscreenSnapshot | null
   /** 从 DOM + 原生刷新状态；检测到「全屏 → 非全屏」转移时消费快照并还原 */
   refresh: () => Promise<void>
   /** 进入全屏前拍快照（幂等：已有快照则保留最早的） */
   snapshotForFullscreen: () => Promise<void>
+  /** 标记简易全屏状态（macOS 的 pre-Lion 全屏，不体现在原生 is_fullscreen 里） */
+  setSimpleFullscreen: (on: boolean) => void
 }
 
 const getInternals = (): { invoke: (cmd: string, args?: Record<string, unknown>) => Promise<unknown>; label: string } | null => {
@@ -56,6 +60,7 @@ async function nativeIsMaximized(): Promise<boolean> {
 export const useWindowStateStore = create<WindowStateStore>((set, get) => ({
   fullscreen: false,
   maximized: false,
+  simpleFullscreen: false,
   preFullscreen: null,
 
   refresh: async () => {
@@ -65,7 +70,7 @@ export const useWindowStateStore = create<WindowStateStore>((set, get) => ({
       nativeIsFullscreen(),
       nativeIsMaximized(),
     ])
-    const fsNow = domFs || natFs
+    const fsNow = domFs || natFs || get().simpleFullscreen
     const wasFullscreen = get().fullscreen
     set({ fullscreen: fsNow, maximized: maxed })
     // 「全屏 → 非全屏」转移：消费快照，还原进入前的窗口状态。
@@ -88,10 +93,16 @@ export const useWindowStateStore = create<WindowStateStore>((set, get) => ({
     }
   },
 
+  setSimpleFullscreen: (on) => set({ simpleFullscreen: on }),
+
   snapshotForFullscreen: async () => {
     if (get().preFullscreen) return // 幂等：保留最早快照（叠加进入场景）
-    const [maxed, fs] = await Promise.all([nativeIsMaximized(), nativeIsFullscreen()])
-    set({ preFullscreen: { maximized: maxed, fullscreen: fs } })
+    const [maxed, natFs] = await Promise.all([nativeIsMaximized(), nativeIsFullscreen()])
+    // 全屏状态取并集：Windows/Linux 的「全屏」是 HTML5 全屏，原生 is_fullscreen 不置位。
+    // 只看原生的话，从 HTML5 全屏窗口进入演示会被误判成「普通窗口」，
+    // 退出时就会把全屏一起退掉（应保持全屏）。
+    const domFs = typeof document !== 'undefined' && !!document.fullscreenElement
+    set({ preFullscreen: { maximized: maxed, fullscreen: natFs || domFs || get().simpleFullscreen } })
   },
 }))
 

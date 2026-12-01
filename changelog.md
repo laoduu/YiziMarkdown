@@ -352,6 +352,101 @@
   下线项仍保留 i18n 键。
 - `npm test` 819 项、`tsc --noEmit`、`npm run build`（含 i18n 门禁）通过。
 
+### 演示模式：macOS 进出演示的窗口状态不对（2026-12-01）
+
+**问题**
+- 演示模式在 macOS 上进出逻辑不对：
+  - 从普通小窗口进入演示 → 期望全屏演示、退出回原窗口；
+  - 从全屏窗口进入演示 → 期望保持全屏、退出仍回全屏窗口。
+  Windows / Linux 符合上述行为，macOS 不符合（实际表现：进入演示后仍是小窗口；
+  中途试过「铺满屏幕」的伪全屏，结果是先显示演示层、停顿一段才慢慢放大，而且菜单栏/程序坞还在）。
+
+**原因（两条 macOS 硬限制）**
+1. **WKWebView 不支持 HTML5 元素全屏**：实测 macOS 12 的 WKWebView 里
+   `document.documentElement.requestFullscreen` 是 `undefined`。Windows/Linux 的「全屏」一直走 HTML5，
+   所以在 mac 上从来没生效过。
+2. **无边框窗口的原生全屏不可靠**：本应用窗口是 `decorations: false`。AppKit 实测 borderless
+   （styleMask=0 或仅 resizable）窗口 `toggleFullScreen` 前后 styleMask / frame 都不变；
+   tao 虽然会在切换前临时补 `Titled | Resizable` 掩码，实测这台机器上仍未真正进入全屏，
+   而且 tao 的 `is_fullscreen` 是共享状态、动画开始前就报 true，不能拿它判断。
+3. 退出逻辑：`requestExit()` 一律 `exitFullscreen()`；快照的 `fullscreen` 只查原生，
+   漏掉 Windows/Linux 的 HTML5 全屏。
+
+**成熟方案（本次采用）**
+- 用 Tauri v2 内置的 **`set_simple_fullscreen`**（tao 的 "pre-Lion fullscreen"）：
+  - 进入：记住窗口 frame → 隐藏标题栏 → 把 frame 设为屏幕大小 → 通过
+    `NSApplication.presentationOptions` 设 `AutoHideMenuBar | AutoHideDock`（菜单栏、程序坞自动隐藏）；
+  - 退出：还原 frame 与 presentationOptions。
+  - 没有系统原生全屏那段 Space 切换动画（不会「先卡一下再放大」），也不需要窗口带标题栏，
+    正好适配无边框窗口。参考：Tauri v2 `Window.setSimpleFullscreen`（pre-Lion fullscreen）、
+    tauri#15823（borderless macOS 窗口全屏问题）。
+- 只在 macOS 走这条路；Windows / Linux 保持 HTML5 全屏。权限补 `core:window:allow-set-simple-fullscreen`。
+- 退出语义：进入前是全屏 ⇒ 只关覆盖层、保持全屏；否则退出全屏还原窗口。
+  快照的 `fullscreen` 改为 DOM ∪ 原生 ∪ 简易全屏并集。
+- `windowStateStore` 增加 `simpleFullscreen` 标记，`isFullscreenActive()` 与演示的
+  「全屏丢失」检测都把它算作全屏（否则简易全屏引起的 resize 会被误判成退出）。
+- 卸载清理按挂载序号延迟执行，避让 StrictMode 双挂载。
+
+**验证**
+- AppKit 实测：borderless / resizable-only 窗口 `toggleFullScreen` 无效；titled+resizable 有效。
+- WKWebView 实测：`requestFullscreen` 为 `undefined`。
+- `npm test` 823 项通过（含 `tests/fullscreenPolicy.test.ts`）、`tsc --noEmit`、`npm run build`、`cargo check` 通过。
+- macOS 真机待复核：小窗→演示（应立即铺满、菜单栏/程序坞收起）→退出回原尺寸；
+  全屏→演示→退出仍全屏；演示中按 F；Esc 退出。
+
+### 演示模式：macOS 方向键不翻页 + 进入时的卡顿（2026-12-01）
+
+**问题**
+- macOS 上演示模式里滚轮能翻页，方向键（← →）完全没反应。
+- 点「演示」后会先显示演示层、停顿一下，窗口才开始变成全屏。
+
+**原因**
+- 方向键：演示覆盖层本身不可聚焦，键盘焦点仍留在下面的 CodeMirror 里；再加上
+  `set_simple_fullscreen` 会改窗口样式掩码（去掉 titled），WKWebView 有概率丢掉
+  第一响应者 —— 表现就是「鼠标事件（滚轮/点击）正常、键盘事件收不到」。
+- 卡顿：进入演示时先 `setIsSlideshow(true)` 渲染整副 deck，挂载后的 effect 才去调全屏；
+  而全屏前还要等下 `get_platform` 的 IPC 结果。窗口放大被排在渲染之后。
+
+**实现**
+- 覆盖层根节点 `tabIndex={-1}` 并 `focus()`：挂载时、全屏切换完成后再各收一次焦点
+  （320ms 兜底一次）；CSS 去掉焦点框。
+- `set_simple_fullscreen(true)` 之后显式 `plugin:window|set_focus` + `window.focus()`，
+  把第一响应者还给窗口与网页层。
+- 演示的 `keydown` 改到 **capture 阶段**监听：方向键等翻页键优先于下层编辑器 keymap，
+  避免焦点意外留在编辑器里时被 CodeMirror 先吃掉。
+- 进入演示的入口（开始/续播/指定页）改成**先 `enterFullscreen()`、再 `setIsSlideshow(true)`**：
+  窗口放大与 deck 渲染并行；重复调用幂等（快照幂等，已全屏时直接返回）。
+- `get_platform` 在 App 启动时预热（`prewarmFullscreenPlatform()`），不再占用点击后的关键路径。
+
+**验证**
+- `npm test` 823 项、`tsc --noEmit`、`npm run build` 通过。
+- macOS 真机待复核：进入演示应立刻铺满（菜单栏/程序坞收起）、方向键与滚轮都能翻页、
+  Esc 退出回原窗口。
+
+### 演示模式：左下角章节/页码被页面盖住，只在换页时闪现（2026-12-01）
+
+**问题**
+- 演示画面左下角的「当前章节 + 页码」平时看不见，只有在翻页动画过程中才会闪一下。
+
+**原因**
+- 页脚 `.ys-footer` 与进度条 `.ys-progress` 原本写在 `.ys-canvas` **内部**。画布带
+  `transform: translate(-50%,-50%) scale(...)`（按窗口缩放），而每一页 `.ys-slide` 是
+  `will-change: transform, opacity` 的合成层。
+- 在 WebKit（macOS）上，画布内的 `position: fixed` 元素会被页面合成层盖在下面：
+  静止时不绘制，只有在翻页导致页面层重绘的瞬间才偶然透出来 —— 与实测现象完全一致。
+- 用「把页脚临时涂成红色 + 截图数红像素」的方式验证：1680×924 视口下静止时
+  红像素 **0/1278**（完全没画出来）；把页脚移出画布后同一位置 **449/770**，连续三次
+  截图稳定可见。900×700 小视口下因为画布被缩小，偶发可见 —— 所以表现为「时有时无」。
+
+**实现**
+- 把 `.ys-footer` / `.ys-progress` 移出 `.ys-canvas`，与 HUD 同级挂在 `.yizi-slideshow` 下：
+  它们是**界面外壳**，本就不该跟着画布缩放，也不该参与页面的合成层排序。
+- 位置改为视口定位（`bottom: 14px; left: 24px`，与 HUD 的 16/24 对齐），字号不再随画布缩放。
+
+**验证**
+- 上述像素验证（移动前 0/1278 → 移动后 449/770，连续三次稳定）。
+- `npm test` 823 项、`tsc --noEmit`、`npm run build` 通过。
+
 ## v0.4.6
 
 > **2026-11-30 发布**。用户向说明见 `docs/changelog/CHANGELOG-V0.4.6.md`。

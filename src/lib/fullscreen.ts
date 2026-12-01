@@ -10,13 +10,70 @@
  * 「全屏 → 非全屏」转移钩子消费快照完成（按钮 / Esc / 演示卸载等所有
  * 退出路径都会经过该钩子）。
  */
-import { useWindowStateStore } from '../stores/windowStateStore'
+import { useWindowStateStore } from '../stores/windowStateStore.ts'
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/** 平台检测（缓存）：macOS 需要额外的全屏退路，见 enterFullscreen */
+type AppPlatform = 'macos' | 'windows' | 'linux' | 'other'
+let platformCache: Promise<AppPlatform> | null = null
+
+function getAppPlatform(): Promise<AppPlatform> {
+  if (!platformCache) {
+    platformCache = (async (): Promise<AppPlatform> => {
+      const internals = (window as any).__TAURI_INTERNALS__
+      if (!internals?.invoke) return 'other'
+      try {
+        const p = String(await internals.invoke('get_platform'))
+        return p === 'macos' || p === 'windows' || p === 'linux' ? p : 'other'
+      } catch {
+        return 'other'
+      }
+    })()
+  }
+  return platformCache
+}
+
+/** 启动时预热平台检测：把 `get_platform` 的 IPC 挪出「点演示」的关键路径 */
+export function prewarmFullscreenPlatform(): void {
+  void getAppPlatform()
+}
+
+/**
+ * 退出「全屏覆盖层」（演示 / 阅读）时是否应该保持全屏。
+ *
+ * 语义：进入覆盖层前窗口本来就是全屏（原生或 HTML5）⇒ 退出时只关覆盖层、不要退出全屏，
+ * 让用户回到「进入前的全屏窗口」；否则才走 exitFullscreen() 让系统还原窗口 frame。
+ *
+ * 为什么不能一律先退出再靠快照还原：macOS 的原生全屏进出各有一段 ~0.5s 的动画，
+ * 先退再进会看到「缩回窗口 → 又全屏」，中途还可能因为异步状态回读失败而停在小窗口。
+ */
+export function shouldKeepFullscreenOnExit(snap: { fullscreen: boolean } | null): boolean {
+  return !!snap?.fullscreen
+}
+
+/** 轮询等待原生全屏状态变成目标值（macOS 的全屏切换是 ~0.5s 的异步动画） */
+async function waitNativeFullscreen(
+  internals: { invoke: (cmd: string, args?: Record<string, unknown>) => Promise<unknown> } | null,
+  label: string,
+  want: boolean,
+  tries = 12,
+): Promise<boolean> {
+  if (!internals) return false
+  for (let i = 0; i < tries; i++) {
+    await sleep(100)
+    try {
+      const fs = !!(await internals.invoke('plugin:window|is_fullscreen', { label }))
+      if (fs === want) return true
+    } catch {}
+  }
+  return false
+}
 
 /** 当前是否处于全屏（HTML5 或原生）。
  *  HTML5 全屏时原生 is_fullscreen 不置位，必须先查 DOM 再查原生。 */
 export async function isFullscreenActive(): Promise<boolean> {
+  if (useWindowStateStore.getState().simpleFullscreen) return true
   if (document.fullscreenElement) return true
   try {
     const internals = (window as any).__TAURI_INTERNALS__
@@ -37,6 +94,27 @@ export async function enterFullscreen(): Promise<boolean> {
 
   // 必须在取消最大化之前拍快照（store 内部幂等，叠加进入时保留最早的快照）
   await useWindowStateStore.getState().snapshotForFullscreen()
+
+  // macOS：用系统级「简易全屏」（Tauri `set_simple_fullscreen`，即 pre-Lion 全屏）：
+  // 铺满屏幕 + 自动隐藏菜单栏和程序坞，没有系统原生全屏那段 Space 切换动画，
+  // 也不需要窗口有标题栏（本应用是 decorations:false 的无边框窗口）。
+  // 对比：WKWebView 不支持 HTML5 元素全屏（requestFullscreen 为 undefined）；
+  // 无边框窗口的原生 toggleFullScreen 也不可靠（tao 会临时补 titled 掩码，实测仍不生效）。
+  if ((await getAppPlatform()) === 'macos' && internals?.invoke) {
+    try {
+      await internals.invoke('plugin:window|set_simple_fullscreen', { label, value: true })
+      useWindowStateStore.getState().setSimpleFullscreen(true)
+      // 简易全屏会改窗口样式掩码（去掉 titled），有概率让 WKWebView 不是第一响应者：
+      // 表现就是「滚轮能翻页、方向键没反应」。这里把焦点还给窗口与网页层。
+      try { await internals.invoke('plugin:window|set_focus', { label }) } catch {}
+      try { window.focus() } catch {}
+      void useWindowStateStore.getState().refresh()
+      return true
+    } catch (e) {
+      console.warn('[fullscreen] macOS 简易全屏失败：', e)
+      return false
+    }
+  }
 
   // 最大化窗口优先走原生全屏：直接从最大化进入，不会先缩回普通窗口。
   // HTML5 fullscreen 从最大化触发只能覆盖 WebView 区域（假全屏），所以只有
@@ -115,6 +193,19 @@ export async function enterFullscreen(): Promise<boolean> {
 
 /** 退出全屏 */
 export async function exitFullscreen(): Promise<boolean> {
+  // macOS 简易全屏：交给 Tauri 还原窗口 frame 与菜单栏/程序坞
+  if (useWindowStateStore.getState().simpleFullscreen) {
+    try {
+      const internals = (window as any).__TAURI_INTERNALS__
+      const label = internals?.metadata?.currentWindow?.label || 'main'
+      if (internals?.invoke) {
+        await internals.invoke('plugin:window|set_simple_fullscreen', { label, value: false })
+      }
+    } catch {}
+    useWindowStateStore.getState().setSimpleFullscreen(false)
+    await useWindowStateStore.getState().refresh()
+    return true
+  }
   // 方法一：HTML5 Fullscreen
   try {
     if (document.fullscreenElement) {
@@ -133,8 +224,10 @@ export async function exitFullscreen(): Promise<boolean> {
     if (internals?.invoke) {
       const label = internals.metadata?.currentWindow?.label || 'main'
       await internals.invoke('plugin:window|set_fullscreen', { label, fullscreen: false })
-      await sleep(150)
-      if (!(await internals.invoke('plugin:window|is_fullscreen', { label }))) {
+      // macOS 的退出全屏同样是异步动画：轮询确认，别在窗口还在动画里就返回，
+      // 否则上层会以为「没退出」、或者窗口状态快照还原抢在动画中途执行。
+      const done = await waitNativeFullscreen(internals, label, false)
+      if (done || !(await internals.invoke('plugin:window|is_fullscreen', { label }))) {
         await useWindowStateStore.getState().refresh()
         return true
       }

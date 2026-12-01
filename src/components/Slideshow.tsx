@@ -8,7 +8,8 @@ import {
 } from '../lib/slideDeck'
 import { orderThemes } from '../lib/themeOrder'
 import { loadThemeCatalog } from '../lib/themeCatalog'
-import { enterFullscreen, exitFullscreen, toggleFullscreen } from '../lib/fullscreen'
+import { enterFullscreen, exitFullscreen, isFullscreenActive, shouldKeepFullscreenOnExit, toggleFullscreen } from '../lib/fullscreen'
+import { useWindowStateStore } from '../stores/windowStateStore'
 import { resolveLocalImageSrc } from '../lib/localImages'
 import { buildTiles, delayFor, impulseVars, tileTotalDuration, tileConfigFor, TILE_ANIM_IDS, TILE_VARIANTS, type SlideAnim } from '../lib/slideTiles'
 import {
@@ -153,7 +154,12 @@ export default function Slideshow({
   }, [])
 
   // 退出相关
+  const rootElRef = useRef<HTMLDivElement>(null)
   const exitingRef = useRef(false)
+  /** 进入演示前窗口本来就全屏：退出时保持全屏，别退（见 requestExit） */
+  const keepFullscreenRef = useRef(false)
+  /** 全屏挂载序号：StrictMode 双挂载时，只有「真正卸载」那一次才退出全屏 */
+  const fsEpochRef = useRef(0)
   const toggleIntentRef = useRef(false)
   const hadFullscreenRef = useRef(false)
 
@@ -479,12 +485,37 @@ export default function Slideshow({
     goTo(Math.max(h - 1, 0))
   }, [getFragments, REVEAL_ALL, fragmentsOn, goTo, h])
 
-  // 统一退出：退出全屏后关闭演示，回到打开前的编辑视图。
-  // 窗口状态还原（最大化/原生全屏）由 windowStateStore 的转移钩子消费共享快照完成
-  // （enterFullscreen 内部已拍快照），这里不再自管 savedWindowState。
+  // 把键盘焦点收进演示覆盖层。
+  // 焦点若留在下面的编辑器里，方向键会被 CodeMirror 当成光标移动；macOS 的简易全屏
+  // 切换窗口样式掩码时还可能让 WKWebView 丢掉第一响应者（表现为「滚轮能翻页、方向键没反应」）。
+  const focusOverlay = useCallback(() => {
+    try { rootElRef.current?.focus({ preventScroll: true }) } catch {}
+  }, [])
+  useEffect(() => {
+    focusOverlay()
+    // 简易全屏 / 原生全屏切换完成后焦点可能被系统拿走，补一次
+    const t = window.setTimeout(focusOverlay, 320)
+    return () => window.clearTimeout(t)
+  }, [focusOverlay])
+
+  // 统一退出：关掉演示覆盖层，并把窗口还原成「进入演示之前」的状态。
+  //
+  // 两种情况分开处理，不能一律 exitFullscreen()：
+  //   · 进入前是普通窗口 → 退出全屏，系统会把窗口 frame 还原；
+  //   · 进入前本来就是全屏 → 只关覆盖层、保持全屏。否则会先做一次「退出全屏」动画，
+  //     再靠 windowStateStore 的快照重新进全屏——macOS 上是两段原生全屏动画（各约 0.5s），
+  //     中间还会闪回窗口态，甚至因为异步状态回读失败而停在小窗口。
   const requestExit = useCallback(async () => {
     if (exitingRef.current) return
     exitingRef.current = true
+    const snap = useWindowStateStore.getState().preFullscreen
+    if (shouldKeepFullscreenOnExit(snap)) {
+      keepFullscreenRef.current = true
+      // 快照直接消费掉：保持全屏就不需要「退出后再还原」这套转移了
+      useWindowStateStore.setState({ preFullscreen: null })
+      onExit()
+      return
+    }
     await exitFullscreen()
     onExit()
   }, [onExit])
@@ -513,14 +544,8 @@ export default function Slideshow({
       e.preventDefault()
       toggleIntentRef.current = true
       toggleFullscreen().then(async () => {
-        try {
-          const tauri = (window as any).__TAURI_INTERNALS__
-          if (tauri?.invoke) {
-            const label = tauri.metadata?.currentWindow?.label || 'main'
-            const fs = await tauri.invoke('plugin:window|is_fullscreen', { label })
-            hadFullscreenRef.current = !!fs
-          }
-        } catch {}
+        // 统一用 isFullscreenActive：macOS 的「伪全屏」不体现在原生 is_fullscreen 里
+        hadFullscreenRef.current = await isFullscreenActive()
       }).finally(() => setTimeout(() => { toggleIntentRef.current = false }, 400))
       return
     }
@@ -545,9 +570,11 @@ export default function Slideshow({
     }
   }, [next, prev, slides.length, requestExit, showHelp, REVEAL_ALL, goTo, typeMenuOpen, animMenuOpen, themeMenuOpen, cur, notesPinned, interactionSuspended, tocOpen])
 
+  // capture 阶段监听：方向键等翻页键必须优先于下层编辑器 / 其它组件的 keymap 处理，
+  // 否则焦点意外留在编辑器里时会被 CodeMirror 先吃掉（表现为「方向键不翻页」）。
   useEffect(() => {
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
   }, [onKey])
 
   // 鼠标滚轮：内容可滚动时先滚内容，滚到上/下边界再翻页；翻页后短暂锁定防惯性连翻
@@ -612,9 +639,21 @@ export default function Slideshow({
     // 也不设置 hadFullscreenRef：窗口显示/全屏过程中会有 resize，原生全屏状态更新前
     // 可能被误判为「全屏丢失」而直接关窗；Esc 本身仍能正常退出。
     if (standalone) return
-    enterFullscreen().then((ok) => { if (ok) hadFullscreenRef.current = true })
-    return () => { exitFullscreen() }
-  }, [standalone])
+    const epoch = ++fsEpochRef.current
+    enterFullscreen().then((ok) => {
+      if (ok && fsEpochRef.current === epoch) hadFullscreenRef.current = true
+      // 全屏切换后再收一次焦点（系统可能把第一响应者换掉）
+      focusOverlay()
+    })
+    return () => {
+      if (keepFullscreenRef.current) return
+      // StrictMode 会把 effect 挂载两次：第一次清理时立刻退全屏，会把第二次刚进入的
+      // 全屏又关掉（macOS 原生全屏动画慢，现象更明显）。延后一拍，只有真正卸载才退。
+      window.setTimeout(() => {
+        if (fsEpochRef.current === epoch) void exitFullscreen()
+      }, 0)
+    }
+  }, [standalone, focusOverlay])
 
   // 鼠标活动检测：显示/隐藏退出按钮
   useEffect(() => {
@@ -637,11 +676,8 @@ export default function Slideshow({
     const onResize = async () => {
       if (exitingRef.current || toggleIntentRef.current || !hadFullscreenRef.current) return
       try {
-        const tauri = (window as any).__TAURI_INTERNALS__
-        if (!tauri?.invoke) return
-        const label = tauri.metadata?.currentWindow?.label || 'main'
-        const fs = await tauri.invoke('plugin:window|is_fullscreen', { label })
-        if (!fs) {
+        // 用统一口径：HTML5 全屏 / 原生全屏 / macOS 伪全屏都算「还在全屏」
+        if (!(await isFullscreenActive())) {
           hadFullscreenRef.current = false
           requestExit()
         }
@@ -854,7 +890,12 @@ export default function Slideshow({
   }, [h, fragTick, fragmentsOn, slides.length, onProgress])
 
   return (
-    <div className={`yizi-slideshow theme-${theme}${dark ? ' dark' : ''}${colStyleCls ? ` ${colStyleCls}` : ''}`} style={typographyVars as CSSProperties}>
+    <div
+      ref={rootElRef}
+      tabIndex={-1}
+      className={`yizi-slideshow theme-${theme}${dark ? ' dark' : ''}${colStyleCls ? ` ${colStyleCls}` : ''}`}
+      style={typographyVars as CSSProperties}
+    >
       {/* 退出按钮：鼠标活动时显示 */}
       <button
         className="ys-exit-btn"
@@ -910,14 +951,19 @@ export default function Slideshow({
         {flip && <div className="ys-flip-layer" ref={flipLayerRef} />}
       </div>
 
-      {/* 页脚：章节名 + 页码 + 进度条 */}
+        </div>
+      </div>
+
+      {/* 页脚：章节名 + 页码 + 进度条。
+          ⚠️ 必须放在 .ys-canvas 之外：画布有 transform（缩放）且页面是 will-change 合成层，
+          WebKit 上画布内的固定定位元素会被页面层盖住、只在翻页重绘时偶然透出来
+          （表现为「左下角章节目录平时看不见，换页时才闪一下」）。
+          放在画布外与 HUD 同级，属于界面外壳，也不该跟着画布缩放。 */}
       <div className="ys-footer">
         <span className="ys-chapter">{chapter}</span>
         <span className="ys-pos">{total === 0 ? 0 : h + 1} / {total}</span>
       </div>
       <div className="ys-progress" style={{ width: `${total ? ((h + 1) / total) * 100 : 0}%` }} />
-        </div>
-      </div>
 
       {/* HUD */}
       <div className="ys-hud">

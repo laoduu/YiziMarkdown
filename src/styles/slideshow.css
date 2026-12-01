@@ -5,6 +5,8 @@
   position: fixed;
   inset: 0;
   z-index: 10000;
+  /* 根节点可编程聚焦（收键盘焦点，避免方向键被下层编辑器吃掉）；不要画焦点框 */
+  outline: none;
   /* 背景即主题背景色：全程只有主题色，动画不引入任何外来颜色 */
   background: var(--editor-bg, #ffffff);
   color: var(--editor-text, #1f2937);

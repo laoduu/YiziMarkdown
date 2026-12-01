@@ -43,6 +43,7 @@ import { ensureCoreRenderers } from './renderers/index'
 import { useI18n, translate, getCurrentLang, type Language } from './i18n'
 import { refreshThemeCursorVars } from './lib/themeCursor'
 import { prepareThemeStyles, commitThemeStyles } from './lib/themeLoader'
+import { enterFullscreen, prewarmFullscreenPlatform } from './lib/fullscreen'
 import { installThemeColorMixFallback, refreshThemeColorMixFallback } from './lib/themeColorMix'
 import { deriveDocumentTitle } from './lib/docTitle'
 import {
@@ -821,6 +822,9 @@ function App() {
   useEffect(() => {
     document.documentElement.classList.toggle('dark', isDark)
   }, [isDark])
+
+  // 平台检测预热：演示 / 阅读进入全屏时要用，提前把 IPC 结果拿到手，别卡在点击那一下
+  useEffect(() => { prewarmFullscreenPlatform() }, [])
 
   // 旧引擎（macOS 12 WKWebView）没有 color-mix()：主题 token 需要在每次
   // 主题 / 明暗 / 自定义 CSS 变化后重算（主题注入时由 themeLoader 触发，
@@ -2005,6 +2009,9 @@ function App() {
     setSlideshowStart(undefined)
     setSlideshowFragStart(0)
     setSlideJump(undefined)
+    // 先发起全屏再挂覆盖层：窗口放大与演示层渲染并行，避免「先显示演示、停顿、再放大」。
+    // 重复调用是幂等的（快照幂等；macOS 简易全屏 / HTML5 全屏都已处于目标态时直接返回）。
+    void enterFullscreen()
     setIsSlideshow(true)
   }, [openPresentationOn])
 
@@ -2049,6 +2056,7 @@ function App() {
     setSlideshowStart(index)
     setSlideshowFragStart(fragment)
     setSlideJump(undefined)
+    void enterFullscreen()
     setIsSlideshow(true)
   }, [resumePresentation, openPresentationOn])
 
@@ -2073,6 +2081,7 @@ function App() {
     setSlideshowStart(Math.max(0, index))
     setSlideshowFragStart(0)
     setSlideJump(undefined)
+    void enterFullscreen()
     setIsSlideshow(true)
   }, [])
 
