@@ -7,7 +7,7 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { arrowTarget, caretAtEdge, enterTarget, tabTarget, toggleWrap } from '../src/lib/tableCells.ts'
+import { arrowTarget, caretAtEdge, caretAtEdgeWithProbe, enterTarget, tabTarget, toggleWrap } from '../src/lib/tableCells.ts'
 
 test('Tab 在行内向右移一格', () => {
   assert.deepEqual(tabTarget(1, 0, 3, 3, 1), { r: 1, c: 1 })
@@ -64,6 +64,37 @@ test('有文本选区 / 选区不在格内 / 读不到选区时都不换格', ()
   assert.equal(caretAtEdge({ offset: 11, collapsed: true, inside: false }, 'ArrowDown', 11), false)
   assert.equal(caretAtEdge(null, 'ArrowDown', 11), false)
   assert.equal(caretAtEdge(null, 'ArrowLeft', 11), false)
+})
+
+// macOS 12 WKWebView 既没有 shadowRoot.getSelection()，也没有 getComposedRanges()，
+// 只能靠 Selection.modify + toString 探测「还能不能往外走一格」。这一组锁住探测结果
+// 到「要不要换格」的映射，避免把「探测不到」当成「在边界」而乱跳。
+test('读不到选区时：探测到边界才换格', () => {
+  assert.equal(caretAtEdgeWithProbe(null, 'edge', 'ArrowLeft', 11), true)
+  assert.equal(caretAtEdgeWithProbe(null, 'edge', 'ArrowRight', 11), true)
+  assert.equal(caretAtEdgeWithProbe(null, 'interior', 'ArrowLeft', 11), false)
+  assert.equal(caretAtEdgeWithProbe(null, 'interior', 'ArrowRight', 11), false)
+})
+
+test('读不到选区时：上下键不需要偏移，探测成功即换格', () => {
+  assert.equal(caretAtEdgeWithProbe(null, 'edge', 'ArrowUp', 11), true)
+  assert.equal(caretAtEdgeWithProbe(null, 'edge', 'ArrowDown', 11), true)
+  assert.equal(caretAtEdgeWithProbe(null, 'interior', 'ArrowUp', 11), true)
+  assert.equal(caretAtEdgeWithProbe(null, 'interior', 'ArrowDown', 11), true)
+})
+
+test('探测结果 unknown（有文本选区 / 不支持 modify）时不换格，交回浏览器', () => {
+  for (const key of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'] as const) {
+    assert.equal(caretAtEdgeWithProbe(null, 'unknown', key, 11), false)
+  }
+})
+
+test('有快照时忽略探测结果，仍按真实偏移判定', () => {
+  const info = { offset: 5, collapsed: true, inside: true }
+  assert.equal(caretAtEdgeWithProbe(info, 'edge', 'ArrowLeft', 11), false)
+  assert.equal(caretAtEdgeWithProbe(info, 'interior', 'ArrowRight', 11), false)
+  const end = { offset: 11, collapsed: true, inside: true }
+  assert.equal(caretAtEdgeWithProbe(end, 'unknown', 'ArrowRight', 11), true)
 })
 
 test('无选区时对整格加粗 / 去加粗', () => {

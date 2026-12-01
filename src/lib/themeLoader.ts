@@ -13,6 +13,7 @@
 import { invokeTauri } from './tauri'
 import { THEME_CSS_STYLE_ID, USER_CSS_STYLE_ID, retargetThemeCss, normalizeUserCss } from './userCss'
 import { DEFAULT_THEME } from './themeOrder'
+import { registerThemeCss } from './themeColorMix'
 
 /** 合成主题 id：内容 = 基底主题 + user.css（见模块头注释） */
 export const CUSTOM_THEME = 'custom'
@@ -61,9 +62,15 @@ export async function prepareThemeStyles(theme: string, base: string, userCss?: 
 }
 
 /**
- * 提交主题样式：写 <style> 与切换 `<html>` 上的 theme-* 类必须在**同一个同步块**里完成。
+ * 提交主题样式：写 `<style>` 与切换 `<html>` 上的 theme-* 类必须在**同一个同步块**里完成。
  * 只换 class 不换样式（或反过来）都会让页面短暂匹配不到任何主题，回落到 globals 默认配色。
- * 换肤现在不做全局颜色过渡（见 globals.css 的说明），因此提交后下一帧直接是新主题。
+ * 换肤不做全局颜色过渡（见 globals.css 的说明），提交后下一帧直接是新主题。
+ *
+ * ⚠️ 实测（macOS 12 / WebKit 15.6）：换主题的耗时**不在**解析样式表（40KB 只要 ~7ms），
+ * 而在「主题变量变了 ⇒ 整页重新计算样式」。4000 节点页面约 0.8~1.5s，只切换 `.dark`
+ * （不换样式表）也是同样的量级；同一份 DOM 在 Chromium 里只要几十毫秒。
+ * 所以这里保持「一个主题一份 <style>」的最简形态，不缓存多份（多份只会让每次重算
+ * 匹配更多规则），真正的瓶颈是引擎本身，应用层没有可省的工作。
  */
 export function commitThemeStyles(prepared: PreparedThemeStyles): void {
   setStyle(THEME_CSS_STYLE_ID, prepared.themeCss)
@@ -74,6 +81,11 @@ export function commitThemeStyles(prepared: PreparedThemeStyles): void {
     if (cls.startsWith('theme-')) root.classList.remove(cls)
   }
   root.classList.add(`theme-${prepared.theme}`)
+
+  // 旧引擎（macOS 12 WKWebView）不支持 color-mix()：主题里用 color-mix 定义的
+  // token（表头底色 / 目录底色 / 行内代码底色…）代入后无效，这里按当前主题算成
+  // 真实 rgba 写回 :root 内联样式。现代引擎上空跑一次即返回。
+  registerThemeCss(`${prepared.themeCss}\n${prepared.userCss}`)
 
   // 主题/用户 CSS 落位完成：通知依赖 computed 主题色的渲染器（Mermaid 等）重新取色。
   if (typeof window !== 'undefined') window.dispatchEvent(new Event('yizi-theme-css-ready'))

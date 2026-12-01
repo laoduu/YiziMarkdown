@@ -341,6 +341,29 @@
   --live-page-shadow: 0 1px 3px rgba(0, 0, 0, 0.35), 0 18px 44px rgba(0, 0, 0, 0.45);
 }
 
+/* ---- 不支持 color-mix() 的引擎兜底（macOS 12 的 WKWebView 实测是 WebKit 15.6）----
+   这些 token 的值是 color-mix()，宿主属性写成 `background: var(--token)`。
+   旧引擎里 token 本身能存，但**代入后无效**，按 CSS 变量规范该属性会被重置为初始值
+   （transparent / 无边框），于是「页面工作区」底色、纸张边框、行内代码与代码块底色
+   全部消失。只能整块换成等效 rgba —— 不能用「先一条 rgba、再一条 color-mix」的层叠兜底，
+   带 var() 的 color-mix 是「计算后无效」，会把前面的兜底一起吃掉。 */
+@supports not (color: color-mix(in srgb, red 10%, blue)) {
+  :root {
+    --code-inline-bg: rgba(128, 128, 128, 0.14);
+    --code-block-bg: rgba(128, 128, 128, 0.075);
+    /* 工作区：浅色主题下比纸张略深 */
+    --live-workspace-bg: rgba(128, 128, 128, 0.10);
+    --live-page-border: rgba(128, 128, 128, 0.35);
+  }
+  .dark {
+    --code-inline-bg: rgba(255, 255, 255, 0.12);
+    --code-block-bg: rgba(255, 255, 255, 0.06);
+    /* 工作区：暗色主题下把四周压深，纸张（--editor-bg）才浮得起来 */
+    --live-workspace-bg: rgba(0, 0, 0, 0.42);
+    --live-page-border: rgba(255, 255, 255, 0.14);
+  }
+}
+
 /* ===== 基础样式 ===== */
 * {
   margin: 0;
@@ -1465,7 +1488,10 @@ a {
 }
 
 .editor-content th {
-  background-color: var(--editor-surface);
+  /* 主题都用 --table-head-bg 表达表头底色；只有部分主题写了 `th { background: … }`，
+     其余主题（liquidglass / brocade 等）这个 token 就没人用、表头退回纯 surface 看不出配色。
+     这里作为统一出口：主题写了规则会以更高特异性覆盖，没写的也能拿到主题表头色。 */
+  background-color: var(--table-head-bg, var(--editor-surface));
   font-weight: 600;
 }
 
@@ -4201,4 +4227,101 @@ a {
   /* 文档内 AI 浮层：不做入场位移，生成光标不闪 */
   .inline-ai-panel { animation: none !important; }
   .inline-ai-caret { animation: none !important; }
+}
+
+/* ---- 旧引擎兼容：color-mix() 不可用时的可见状态兜底（macOS 12 WKWebView 实测 WebKit 15.6）----
+   ⚠️ 这些规则只能整块写在 `@supports not` 里：color-mix() 里带 var() 属于「计算后无效」，
+   按 CSS 变量规范会把该属性重置为初始值，所以「先一条 rgba、再一条 color-mix」的层叠兜底
+   不成立（前面的兜底会被一起吃掉）。
+   覆盖的都是**状态指示**类：按钮 hover / 已启用态、代码块语言标签。纯装饰的纹理与浮层
+   渐隐不在这里处理。 */
+@supports not (color: color-mix(in srgb, red 10%, blue)) {
+  /* 代码块 / 目录块右上角控件：底色由半透明 surface 退成实心 surface */
+  .code-block-lang,
+  .code-block-wrap-btn,
+  .code-block-lines-btn,
+  .code-block-copy-btn,
+  .toc-frame-btn {
+    background: var(--editor-surface);
+  }
+  .code-block-lang[data-auto] {
+    color: var(--sidebar-text);
+    opacity: 0.7;
+  }
+  .code-block-lang:hover,
+  .code-block-wrap-btn:hover,
+  .code-block-lines-btn:hover,
+  .code-block-copy-btn:hover,
+  .toc-frame-btn:hover {
+    background: var(--editor-surface);
+    filter: brightness(0.96);
+  }
+  :root.code-block-wrap .code-block-wrap-btn,
+  :root.code-block-line-numbers .code-block-lines-btn,
+  :root:not(.toc-frame-off) .toc-frame-btn {
+    background: var(--compat-accent-16, rgba(74, 158, 255, 0.16));
+  }
+
+  /* 划词工具条按钮：默认透明（只有 hover / 已启用才有底），
+     这里只补「已启用」的强调色托底 —— 底色的原值也是 color-mix。
+     --compat-accent-* 由 themeColorMix.ts 按当前主题的 --editor-accent 算出。 */
+  .selection-format-btn.is-active {
+    background: var(--compat-accent-10, rgba(74, 158, 255, 0.10));
+  }
+  .selection-format-btn.is-active:hover {
+    background: var(--compat-accent-18, rgba(74, 158, 255, 0.18));
+  }
+
+  /* 技能 / 标签胶囊：强调色淡底失效后只剩文字 */
+  .skill-tag {
+    background: var(--compat-accent-12, rgba(74, 158, 255, 0.12));
+    border-color: var(--compat-accent-35, rgba(74, 158, 255, 0.35));
+  }
+
+  /* 拖拽中的标签预览：半透明底失效会变透明，拖动时像「没有东西」 */
+  .tab-drag-ghost { background: var(--editor-bg); }
+
+  /* 设置里的更新说明卡片：1px 描边由 border 混透明而来，失效后没有边界 */
+  .settings-modal-container .settings-content-scroll .update-notes.editor-content {
+    box-shadow: 0 0 0 1px var(--editor-border);
+  }
+
+  /* front matter 行底纹：失效后与正文完全分不开 */
+  .cm-md-frontmatter-line.cm-md-frontmatter-line { background: var(--compat-text-6, rgba(128, 128, 128, 0.06)); }
+
+  /* 禅模式滚动指示条：混色失效后会整条透明，滑动时看不到位置 */
+  .zen-scroll-indicator { background: var(--sidebar-text); }
+
+  /* 文档内 AI 浮层的次要文字：34%~66% 的文字色混透明，失效后落到继承色，
+     在深色浮层上可能过亮/过暗；统一退回实心文字色（略强于原设计，但保证可读） */
+  .inline-ai-drag,
+  .inline-ai-drag:hover,
+  .inline-ai-meta,
+  .inline-ai-ctx-btn,
+  .inline-ai-history-head,
+  .inline-ai-history-empty,
+  .inline-ai-history-meta,
+  .inline-ai-thinking { color: var(--sel-toolbar-text); }
+
+  /* 浮层里的强调色淡底 */
+  .inline-ai-skill,
+  .inline-ai-ctx-btn.is-active { background: var(--compat-accent-10, rgba(74, 158, 255, 0.10)); }
+  .inline-ai-history-badge { background: var(--compat-accent-12, rgba(74, 158, 255, 0.12)); }
+  .inline-ai-history-item.is-active { background: var(--compat-accent-10, rgba(74, 158, 255, 0.10)); }
+  .inline-ai-history-result { background: var(--compat-text-8, rgba(128, 128, 128, 0.08)); }
+  .inline-ai-resize::after { background: var(--compat-text-22, rgba(128, 128, 128, 0.22)); }
+  .inline-ai-resize:hover::after { background: var(--compat-accent-55, rgba(74, 158, 255, 0.55)); }
+  .inline-ai-btn-primary:hover { background: var(--sel-toolbar-accent); }
+  .inline-ai-ctx-btn.is-active { background: var(--compat-accent-8, rgba(74, 158, 255, 0.08)); }
+  .inline-ai-chip:hover { border-color: var(--compat-accent-40, rgba(74, 158, 255, 0.40)); }
+
+  /* 设置里的下拉框键盘焦点环：40% 强调色失效后完全没有焦点提示 */
+  .settings-select:focus-visible { outline: 2px solid var(--editor-accent); }
+
+  /* 占位符：45% 文字色失效后通常变成浏览器默认灰，和主题不搭 */
+  .inline-ai-input::placeholder,
+  .inline-ai-followup-input::placeholder {
+    color: var(--sel-toolbar-text);
+    opacity: 0.55;
+  }
 }

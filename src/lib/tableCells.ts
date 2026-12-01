@@ -56,14 +56,18 @@ export interface CaretEdgeInfo {
   inside: boolean
 }
 
+/** 读不到选区时的探测结果：在边界 / 不在边界 / 无法判断 */
+export type CaretEdgeProbe = 'edge' | 'interior' | 'unknown'
+
 /**
  * 方向键是否位于单元格文本边界。
  *
  * 单元格是单行文本，上下方向键没有「行内移动」的语义，直接切格；
  * 左右仍要求位于文本首/尾，否则单元格内没法移动光标。
  *
- * `info` 为 null 表示读不到 shadow 里的选区（老实现在 WebKit 上就是这种情况），
- * 一律按「不在边界」处理，避免用宿主上的假 Range 算出偏移 0 而误切格。
+ * `info` 为 null 表示读不到 shadow 里的选区（旧 WebKit 上就是这种情况），
+ * 此时由调用方先用 probeCaretEdge() 探一次，再走 caretAtEdgeWithProbe()：
+ * 不能拿宿主上的假 Range 算出偏移 0 而误切格。
  */
 export function caretAtEdge(
   info: CaretEdgeInfo | null,
@@ -73,6 +77,27 @@ export function caretAtEdge(
   if (!info || !info.collapsed || !info.inside) return false
   if (key === 'ArrowUp' || key === 'ArrowDown') return true
   return key === 'ArrowLeft' ? info.offset === 0 : info.offset === textLength
+}
+
+/**
+ * 读不到选区时的边界判定：快照优先，其次用探测结果。
+ *
+ * - 快照可用（Chrome / 新版 WebKit / Firefox）：照旧按偏移判断。
+ * - 探测 `edge`：左右键可换格；上下键本来就不需要偏移，同样可换格。
+ * - 探测 `interior`：格内还能移动光标，左右放行原生移动；上下仍按单行语义换格。
+ * - 探测 `unknown`（有文本选区 / 引擎不支持 modify）：一律不换格，
+ *   把按键交回浏览器（例如用上下键收起选区）。
+ */
+export function caretAtEdgeWithProbe(
+  info: CaretEdgeInfo | null,
+  probe: CaretEdgeProbe,
+  key: 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight',
+  textLength: number,
+): boolean {
+  if (info) return caretAtEdge(info, key, textLength)
+  if (probe === 'unknown') return false
+  if (key === 'ArrowUp' || key === 'ArrowDown') return true
+  return probe === 'edge'
 }
 
 /**

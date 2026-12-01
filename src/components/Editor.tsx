@@ -27,6 +27,7 @@ import { planHorizontalRule } from '../lib/horizontalRule'
 import { liveEditExtension } from '../lib/cm-live-render'
 import { liveThemeChanged, tryFormatInTable } from '../lib/cm-live-blocks'
 import { inlinePairOf, planInlineToggle } from '../lib/inlineWrap'
+import { supportsColorMix } from '../lib/cssFeatures'
 import { blockSpecOf, planBlockToggle } from '../lib/blockFormat'
 import { readClipboardText, writeClipboardText } from '../lib/clipboard'
 import type { SelectionFormatAction, SelectionFormatId } from '../lib/selectionFormats'
@@ -677,7 +678,12 @@ function buildEditorTheme(fontFamily: string, fontSize: string, lineHeight: stri
       ? {
         borderLeft: 'none',
         width: '0.45ch',
-        background: 'color-mix(in srgb, var(--editor-cursor) 45%, transparent)',
+        // 旧 WebKit（macOS 12 WKWebView 实测 WebKit 15.6）不支持 color-mix：
+        // 带 var() 的 color-mix 会被判为「计算后无效」并重置属性，光标会直接消失，
+        // 所以按能力二选一，退化成实心主题光标色。
+        ...(supportsColorMix()
+          ? { background: 'color-mix(in srgb, var(--editor-cursor) 45%, transparent)' }
+          : { backgroundColor: 'var(--editor-cursor)' }),
         marginLeft: '0',
       }
       : {

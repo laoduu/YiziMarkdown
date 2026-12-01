@@ -1067,3 +1067,70 @@
   from { opacity: 0; transform: scale(1.05); }
   to { opacity: 1; transform: none; }
 }
+
+/* ---- 旧引擎兼容：不支持 color-mix() 时的兜底（macOS 12 WKWebView 实测 WebKit 15.6）----
+   ⚠️ 只能整块写在 `@supports not` 里：color-mix() 里带 var() 属于「计算后无效」，
+   按 CSS 变量规范会把该属性重置为初始值（透明 / 无边框），
+   「先一条 rgba、再一条 color-mix」的层叠兜底不成立。
+   覆盖的是浮层/菜单的**底板与边框**：失效后阅读器菜单、页码胶囊、HUD 会变成透明，
+   文字直接叠在正文上。阅读器是独立窗口，配色全部走 --reader-* 变量，
+   所以这里统一退回对应变量的实心值，只有「淡色底」用固定 rgba。 */
+@supports not (color: color-mix(in srgb, red 10%, blue)) {
+  /* 淡色/文字色都换成主题派生的 --compat-*：由 themeColorMix.ts 按当前主题的
+     --editor-accent / --editor-text 算出（阅读器继承应用主题变量），拿不到时退回默认值。 */
+  .yizi-reader { --reader-muted: var(--compat-text-55, rgba(128, 128, 128, 0.92)); }
+
+  /* 外层画框与外框控件：半透明底退成实心底 */
+  .reader-frame,
+  .reader-window-controls,
+  .reader-exit-btn { background: var(--reader-bg); }
+
+  /* 玻璃底板：页码胶囊 / HUD / 脚注返回 / 跳转按钮 —— 透明会让文字压正文 */
+  .reader-page-pill,
+  .reader-hud,
+  .reader-backref { background: var(--reader-paper); }
+  .reader-page-pill,
+  .reader-hud,
+  .reader-menu,
+  .reader-backref,
+  .reader-stepper button,
+  .reader-jump,
+  .reader-jump input { border-color: var(--reader-border); }
+
+  .reader-menu-sep { background: var(--reader-border); }
+  .reader-drawer-head { border-bottom-color: var(--reader-border); }
+  .reader-drawer-foot { border-top-color: var(--reader-border); }
+
+  /* 正文里的代码块 / 引用块 / 表头 —— 表头底色原本是「强调色 8%」，必须跟随主题 */
+  .reader-content pre {
+    border-color: var(--reader-border);
+    background: var(--compat-text-7, rgba(128, 128, 128, 0.07));
+  }
+  .reader-content code { background: var(--compat-text-10, rgba(128, 128, 128, 0.10)); }
+  .reader-content blockquote { background: var(--compat-accent-7, rgba(74, 158, 255, 0.07)); }
+  .reader-content th { background: var(--compat-accent-8, rgba(74, 158, 255, 0.08)); }
+  .reader-content a { text-decoration-color: var(--reader-text); }
+  .reader-page[data-side='right'] { border-left-color: var(--reader-border); }
+
+  /* 悬停反馈 */
+  .reader-icon-btn:hover,
+  .reader-menu button:hover,
+  .reader-exit-btn:hover { background: var(--compat-text-8, rgba(128, 128, 128, 0.08)); }
+  .reader-toc-item:hover { background: var(--compat-text-7, rgba(128, 128, 128, 0.07)); }
+  .reader-toc-item.is-current { background: var(--compat-accent-14, rgba(74, 158, 255, 0.14)); }
+
+  /* 强调色状态与进度条 */
+  .reader-segmented button.is-active { background: var(--compat-accent-12, rgba(74, 158, 255, 0.12)); }
+  .reader-progress-bar { background: var(--compat-text-12, rgba(128, 128, 128, 0.15)); }
+  .reader-progress-bar span { background: var(--reader-accent); }
+
+  /* 装饰细线 / 封面阴影：混色失效会整条消失 */
+  .reader-cover-art img { box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22); }
+  .reader-cover-rule { background: var(--compat-text-35, rgba(128, 128, 128, 0.35)); }
+  .reader-title-page-rule { background: var(--compat-text-30, rgba(128, 128, 128, 0.30)); }
+  .reader-toc-line-dots { border-bottom: 1px dotted var(--compat-text-30, rgba(128, 128, 128, 0.35)); }
+  .reader-jump-btn {
+    border-color: var(--reader-border);
+    background: var(--compat-text-6, rgba(128, 128, 128, 0.06));
+  }
+}

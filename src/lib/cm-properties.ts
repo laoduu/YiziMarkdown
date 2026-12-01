@@ -217,6 +217,12 @@ class PropertiesWidget extends WidgetType {
          以便与其它菜单共用主题外观，见下方创建菜单处的说明。 */
       .blocked { color: var(--sidebar-text, #888); font-style: italic; font-size: 0.9em; }
       .add { margin-top: 2px; gap: 6px; font-size: 0.82em; }
+      /* 不支持 color-mix 的引擎（macOS 12 WKWebView 实测是 WebKit 15.6）：
+         悬停/按钮反馈整块换成 rgba，否则这两个状态完全看不出变化。 */
+      @supports not (color: color-mix(in srgb, red, blue)) {
+        .row:hover { background: var(--compat-text-8, rgba(128, 128, 128, 0.08)); }
+        button:hover { background: var(--compat-text-8, rgba(128, 128, 128, 0.10)); }
+      }
     `
 
     const head = document.createElement('div')

@@ -20,7 +20,7 @@ export interface ThemePalette {
   isDark: boolean
 }
 
-interface Rgba { r: number; g: number; b: number; a: number }
+export interface Rgba { r: number; g: number; b: number; a: number }
 
 const FALLBACK: ThemePalette = {
   bg: '#ffffff',
@@ -34,7 +34,7 @@ const FALLBACK: ThemePalette = {
   isDark: false,
 }
 
-function parseRgba(input: string): Rgba | null {
+export function parseRgba(input: string): Rgba | null {
   const v = (input || '').trim().toLowerCase()
   if (!v) return null
   if (v === 'transparent') return { r: 0, g: 0, b: 0, a: 0 }

@@ -27,6 +27,213 @@
 - 在 Chromium（Blink，等同 Windows WebView2 路径）里跑同一组探针，确认 `shadowRoot.getSelection()` 分支仍被优先命中、光标读写与方向键判定与旧版一致，Windows 行为不变。
 - 新增 `caretAtEdge` 单测（折叠/非折叠、格内/格外、首尾边界、读不到选区），`npm test` 781 项通过；`tsc --noEmit`、`npm run build` 通过。
 
+### macOS 12：实时模式表格方向键仍无法换格（2026-12-01）
+
+**问题**
+- v0.4.7 的 Linux 修复上线后，macOS 12.7.6 上方向键依然不换格，Tab / Enter 换格后光标也没落在预期位置；单元格里选中文字点加粗 / 斜体同样无效（标记插到格首）。
+
+**原因**
+- 上一版假定「WebKit 都支持 `Selection.getComposedRanges()`」，实测 macOS 12.7.6 的 WKWebView（Safari 17.6 / WebKit 605.1.15）**根本没有这个 API**：
+  - `shadowRoot.getSelection()` → `undefined`；
+  - `Selection.getComposedRanges` → `undefined`（字典式和变参式都不存在）；
+  - `window.getSelection()` 把选区重定向成锚在 `BODY` 上的假 Range，`isCollapsed` 在有选区时也谎报 `true`。
+- 于是 `readShadowRange()` 落到最后一条「document 选区」分支，返回 `BODY` 上的假 Range ⇒ `td.contains(startContainer)` 恒为 false ⇒ 方向键判定「不在边界」，一次都不换格。
+- 反过来，**写**是好的：`setBaseAndExtent()` 落光标后输入，字符会出现在正确位置；`Selection.modify()` 和 `toString()` 也都是真的（只有 spec 的 `anchorNode` / `getRangeAt` 被重定向）。
+
+**实现**
+- `readShadowRange()` 的每条分支都加**落点校验**：Range 的 `startContainer` 必须先通过 `getRootNode() === shadow` 才算读到，否则试下一种写法；全都不是就返回 `null`。这样「读不到」变成可判定状态，而不再返回宿主 / `BODY` 的假 Range。
+- `getComposedRanges` 同时兼容字典式 `{ shadowRoots }` 和 Safari 17–18.1 的变参式 `getComposedRanges(shadow)`，各自校验。
+- 新增 `probeCaretEdge()`：读不到选区时用 `Selection.modify('extend', dir, 'character')` 向外扩一格，`toString()` 有内容 ⇒ 还能走（`interior`），没有 ⇒ 已在边界（`edge`）；扩到内容后用一次反向 `move` 把光标原样收回。有文本选区或引擎不支持 `modify` 时返回 `unknown`，把按键交回浏览器（例如用上下键收起选区）。
+- 判定逻辑抽成纯函数 `caretAtEdgeWithProbe()`（`src/lib/tableCells.ts`）：有快照按偏移判断；无快照时 `edge` 换格、`interior` 只让左右键放行原生移动（上下键仍按单行语义换格）、`unknown` 一律不换格。
+- 单元格格式化（`formatActiveCell`）在同样读不到 Range 时改用 `readShadowSelectedText()`：用 `toString()` 拿到的选中文字在格内 `indexOf` 定位，修掉「加粗插到格首」的问题。
+
+**验证**
+- 用系统自带 WKWebView（macOS 12.7.6）直接加载 dev server，`import('/src/lib/shadowSelection.ts')` 调用真实模块：
+  - `readShadowRange()` 返回 `null`（能识别「读不到」，不再给出假 Range）；
+  - 光标在 0 / 中间 / 末位时分别探测出 `edge` / `interior` / `edge`，且**探测前后光标位置不变**（随后插入字符落点均在探测前的位置）；
+  - 有选区时 `toString()` 取到真实选中文字（`world`），探测返回 `unknown`，且 `readShadowRange()` 仍为 `null`。
+- 新增 `caretAtEdgeWithProbe` 单测 4 组（edge / interior / unknown / 有快照时忽略探测），`npm test` 805 项通过；`tsc --noEmit` 通过。
+- Windows（Chromium）与新 Linux（WebKitGTK）走可读快照分支，`probeCaretEdge()` 不会被执行，行为与 v0.4.7 一致。
+
+### macOS 12：表格拖选没有高亮（看起来像「拖不动」）（2026-12-01）
+
+**问题**
+- 修好方向键后，macOS 12 上鼠标跨单元格拖选没有反应：单元格不变色，看起来像是选区根本没建立。
+
+**原因**
+- 拖选的 JS 逻辑本身是好的（在真机 WKWebView 里用合成鼠标事件验证，`r1c1..r2c2` 正确算出）。
+  问题在**高亮**：选中底色是 `color-mix(in srgb, var(--editor-accent) 18%, transparent)`，
+  而这台机器的 WKWebView 实测是 **WebKit 15.6 级别**（不是 Safari.app 的 17.6），
+  `CSS.supports('color','color-mix(…)')` 为 false —— 整条声明被丢掉，单元格一点变化都没有。
+- 同一个引擎版本还连带影响：悬停底色、`+` 按钮与表格右键菜单的 hover、属性面板 / 标题折叠的底色、
+  「加粗」档的光标（`color-mix` 失效后光标整块消失）。
+
+**实现**
+- 表格 widget 与属性面板的 Shadow DOM 样式改用 `@supports not (color: color-mix(…))` 整块兜底：
+  不支持时换成 `var(--editor-selection-bg)` / rgba 色块。
+  ⚠️ 不能用「先 rgba、再 color-mix」的层叠兜底：`color-mix` 里带 `var()` 属于「计算后无效」，
+  按规范该属性会被重置为初始值，连前面的兜底一起吃掉（实测踩过）。
+- 散落在 CodeMirror 主题对象与内联 style 里的几处（属性面板底色、标题折叠底色、加粗光标）
+  改为新增的 `supportsColorMix()`（`src/lib/cssFeatures.ts`）在 JS 里二选一。
+
+**验证**
+- 用系统 WKWebView 加载 dev server，`import('/src/lib/shadowSelection.ts')` 与真实 widget CSS 复现：
+  合成鼠标从 `r0c0` 拖到 `r1c1`，`window.getSelection` 状态正确，且选中单元格计算样式为
+  `rgba(0, 102, 204, 0.35)`（此前是 `transparent`）。
+- `npm test` 805 项通过；`tsc --noEmit`、`npm run build` 通过。
+
+**遗留**
+- 只剩**纯装饰**的几处没有兜底：主题纹理（`--texture-*` 的 repeating-gradient）、禅模式光晕/回弹环、
+  阅读器翻页闪光的 `@keyframes`。它们失效后就是不画那层纹理/动画，不影响任何可读性与状态判断。
+
+### macOS 12：`color-mix()` 全量兜底（2026-12-01）
+
+**范围**
+- 系统扫了一遍 `globals.css` 与 `reader.css` 里所有 `color-mix()`，把「失效后会看不见 / 分不清状态」的
+  全部补上 `@supports not (color: color-mix(…))` 兜底（装饰性纹理与光晕不动）：
+  - 编辑器：技能/标签胶囊、拖拽中的标签预览、front matter 行底纹、设置里的更新说明卡片描边、
+    下拉框键盘焦点环、禅模式滚动指示条。
+  - 文档内 AI 浮层：全部次要文字色（34%~66% 混透明 → 实心 `--sel-toolbar-text`）、
+    各种强调色淡底（skill / ctx active / history badge / history active / resize 把手 / chip 描边 /
+    主按钮 hover）、输入框占位符。
+  - EPUB 阅读器：外框与窗口控件、页码胶囊、HUD、脚注返回、菜单与分隔线、翻页步进器、跳转框、
+    目录当前项与悬停、正文代码块/引用/表头底色、进度条、封面阴影与各条装饰细线。
+
+**为什么不用层叠兜底**
+- 统一写在 `@supports not` 里。`color-mix()`（尤其带 `var()`）属于「计算后才无效」，
+  按 CSS 变量规范会把该属性重置为初始值，「先 rgba、再 color-mix」的写法会把兜底一起吃掉。
+
+**回归验证（Windows / Linux 不受影响）**
+- 在 Chromium（与 Windows WebView2 同引擎）里加载同一份 CSS：
+  - `CSS.supports('color','color-mix(…)')` = true；所有 `@supports not` 块**不生效**；
+  - 抽查计算样式仍是原始混色值：`.tab-drag-ghost` = `color(srgb 1 1 1 / 0.65)`、
+    `.inline-ai-meta` 文字 = `0.62` 透明、`.reader-frame` = `0.88`、阅读器菜单描边 = `0.65`、
+    阅读器 `pre` 底 = `0.06` —— 没有一条被兜底覆盖。
+- 在 Chromium 里跑选区读取的等价探针：`shadowRoot.getSelection()` 存在，`readShadowRange()`
+  返回快照（`inside=true`、`offset=3`），`probeCaretEdge()` 不会被调用 ⇒ 方向键走的是原可读分支。
+- Linux 的 WebKitGTK 2.52.6 支持 `color-mix()`（≥ 2.40 即有），`@supports not` 同样不生效；
+  `getComposedRanges()` 也走原来的可读分支。
+- `tsc --noEmit`、`npm test` 805 项、`npm run build`（含主题/文档门禁）通过。
+
+### macOS 12：实时模式「页面工作区」看不到底色（2026-12-01）
+
+**问题**
+- 设置里打开「实时模式 → 显示页面工作区」后，纸张四周没有工作区底色，纸张边框也看不见，
+  看起来像开关没生效。
+
+**原因**
+- 与拖选高亮同一个根因：`--live-workspace-bg: color-mix(in srgb, var(--editor-text) 7%, var(--editor-bg))`，
+  使用处是 `background: var(--live-workspace-bg)`。旧 WebKit 不支持 `color-mix()`，
+  该 token 代入后无效 ⇒ 属性被重置为初始值（透明）；`--live-page-border` 同理，边框也没了。
+- 顺带查出行内代码 / 代码块底色（`--code-inline-bg` / `--code-block-bg`）也是同一写法，同样失效。
+
+**实现**
+- 在 token 定义之后补一个 `@supports not (color: color-mix(…))` 块，按浅色 / 暗色分别给出等效 rgba：
+  工作区浅色 `rgba(128,128,128,0.10)`、暗色 `rgba(0,0,0,0.42)`；纸张边框浅色 0.35 灰、暗色 0.14 白；
+  行内代码 0.14 / 0.12，代码块 0.075 / 0.06。
+- 另外把**状态指示**类的失效点一并兜底：划词工具条格式按钮（底色 + 描边 + 已启用态）、
+  代码块语言标签与右上角控件（半透明 surface → 实心 surface）、已启用态强调色托底。
+
+**验证**
+- 用系统 WKWebView 加载真实的 `globals.css` 量计算样式：
+  - 浅色：工作区 `rgba(128,128,128,0.10)`、纸张底色白、纸张边框 `rgba(128,128,128,0.35)`；
+  - 暗色：工作区 `rgba(0,0,0,0.42)`、纸张 `rgb(30,30,30)`、边框 `rgba(255,255,255,0.14)`；
+  - 划词按钮 `rgba(74,158,255,0.12)` + 描边 `0.35`、已启用态 `0.10`；代码块标签/控件拿到实心 `rgb(248,248,248)`。
+- `tsc --noEmit`、`npm run build`（含主题/文档门禁）通过。
+
+### macOS 12：主题 token 里的 color-mix() 运行期求值（表头/目录/行内代码…）（2026-12-01）
+
+**问题**
+- 阅读模式的表格表头没有主题底色（白纸白格），实时模式表格右侧 / 底侧 hover 出来的「添加列 / 添加行」窄条是固定的蓝色，不跟主题。
+
+**原因**
+- 主题文件（`src-tauri/themes/*.css`）通过**运行期注入**生效，里面不少结构性 token 用 `color-mix()` 定义：
+  `--table-head-bg`（学术风暗色表头）、`--toc-bg`（55% surface 半透明）、`--inline-code-bg`、
+  `--editor-selection-bg` 等。旧 WebKit 不支持 `color-mix()` ⇒ token 代入后无效 ⇒ 表头/目录透明。
+- 主题文件是磁盘读进来注入的，不可能给 14 套主题各写一份 `@supports not` 兜底，CSS 层面无解。
+- 窄条那处是我上一轮写的兜底色（固定 `rgba(74,158,255,…)`），只保证「看得见」但丢了主题色。
+
+**实现**
+- 新增 `src/lib/themeColorMix.ts`：主题 CSS 注入后（`commitThemeStyles`）遍历其中带 `color-mix()` 的自定义属性，
+  **按浏览器算出的 computed 值**（`var()` 已代入、光暗分支已选中）做 `srgb` 预乘 alpha 插值，
+  结果以**内联样式**写回 `:root`（优先级高于主题类选择器，不需要 `!important`）。
+  - 不能直接拿主题 CSS 文本算：同一 token 在 `:root.theme-x` 与 `:root.theme-x.dark` 各写一次，
+    文本里最后一条不一定生效（实测踩到：浅色表头被算成暗色）。
+  - `currentColor`、非 `srgb` 颜色空间一律跳过（算出来会写死成探针颜色）。
+  - 只在不支持 `color-mix()` 的引擎上运行；现代引擎直接返回，不碰任何样式。
+- 顺带派生一组主题色淡色 token `--compat-accent-{6..86}` / `--compat-text-{4..35}`，
+  把上一轮 CSS 兜底里的固定 rgba 换成它们 —— 窄条、胶囊、划词按钮、AI 浮层淡底现在都跟随主题强调色。
+- 明暗切换（`<html>.dark`）后由 MutationObserver + `isDark` effect 重算。
+
+**验证（学术风 academic）**
+- 浅色：`--table-head-bg` = `#F0F7FF`（主题 surface，无需计算），表头 `rgb(240,247,255)`；
+  `--toc-bg` = `rgba(240,247,255,0.55)`；`--compat-accent-12` = `rgba(0,47,167,0.12)`。
+- 暗色：`--table-head-bg` = `rgba(25,36,62,1)`（= `#5a7ce3 9% + #131b2e` 的正确结果），表头同步；
+  `--toc-bg` = `rgba(19,27,46,0.55)`；`--compat-accent-12` = `rgba(90,124,227,0.12)`（跟随暗色主题强调色）。
+- 新增 `tests/themeColorMix.test.ts` 14 项纯函数单测；`npm test` 819 项通过；`tsc --noEmit`、`npm run build` 通过。
+
+### 阅读模式表头仍无底色 + 划词格式条默认有底色（2026-12-01）
+
+**问题**
+- 上一轮之后，阅读模式表格表头**仍然**没有主题底色。
+- 划词助手的格式条：每个格式图标默认就带一层底色，Windows / Linux 上是透明、只有 hover / 已启用才有底。
+
+**原因**
+- 表头：`--table-head-bg` 各主题都定义了，但只有一部分主题写了 `th { background: var(--table-head-bg) }`；
+  `liquidglass-prism`、`brocade` 等主题**只定义 token、不写规则**，于是落到 globals 的
+  `.editor-content th { background-color: var(--editor-surface) }` —— surface 接近纸色，看起来就是「没有主题色」。
+  跟 color-mix 无关，是取值入口选错了。
+- 格式条：上一轮我在 `@supports not` 兜底里给 `.selection-format-btn` 加了默认底色 + 描边，
+  但这个按钮的原设计是 `background: transparent`，只有 `.is-active` / `:hover` 才有底。
+
+**实现**
+- `.editor-content th` 改为 `background-color: var(--table-head-bg, var(--editor-surface))`：
+  统一由 token 出口，主题自己写了 `th` 规则时以更高特异性覆盖，没写的也能拿到主题表头色。
+  实时模式表格 widget 的 `th` 同样改成 `var(--table-head-bg, var(--editor-surface))`，两处观感一致。
+- 兜底块里删掉 `.selection-format-btn` 的默认底色与描边，只保留 `.is-active`（10%）与 `.is-active:hover`（18%）。
+
+**验证（系统 WKWebView + 真实主题 CSS）**
+- `liquidglass-prism`：`th` 底色 = `rgba(37, 99, 235, 0.07)`（其 token 值，修复前是纯 surface）。
+- `minimal` 浅色：token 由 color-mix 求值成 `rgba(229, 229, 229, 1)`，表头同步；暗色 `rgba(44, 44, 44, 1)`。
+- `.selection-format-btn` 默认：`background: rgba(0,0,0,0)`、`border-width: 0px`。
+- `npm test` 819 项、`tsc --noEmit`、`npm run build` 通过。
+
+### 换主题要好几秒（只发生在 macOS 12）+ 阅读模式（EPUB）表头无色（2026-12-01）
+
+**问题**
+- 切换主题在 macOS 上要等好几秒，像是卡死；Windows / Linux 是瞬切。
+- 阅读模式（EPUB 阅读器，`.yizi-reader`）的表格表头仍然没有主题色。
+
+**原因（已逐项实测定位）**
+- 阅读器表头：`.reader-content th { background: color-mix(in srgb, var(--reader-accent) 8%, transparent) }`，
+  旧引擎失效后上一轮兜底用的是**固定蓝色 rgba(74,158,255,0.08)**，既不是主题色、8% 也几乎看不见。
+- 换主题：把耗时拆开量了一遍（macOS 12 / WKWebView WebKit 15.6，约 4000 节点 + 40 小节文档）：
+  | 步骤 | 耗时 |
+  | --- | --- |
+  | 解析 40KB 主题样式表 | ~7 ms |
+  | 换 class + 我们的 color-mix 求值（批量读写后） | ~10 ms |
+  | 强制一次样式重算（`getComputedStyle`） | **700~1000 ms** |
+  | 只切换 `.dark`（**不换任何样式表**，仅变量变化） | **同量级 700~1000 ms** |
+  | 换一个页面里没有任何规则引用的 class | 1 ms |
+- 结论：慢的不是解析、也不是我们的逻辑，而是 **WebKit 15.6 在主题变量变化后对整个 DOM 的样式重算**。
+  同一份 DOM / 同一份 CSS 在 Chromium 上只要几十毫秒，所以 Windows / Linux 感觉是瞬切。
+  这也解释了为什么只切明暗（`.dark`）也慢 —— 变量一变，所有引用变量的规则都要重算。
+- 顺带验证过：把主题 CSS 里的 `color-mix` 全部替换成普通颜色、甚至**完全移除主题样式表**，
+  只切 `.dark` 仍然是同样的耗时 ⇒ 与 color-mix 兜底无关。
+
+**实现**
+- 阅读器兜底色改用主题派生的 `--compat-accent-*` / `--compat-text-*`（`--reader-accent` 本身继承
+  `--editor-accent`）：表头、引用块、目录当前项、进度条等全部跟随主题。
+- color-mix 求值改为**先读完再统一写**（读阶段零写入、一次 `getComputedStyle`；
+  颜色归一改用 canvas `fillStyle`，不碰 DOM），避免「边写边读」触发多次全量重算。
+- 曾试过「每个主题一份 `<style>` 常驻 + 打开设置时预热」，在纯节点页面上确实把 1.3s 降到 0.2s，
+  但在**真实文档**上没有改善（重算才是大头），反而让每次重算匹配更多规则 —— 已回退为单份样式表。
+
+**验证**
+- 阅读器表头：`minimal` 主题下 = `rgba(39, 39, 42, 0.08)`（= `#27272a` 强调色 8%），不再是固定蓝色。
+- 换主题耗时拆解见上表；应用层已无可省的同步工作。
+- `npm test` 819 项、`tsc --noEmit`、`npm run build` 通过。
+
 ### 织锦黄：Linux 标题栏斜纹过粗且不均匀（2026-12-01）
 
 **问题**

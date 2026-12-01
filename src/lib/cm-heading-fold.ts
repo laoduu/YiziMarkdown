@@ -2,6 +2,7 @@ import { ViewPlugin, EditorView, Decoration, DecorationSet, ViewUpdate } from '@
 import { syntaxTree, toggleFold, foldedRanges } from '@codemirror/language'
 import { RangeSetBuilder } from '@codemirror/state'
 import { frontMatterOf } from './cm-frontmatter'
+import { supportsColorMix } from './cssFeatures.ts'
 
 /**
  * 该行是否落在 front matter 块内 —— 元信息**不是标题**，不该出现 H 折叠徽标。
@@ -54,7 +55,11 @@ const INDICATOR_GAP = 2
 function applyFoldedStyle(el: HTMLDivElement) {
   el.style.color = 'var(--editor-accent)'
   el.style.borderColor = 'var(--editor-accent)'
-  el.style.backgroundColor = 'color-mix(in srgb, var(--editor-accent) 10%, transparent)'
+  // 旧 WebKit（macOS 12 WKWebView 实测 WebKit 15.6）不支持 color-mix；
+  // CSS 层叠兜底对带 var() 的 color-mix 无效（计算后无效会重置属性），只能 JS 二选一。
+  el.style.backgroundColor = supportsColorMix()
+    ? 'color-mix(in srgb, var(--editor-accent) 10%, transparent)'
+    : 'rgba(74, 158, 255, 0.10)'
 }
 
 /** 未折叠的默认样式（hover 时出现的细微标记） */

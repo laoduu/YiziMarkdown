@@ -43,6 +43,7 @@ import { ensureCoreRenderers } from './renderers/index'
 import { useI18n, translate, getCurrentLang, type Language } from './i18n'
 import { refreshThemeCursorVars } from './lib/themeCursor'
 import { prepareThemeStyles, commitThemeStyles } from './lib/themeLoader'
+import { installThemeColorMixFallback, refreshThemeColorMixFallback } from './lib/themeColorMix'
 import { deriveDocumentTitle } from './lib/docTitle'
 import {
   presentationProgressKey, loadPresentationProgress, savePresentationProgress,
@@ -819,6 +820,14 @@ function App() {
   // 明暗模式 class：与主题切换解耦（主题 class 由 themeLoader 在样式就绪后同步切换）
   useEffect(() => {
     document.documentElement.classList.toggle('dark', isDark)
+  }, [isDark])
+
+  // 旧引擎（macOS 12 WKWebView）没有 color-mix()：主题 token 需要在每次
+  // 主题 / 明暗 / 自定义 CSS 变化后重算（主题注入时由 themeLoader 触发，
+  // 这里兜住「只有 .dark 变化」的场景）。
+  useEffect(() => {
+    installThemeColorMixFallback()
+    refreshThemeColorMixFallback()
   }, [isDark])
 
   // 光标样式：默认原生；选择「加粗」时才启用主题自绘箭头/I-beam。

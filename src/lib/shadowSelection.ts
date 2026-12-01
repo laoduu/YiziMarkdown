@@ -4,14 +4,22 @@
  * 背景（v0.4.7 修的 Linux 表格方向键换格失效就是这一层）：
  *   · Chrome / Edge（Windows 的 WebView2）：`document.getSelection()` 对 shadow 内的选区
  *     只会返回锚在宿主上的空 Range，必须走**非标准**的 `shadowRoot.getSelection()`。
- *   · WebKit（macOS WKWebView、Linux WebKitGTK）：既没有 `shadowRoot.getSelection()`，
- *     `document.getSelection()` 也只把选区重定向到 body；但它支持标准的
- *     `Selection.getComposedRanges({ shadowRoots })`。写光标同样不能走
+ *   · 新版 WebKit（Linux WebKitGTK 2.4x+、iOS/macOS 上较新的 Safari）：既没有
+ *     `shadowRoot.getSelection()`，`document.getSelection()` 也只把选区重定向到宿主；
+ *     但它支持标准的 `Selection.getComposedRanges`。写光标同样不能走
  *     `removeAllRanges() + addRange()`（WebKit 会直接把选区清空），要用 `setBaseAndExtent()`。
+ *   · 旧版 WebKit（实测 macOS 12.7.6 WKWebView / Safari 17.6）：上面两样都没有，
+ *     `getComposedRanges` 是 undefined，`isCollapsed` 还会谎报 true —— 只有
+ *     `Selection.modify()` 和 `toString()` 是真的。这种情况交给 probeCaretEdge()
+ *     用「扩展一格再收回」的无破坏探测判断光标是否在边界。
  *   · Firefox：`document.getSelection()` 直接穿透 shadow，普通 Range API 即可。
  *
- * 所以这里统一成「读快照 / 写光标 / 写选区」三个入口，调用方不再自己判断引擎。
+ * 所以这里统一成「读快照 / 探测边界 / 写光标 / 写选区」四个入口，调用方不再自己判断引擎。
  * 纯逻辑（要不要换格）留在 tableCells.ts，便于 node --test 直接覆盖。
+ *
+ * ⚠️ 所有读取路径都必须校验「拿到的 Range 真的落在同一个 shadow root 里」：
+ * 读不到时引擎会把选区重定向成锚在宿主 / BODY 上的假 Range，用它算偏移会永远得 0，
+ * 于是方向键判定「在行首」而乱跳。校验不过一律返回 null，交给上层走探测退路。
  */
 
 /** 选区快照：把 Selection / StaticRange / Range 归一成同一份字段 */
@@ -29,8 +37,22 @@ type ShadowRootWithSelection = ShadowRoot & {
 }
 
 type SelectionWithComposed = Selection & {
-  /** 标准的 shadow 感知读取（Safari 17+ / WebKitGTK 2.40+ / Chrome 129+） */
-  getComposedRanges?: (options: { shadowRoots: ShadowRoot[] }) => StaticRange[]
+  /**
+   * 标准的 shadow 感知读取。
+   * 新实现按字典接收（`{ shadowRoots }`），Safari 17–18.1 那批只认变参
+   * （`getComposedRanges(shadow)`），所以调用方两种都试。
+   */
+  getComposedRanges?: (
+    options: { shadowRoots: ShadowRoot[] } | ShadowRoot,
+  ) => StaticRange[]
+}
+
+/** 光标是否在文本边界（探测结果）；纯判定在 tableCells.ts */
+type CaretEdgeProbe = 'edge' | 'interior' | 'unknown'
+
+/** 非标准的选区移动（WebKit / Chrome 有，lib.dom 里没有类型） */
+type SelectionWithModify = Selection & {
+  modify?: (alter: 'extend' | 'move', direction: 'backward' | 'forward', granularity: 'character') => void
 }
 
 function snapshotOf(range: Range | StaticRange): ShadowRangeSnapshot {
@@ -43,41 +65,103 @@ function snapshotOf(range: Range | StaticRange): ShadowRangeSnapshot {
   }
 }
 
+/** 节点是否属于这个 shadow root（含它自己） */
+function insideShadow(shadow: ShadowRoot, node: Node | null | undefined): boolean {
+  if (!node) return false
+  if (node === shadow) return true
+  if (node.getRootNode) return node.getRootNode() === shadow
+  return shadow.contains(node)
+}
+
+/** 从一批候选 Range 里挑出真正落在本 shadow root 内的第一个 */
+function pickInsideShadow(
+  ranges: ArrayLike<Range | StaticRange> | null | undefined,
+  shadow: ShadowRoot,
+): Range | StaticRange | null {
+  if (!ranges) return null
+  for (let i = 0; i < ranges.length; i++) {
+    const range = ranges[i]
+    if (range && insideShadow(shadow, range.startContainer)) return range
+  }
+  return null
+}
+
 /**
  * 读取 shadow 树里的当前选区。
  *
- * 返回 null 表示「读不到」——调用方应把它当成「不在单元格文本边界」处理，
- * 不能拿宿主上的假 Range 去算偏移（那样会永远是 0）。
+ * 返回 null 表示「读不到」——调用方不能拿宿主上的假 Range 去算偏移
+ * （那样会永远是 0），应改用 probeCaretEdge() 的退路。
  */
 export function readShadowRange(shadow: ShadowRoot): ShadowRangeSnapshot | null {
   // 1) Chrome / Edge：shadow 作用域的原生 Selection，最精确
   const shadowSel = (shadow as ShadowRootWithSelection).getSelection?.()
-  if (shadowSel && shadowSel.rangeCount > 0) return snapshotOf(shadowSel.getRangeAt(0))
+  if (shadowSel && shadowSel.rangeCount > 0) {
+    const range = shadowSel.getRangeAt(0)
+    if (insideShadow(shadow, range.startContainer)) return snapshotOf(range)
+  }
 
   const sel = window.getSelection() as SelectionWithComposed | null
   if (!sel) return null
 
-  // 2) WebKit：window.getSelection() 会重定向到 body，只能靠 getComposedRanges
+  // 2) 新版 WebKit：getComposedRanges（字典式 / 变参式都试，且必须校验落点）
   const composed = sel.getComposedRanges
   if (typeof composed === 'function') {
-    const roots = { shadowRoots: [shadow] }
-    let ranges: StaticRange[] | null = null
     try {
-      ranges = composed.call(sel, roots)
+      const picked = pickInsideShadow(composed.call(sel, { shadowRoots: [shadow] }), shadow)
+      if (picked) return snapshotOf(picked)
     } catch {
-      // 早期实现只接受位置参数（getComposedRanges(shadowRoot)）
-      try {
-        ranges = (composed as unknown as (r: ShadowRoot) => StaticRange[]).call(sel, shadow)
-      } catch {
-        ranges = null
-      }
+      // 该引擎只认变参写法
     }
-    if (ranges && ranges.length > 0) return snapshotOf(ranges[0])
+    try {
+      const picked = pickInsideShadow(composed.call(sel, shadow), shadow)
+      if (picked) return snapshotOf(picked)
+    } catch {
+      // 两种写法都不支持，落到下面
+    }
   }
 
-  // 3) Firefox：document 选区直接穿透 shadow
+  // 3) Firefox（以及部分实现的退化路径）：document 选区能穿透 shadow。
+  //    旧 WebKit 这里拿到的是锚在 BODY 上的假 Range，校验不通过 ⇒ null。
   if (sel.rangeCount === 0) return null
-  return snapshotOf(sel.getRangeAt(0))
+  const range = sel.getRangeAt(0)
+  return insideShadow(shadow, range.startContainer) ? snapshotOf(range) : null
+}
+
+/** 选区里的文字（读不到 Range 时用它兜底；WebKit 的 toString 不做重定向） */
+export function readShadowSelectedText(): string {
+  const sel = window.getSelection()
+  if (!sel) return ''
+  try {
+    return sel.toString()
+  } catch {
+    return ''
+  }
+}
+
+/**
+ * 判断光标是否已在单元格文本首 / 尾——**读不到选区时的退路**。
+ *
+ * 旧 WebKit（macOS 12 WKWebView 实测）既没有 shadowRoot.getSelection()，
+ * 也没有 getComposedRanges()，但 `Selection.modify()` 和 `toString()` 是真的：
+ *   · 向外扩展一个字符：`toString()` 有内容 ⇒ 这个方向还能走，光标不在边界；
+ *     随后反向 `move` 一个字符把光标原样收回（实测回收后落点与探测前一致）。
+ *   · 扩展不到字符 ⇒ 已经在边界，且扩展本身是空操作，光标不动。
+ *
+ * 已有文本选区 / 引擎不支持 modify 时返回 'unknown'，让调用方保持浏览器原生行为
+ * （探测会破坏用户的选区，不能动）。
+ */
+export function probeCaretEdge(dir: 'backward' | 'forward'): CaretEdgeProbe {
+  const sel = window.getSelection() as SelectionWithModify | null
+  if (!sel || typeof sel.modify !== 'function') return 'unknown'
+  if (readShadowSelectedText() !== '') return 'unknown'
+  try {
+    sel.modify('extend', dir, 'character')
+    const moved = readShadowSelectedText() !== ''
+    if (moved) sel.modify('move', dir === 'forward' ? 'backward' : 'forward', 'character')
+    return moved ? 'interior' : 'edge'
+  } catch {
+    return 'unknown'
+  }
 }
 
 /**

@@ -46,13 +46,21 @@ import {
 } from './liveSyntax.ts'
 import {
   arrowTarget,
-  caretAtEdge as caretAtEdgeFromSnapshot,
+  caretAtEdgeWithProbe,
   enterTarget,
   tabTarget,
   type CellTarget,
 } from './tableCells.ts'
-import { readShadowRange, setShadowCaret, setShadowCaretInElement, setShadowRange } from './shadowSelection.ts'
+import {
+  probeCaretEdge,
+  readShadowRange,
+  readShadowSelectedText,
+  setShadowCaret,
+  setShadowCaretInElement,
+  setShadowRange,
+} from './shadowSelection.ts'
 import { inlinePairOf, toggleWrap } from './inlineWrap.ts'
+import { supportsColorMix } from './cssFeatures.ts'
 import hljs from 'highlight.js'
 import { StateField, StateEffect } from '@codemirror/state'
 import type { EditorState } from '@codemirror/state'
@@ -780,6 +788,18 @@ function formatActiveCell(act: ActiveCellRef, open: string, close: string): bool
       start = Math.min(a, b)
       end = Math.max(a, b)
     }
+  } else if (!snap && act.shadow.activeElement === td) {
+    // 旧 WebKit（macOS 12 实测）读不到 Range，但 toString() 能拿到真实的选中文字：
+    // 在格内找它的位置来还原选区。单元格文本很短、命中重复的概率极低；
+    // 找不到就退回「整格包裹」，至少不会把标记插到格首空转。
+    const selected = readShadowSelectedText()
+    if (selected) {
+      const at = text.indexOf(selected)
+      if (at >= 0) {
+        start = at
+        end = at + selected.length
+      }
+    }
   }
 
   const res = toggleWrap(text, start, end, open, close)
@@ -884,7 +904,7 @@ class EditableTableWidget extends WidgetType {
         min-width: 2em;
         outline: none;
       }
-      th { background: var(--editor-surface, #f5f5f5); font-weight: 600; }
+      th { background: var(--table-head-bg, var(--editor-surface, #f5f5f5)); font-weight: 600; }
       /* hover 底色不能盖住选中底色：table tr:hover > td 的特异性 (0,1,3)
          高于 td.cell-selected (0,1,1)，会让鼠标所在行看起来没被选中 —— 表现就是
          纵向拖选时「要先越过整行进入下一行才变色」。这里用 :not() 把选中单元格排除，
@@ -1039,6 +1059,23 @@ class EditableTableWidget extends WidgetType {
         z-index: 31;
       }
       .menu-item.has-sub:hover > .submenu { display: block; }
+      /* ---- 不支持 color-mix 的引擎（macOS 12 的 WKWebView 实测是 WebKit 15.6）----
+         ⚠️ 不能用「先写一条 rgba、再写一条 color-mix」的层叠兜底：color-mix 里带了
+         var()，属于「计算后才无效」，按 CSS 变量规范该属性会被重置为初始值，
+         反而把前面的兜底一起吃掉。只能用 @supports 整块替换。 */
+      @supports not (color: color-mix(in srgb, red, blue)) {
+        table tr:hover > th:not(.cell-selected),
+        table tr:hover > td:not(.cell-selected) {
+          background: var(--compat-text-8, rgba(128, 128, 128, 0.08));
+        }
+        /* 拖选本身算得对，但底色失效 ⇒ 单元格毫无变化，看起来像「拖不动」 */
+        table tr > td.cell-selected,
+        table tr > th.cell-selected {
+          background: var(--editor-selection-bg, rgba(0, 102, 204, 0.35));
+        }
+        .add-col:hover, .add-row:hover { background: var(--compat-accent-28, rgba(74, 158, 255, 0.28)); }
+        .menu-item:hover { background: var(--compat-accent-14, rgba(74, 158, 255, 0.14)); }
+      }
     `
 
     const wrapper = document.createElement('div')
@@ -1482,8 +1519,8 @@ class EditableTableWidget extends WidgetType {
     /** 光标是否位于单元格文本边界（方向键只在此时切格，否则单元格内没法编辑） */
     const caretAtEdge = (td: HTMLElement, key: string): boolean => {
       // ⚠️ 选区必须从 shadow 作用域读：Chrome 要走非标准的 shadowRoot.getSelection()，
-      // WebKit（Linux WebKitGTK / macOS）只能走 getComposedRanges —— 两者的
-      // window.getSelection() 都只会返回锚在宿主上的假 Range，读不到真实偏移（详见 shadowSelection.ts）。
+      // 较新的 WebKit 只能走 getComposedRanges —— 两者的 window.getSelection() 都只会
+      // 返回锚在宿主上的假 Range，读不到真实偏移（详见 shadowSelection.ts）。
       const snap = readShadowRange(shadow)
       const len = (td.textContent ?? '').length
       const info = snap && {
@@ -1491,7 +1528,17 @@ class EditableTableWidget extends WidgetType {
         collapsed: snap.collapsed,
         inside: td.contains(snap.startContainer),
       }
-      return caretAtEdgeFromSnapshot(info, key as 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight', len)
+      // 旧 WebKit（实测 macOS 12 WKWebView）两样都没有：用 modify + toString 探测一次。
+      // 只有真的读不到时才探测，Chrome / 新 WebKit 上不会走到这里。
+      const probe = info
+        ? 'unknown'
+        : probeCaretEdge(key === 'ArrowLeft' ? 'backward' : 'forward')
+      return caretAtEdgeWithProbe(
+        info,
+        probe,
+        key as 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight',
+        len,
+      )
     }
 
     /**
@@ -2510,7 +2557,11 @@ const liveBlocksTheme = EditorView.theme({
     padding: 'calc(0.2em + 6px) 0 calc(0.8em + 6px) 10px',
     cursor: 'default',
     borderLeft: '2px solid var(--editor-accent)',
-    background: 'color-mix(in srgb, var(--editor-text) 4%, transparent)',
+    // 旧 WebKit（macOS 12 WKWebView 实测 WebKit 15.6）不支持 color-mix；
+    // 带 var() 的 color-mix 属于「计算后无效」，会重置属性，层叠兜底无效，只能二选一。
+    background: supportsColorMix()
+      ? 'color-mix(in srgb, var(--editor-text) 4%, transparent)'
+      : 'rgba(128, 128, 128, 0.055)',
     borderRadius: '0 var(--radius-md) var(--radius-md) 0',
   },
   '.cm-live-block--image img': {
