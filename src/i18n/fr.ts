@@ -729,7 +729,6 @@ export const fr = {
     gotoConfirm: 'Aller',
     backRef: 'Retour à la référence',
     pageAnimation: 'Animation de page',
-    animFlip: 'Tourner la page',
     typography: 'Typographie',
     fontSize: 'Taille de police',
     lineHeight: 'Interligne',

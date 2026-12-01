@@ -729,7 +729,6 @@ export const sv = {
     gotoConfirm: 'Gå',
     backRef: 'Tillbaka till referens',
     pageAnimation: 'Sidövergång',
-    animFlip: 'Bläddra sida',
     typography: 'Typografi',
     fontSize: 'Teckenstorlek',
     lineHeight: 'Radavstånd',

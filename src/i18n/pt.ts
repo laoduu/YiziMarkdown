@@ -729,7 +729,6 @@ export const pt = {
     gotoConfirm: 'Ir',
     backRef: 'Voltar à referência',
     pageAnimation: 'Animação de página',
-    animFlip: 'Virar a página',
     typography: 'Tipografia',
     fontSize: 'Tamanho da letra',
     lineHeight: 'Entrelinha',

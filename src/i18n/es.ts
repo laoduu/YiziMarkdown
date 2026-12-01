@@ -729,7 +729,6 @@ export const es = {
     gotoConfirm: 'Ir',
     backRef: 'Volver a la referencia',
     pageAnimation: 'Animación de página',
-    animFlip: 'Pasar página',
     typography: 'Tipografía',
     fontSize: 'Tamaño de letra',
     lineHeight: 'Interlineado',

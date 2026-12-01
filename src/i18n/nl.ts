@@ -729,7 +729,6 @@ export const nl = {
     gotoConfirm: 'Ga',
     backRef: 'Terug naar verwijzing',
     pageAnimation: 'Pagina-animatie',
-    animFlip: 'Blad omslaan',
     typography: 'Typografie',
     fontSize: 'Lettergrootte',
     lineHeight: 'Regelafstand',

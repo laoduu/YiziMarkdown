@@ -331,6 +331,27 @@
 - 本机复核：`~/.config/mimeapps.list` 的 `[Default Applications]` 中 `text/markdown` 与 `application/epub+zip` 均指向 `YiziMarkdown.desktop`；`/usr/share/applications/YiziMarkdown.desktop` 的 `MimeType` 同时含这两个类型。
 - `cargo check`、`tsc --noEmit`、`check:i18n`、`check:docs`、`npm test`（801 项）通过。
 
+### 阅读模式：隐藏「书卷翻页」动画（2026-12-01）
+
+**问题**
+- 阅读模式 HUD 里的「翻页动画 → 书卷翻页」实测观感很差（三端都不好）：书叶被切成 12 条竖带再逐帧算折角，
+  在旧引擎上帧率不稳、纸面出现撕裂/锯齿，翻到一半还会和落定页错位。
+
+**实现**
+- `READER_ANIMS` 不再包含 `flip`：HUD 菜单只剩「水平滑动 / 淡入淡出 / 轻微缩放」三项。
+- 旧存档迁移（settingsStore v33）：`readerAnim === 'flip'` 回退到默认动画（水平滑动）；
+  即使存档被手工改回 `flip`，Reader.tsx 也按默认动画播放。
+- 3D 实现整段删除（不是仅隐藏）：`Reader.tsx` 里的书叶条带/折角渲染、逐帧 `rotateY` 计算、
+  `FLIP_MS`/`LEAF_STRIPS` 常量，以及 `reader.css` 里约 130 行 `.reader-flip*` / `.reader-leaf*` /
+  `.reader-dogear` 样式与相关 keyframes。
+- `reader.animFlip` 文案键从 16 个语言包里一并清除；`ReaderAnim` 类型收紧为 `slide | fade | zoom`，
+  `RETIRED_READER_ANIMS` 只用于迁移判断。
+
+**验证**
+- `tests/readerAnimation.test.ts` 新增用例：`READER_ANIMS` 不含 `flip`、`isReaderAnim('flip')` 为 false、
+  下线项仍保留 i18n 键。
+- `npm test` 819 项、`tsc --noEmit`、`npm run build`（含 i18n 门禁）通过。
+
 ## v0.4.6
 
 > **2026-11-30 发布**。用户向说明见 `docs/changelog/CHANGELOG-V0.4.6.md`。

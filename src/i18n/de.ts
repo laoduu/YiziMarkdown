@@ -729,7 +729,6 @@ export const de = {
     gotoConfirm: 'Los',
     backRef: 'Zurück zur Quelle',
     pageAnimation: 'Blätteranimation',
-    animFlip: 'Seiten umblättern',
     typography: 'Typografie',
     fontSize: 'Schriftgröße',
     lineHeight: 'Zeilenabstand',

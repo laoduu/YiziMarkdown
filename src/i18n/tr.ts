@@ -729,7 +729,6 @@ export const tr = {
     gotoConfirm: 'Git',
     backRef: 'Kaynağa dön',
     pageAnimation: 'Sayfa animasyonu',
-    animFlip: 'Sayfa çevirme',
     typography: 'Tipografi',
     fontSize: 'Yazı boyutu',
     lineHeight: 'Satır aralığı',

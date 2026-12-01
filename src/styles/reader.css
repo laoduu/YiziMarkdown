@@ -63,6 +63,9 @@
   will-change: transform;
 }
 
+/* 动画落定 / 跳页时直接换页，不能再触发 .reader-book 的位移过渡（否则会二次滑动） */
+.reader-book.is-instant { transition: none; }
+
 .reader-page {
   position: relative;
   flex: none;
@@ -874,136 +877,7 @@
 
 
 
-/* ---------------------------- 3D 翻页（弯折书叶） ---------------------------- */
-
-.reader-book.is-instant { transition: none; }
-
-.reader-flip {
-  position: absolute;
-  inset: 0;
-  z-index: 5;
-  perspective: 4200px;
-  perspective-origin: 50% 50%;
-  pointer-events: none;
-}
-
-/* 垫在下面的页必须是实底，否则会透出底下的书页造成重影 */
-.reader-flip-under {
-  position: absolute;
-  top: 0;
-  height: 100%;
-  width: var(--reader-page-w);
-  overflow: hidden;
-  background: var(--reader-paper);
-}
-.reader-flip-under-left { left: 0; }
-.reader-flip-under-right { left: var(--reader-page-w); }
-.reader-flip.is-single .reader-flip-under-left { width: var(--reader-page-w); }
-
-.reader-flip-cast { position: absolute; inset: 0; opacity: 0; }
-
-/* 书叶：由若干竖条拼成，逐帧由 JS 计算每条的角度和位置 */
-.reader-leaf {
-  position: absolute;
-  inset: 0;
-  transform-style: preserve-3d;
-  transform-origin: 50% 100%;
-  --leaf-flat: 0;
-  --leaf-rise: 0;
-}
-
-.reader-leaf-strip {
-  position: absolute;
-  top: 0;
-  left: 0;
-  height: 100%;
-  transform-origin: left center;
-  transform-style: preserve-3d;
-  will-change: transform;
-}
-
-/* 每条带的正面 / 反面（同一张纸的两面，背面内容偏移到对应切片） */
-.reader-leaf-face {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  background: var(--reader-paper);
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-}
-.reader-leaf-back { transform: rotateY(180deg); }
-
-.reader-leaf-slice {
-  position: absolute;
-  top: 0;
-  height: 100%;
-}
-
-/* 受光：两片全页宽的渐变（不是每条带各给一个实色），纸面不会被切成竖条 */
-.reader-leaf-tone {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-.reader-leaf-tone-flat {
-  background: rgba(10, 12, 18, 0.96);
-  opacity: var(--leaf-flat);
-}
-.reader-leaf-tone-edge {
-  background: linear-gradient(to right, rgba(10, 12, 18, 0.9), rgba(10, 12, 18, 0.28) 32%, rgba(10, 12, 18, 0) 64%);
-  opacity: var(--leaf-rise);
-}
-
-/* 下面那页被书叶盖住 / 让开时的落影 */
-.reader-flip-next .reader-flip-under-left .reader-flip-cast {
-  background: linear-gradient(to left, rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0.06) 45%, transparent 75%);
-  animation: reader-flip-cast-in 0.62s ease-in forwards;
-}
-.reader-flip-next .reader-flip-under-right .reader-flip-cast {
-  background: linear-gradient(to right, rgba(0, 0, 0, 0.28), rgba(0, 0, 0, 0.05) 45%, transparent 75%);
-  animation: reader-flip-cast-out 0.62s ease-out forwards;
-}
-.reader-flip-prev .reader-flip-under-left .reader-flip-cast {
-  background: linear-gradient(to left, rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0.06) 45%, transparent 75%);
-  animation: reader-flip-cast-out 0.62s ease-out forwards;
-}
-.reader-flip-prev .reader-flip-under-right .reader-flip-cast {
-  background: linear-gradient(to right, rgba(0, 0, 0, 0.28), rgba(0, 0, 0, 0.05) 45%, transparent 75%);
-  animation: reader-flip-cast-in 0.62s ease-in forwards;
-}
-
-@keyframes reader-flip-cast-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-@keyframes reader-flip-cast-out {
-  from { opacity: 1; }
-  to { opacity: 0; }
-}
-
-/* 起手 cue：右下角折起的一小片纸，画在书叶的切片里，跟着那条纸一起翻 */
-.reader-dogear {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  z-index: 3;
-  opacity: 0;
-  pointer-events: none;
-  background: var(--reader-paper);
-  filter: drop-shadow(-5px -5px 12px rgba(0, 0, 0, 0.22));
-  will-change: width, height, clip-path;
-}
-.reader-dogear::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(135deg, rgba(126, 138, 158, 0.08), rgba(0, 0, 0, 0.16));
-}
-.reader-leaf.is-prev .reader-dogear {
-  right: auto;
-  left: 0;
-  filter: drop-shadow(5px -5px 12px rgba(0, 0, 0, 0.22));
-}
+/* 3D 书卷翻页动画已下线（三端观感都差），样式一并移除。 */
 
 /* ---------------------------- 非 3D 翻页动画 ---------------------------- */
 /* 水平滑动 / 淡入淡出 / 轻微缩放（Reader.tsx 的 motion 叠层）。

@@ -729,7 +729,6 @@ export const it = {
     gotoConfirm: 'Vai',
     backRef: 'Torna al riferimento',
     pageAnimation: 'Animazione di pagina',
-    animFlip: 'Sfogliare il libro',
     typography: 'Tipografia',
     fontSize: 'Dimensione testo',
     lineHeight: 'Interlinea',

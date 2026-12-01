@@ -729,7 +729,6 @@ export const pl = {
     gotoConfirm: 'Przejdź',
     backRef: 'Wróć do przypisu',
     pageAnimation: 'Animacja przewracania',
-    animFlip: 'Przewracanie kartek',
     typography: 'Typografia',
     fontSize: 'Rozmiar czcionki',
     lineHeight: 'Interlinia',

@@ -11,7 +11,7 @@ import {
   DEFAULT_SLIDE_COL_ALIGN, DEFAULT_SLIDE_COL_STYLE,
   isSlideColAlign, isSlideColStyle, type SlideColAlign, type SlideColStyle,
 } from '../lib/slideColumns.ts'
-import { DEFAULT_READER_ANIM, type ReaderAnim } from '../lib/readerAnimation.ts'
+import { DEFAULT_READER_ANIM, isReaderAnim, type ReaderAnim } from '../lib/readerAnimation.ts'
 import {
   DEFAULT_SELECTION_ACTIONS,
   normalizeSelectionActions,
@@ -437,7 +437,8 @@ export const useSettingsStore = create<SettingsState>()(
       // v27: 文档内 AI 快捷键去掉 Ctrl+Enter（与「发送」的惯性语义冲突），历史值迁移为双击 Ctrl
       // v32: 文件关联跨版本记忆 —— 新增 assocMarkdown / assocEpub / assocAppliedVersion，
       //      升级后据此自动重放注册（AppImage 换文件名、便携版换目录都会让系统关联失效）
-      version: 32,
+      // v33: 阅读模式隐藏「书卷翻页」动画（三端观感差）—— 旧存档里的 readerAnim=flip 回退到默认
+      version: 33,
       migrate: (persisted: unknown) => {
         // 自动迁移旧字体栈到 MiSans 方案
         const oldFont = "'DengXian', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif"
@@ -572,6 +573,9 @@ export const useSettingsStore = create<SettingsState>()(
           if (typeof state.assocMarkdown !== 'boolean') state.assocMarkdown = false
           if (typeof state.assocEpub !== 'boolean') state.assocEpub = false
           if (typeof state.assocAppliedVersion !== 'string') state.assocAppliedVersion = ''
+          // v33：阅读模式的「书卷翻页」3D 动画已下线（Windows / Linux / macOS 实测观感都差）。
+          // 旧存档选过它、或被手工改写成未知值的，统一回退默认动画。
+          if (!isReaderAnim(state.readerAnim)) state.readerAnim = DEFAULT_READER_ANIM
           // v14：PPTX 导出。存量存档没有这四个键 ⇒ 补默认值。
           // 超页策略只认枚举值（手改 localStorage 写入非法值会让分段按钮全灭）。
           if (typeof state.pptxExportHintSeen !== 'boolean') state.pptxExportHintSeen = false

@@ -747,7 +747,6 @@ export const en = {
     gotoConfirm: 'Go',
     backRef: 'Back to reference',
     pageAnimation: 'Page animation',
-    animFlip: 'Page Turn',
     typography: 'Typography',
     fontSize: 'Font size',
     lineHeight: 'Line spacing',

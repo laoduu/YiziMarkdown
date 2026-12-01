@@ -23,7 +23,7 @@ import { stripInlineMarkers } from '../lib/liveSyntax'
 import { paginateReader, type ReaderOutlineEntry } from '../lib/readerPagination'
 import { clampStartPage, spreadMaxStart } from '../lib/readerSpread'
 import {
-  READER_ANIMS, READER_ANIM_I18N, READER_MOTION_MS,
+  DEFAULT_READER_ANIM, READER_ANIMS, READER_ANIM_I18N, READER_MOTION_MS, isReaderAnim,
   type ReaderAnim,
 } from '../lib/readerAnimation'
 import { postRenderMermaid } from '../renderers/mermaid'
@@ -66,10 +66,6 @@ type FontChoice = 'theme' | 'serif' | 'sans' | 'mono'
 const PAGE_PAD_X = 46
 const PAGE_PAD_Y = 42
 const FOLIO_H = 26
-/** 3D 翻页动画时长；与 reader.css 的 .reader-flip-sheet animation 保持一致 */
-const FLIP_MS = 620
-/** 书叶被切成多少条竖向窄带：越多越像平滑的纸，12 条在渲染开销和顺滑度之间比较平衡 */
-const LEAF_STRIPS = 12
 
 const FONT_CHOICES: FontChoice[] = ['theme', 'serif', 'sans', 'mono']
 const FONT_LABEL_KEY: Record<FontChoice, string> = {
@@ -100,15 +96,8 @@ interface StoredPosition {
   total?: number
 }
 
-/** 翻页动画：dir 决定书叶从哪一半转出，from → to 是动画结束后落定的起始页 */
-interface FlipState {
-  dir: 'next' | 'prev'
-  from: number
-  to: number
-}
-
-/** 非 3D 动画（slide / fade / zoom）：动画层上叠旧/新两跨页，结束后落定到 to */
-type MotionKind = Exclude<ReaderAnim, 'flip'>
+/** 翻页动画（slide / fade / zoom）：动画层上叠旧/新两跨页，结束后落定到 to */
+type MotionKind = ReaderAnim
 interface MotionState {
   kind: MotionKind
   dir: 'next' | 'prev'
@@ -122,13 +111,6 @@ interface FlipPage {
   html: string
   index: number
   side: PageSide
-}
-
-interface FlipFaces {
-  underLeft: FlipPage
-  underRight: FlipPage
-  front: FlipPage
-  back: FlipPage
 }
 
 /** 书页渲染（正文页 / 前置页 / 翻页动画的每一面都共用这一个组件，保证版式完全一致） */
@@ -171,8 +153,10 @@ export default function Reader({
   const bookRef = useRef<HTMLDivElement>(null)
 
   const settings = useSettingsStore.getState()
-  // 翻页动画：与演示模式相同，在 HUD 里选、立即持久化、下次进入阅读沿用
-  const readerAnim = useSettingsStore((s) => s.readerAnim)
+  // 翻页动画：与演示模式相同，在 HUD 里选、立即持久化、下次进入阅读沿用。
+  // 已下线 / 非法的存档值（如旧的「书卷翻页」flip）统一回退默认动画。
+  const readerAnimStored: unknown = useSettingsStore((s) => s.readerAnim)
+  const readerAnim: MotionKind = isReaderAnim(readerAnimStored) ? readerAnimStored : DEFAULT_READER_ANIM
   const setReaderSetting = useSettingsStore((s) => s.setField)
   const readerFullscreen = useWindowStateStore((s) => s.fullscreen)
   const readerMaximized = useWindowStateStore((s) => s.maximized)
@@ -210,16 +194,13 @@ export default function Reader({
   const [jumpValue, setJumpValue] = useState('')
   const [backJump, setBackJump] = useState<{ page: number; id?: string } | null>(null)
   const [flashId, setFlashId] = useState<string | null>(null)
-  const [flip, setFlip] = useState<FlipState | null>(null)
   const [bookInstant, setBookInstant] = useState(false)
-  // 非 3D 动画（slide / fade / zoom）的叠层状态；flip 为 null 时才是它的舞台
+  // 翻页动画（slide / fade / zoom）的叠层状态
   const [motion, setMotion] = useState<MotionState | null>(null)
 
   const wheelCooldown = useRef(0)
-  const flipTimer = useRef<number | null>(null)
   const motionTimer = useRef<number | null>(null)
   const flippingRef = useRef(false)
-  const flipRef = useRef<HTMLDivElement>(null)
   const currentPageRef = useRef(0)
   currentPageRef.current = currentPage
 
@@ -410,10 +391,8 @@ export default function Reader({
     let cancelled = false
     setLoading(true)
     // 重新分页时丢弃进行中的翻页动画（旧页码已经失效）
-    if (flipTimer.current) { window.clearTimeout(flipTimer.current); flipTimer.current = null }
     if (motionTimer.current) { window.clearTimeout(motionTimer.current); motionTimer.current = null }
     flippingRef.current = false
-    setFlip(null)
     setMotion(null)
 
     const run = async () => {
@@ -567,59 +546,6 @@ export default function Reader({
   // 属于上一跨页，不能再单独占一个「只有半页」的跨页（否则页码左右错位，见 lib/readerSpread.ts）
   const maxStart = spreadMaxStart(pages.length, spreadMode)
 
-  // 翻页动画的四个面：垫在下面的左右页 + 正在翻动的书叶正反面。
-  // 书叶以中缝（双页时 x=pageW，单页时 x=0）为轴：正向 0° → -180°，反向 -180° → 0°。
-  // 所以正向：起始可见正面=当前右页，落定可见背面=下一跨页的左页；
-  // 反向：起始（书叶压在左半）可见背面=当前左页，落定可见正面=上一跨页的右页。
-  const flipFaces = useMemo<FlipFaces | null>(() => {
-    if (!flip) return null
-    const at = (i: number, side: PageSide): FlipPage =>
-      i >= 0 && i < pages.length ? { html: pages[i], index: i, side } : { html: '', index: -1, side }
-    if (spreadMode) {
-      if (flip.dir === 'next') {
-        return {
-          underLeft: at(flip.from, 'left'),
-          underRight: at(flip.from + 3, 'right'),
-          front: at(flip.from + 1, 'right'),
-          back: at(flip.from + 2, 'left'),
-        }
-      }
-      return {
-        underLeft: at(flip.from - 2, 'left'),
-        underRight: at(flip.from + 1, 'right'),
-        front: at(flip.from - 1, 'right'),
-        back: at(flip.from, 'left'),
-      }
-    }
-    // 单页：书叶绕左侧书脊翻走 / 翻回，下面垫着相邻页
-    if (flip.dir === 'next') {
-      return {
-        underLeft: at(flip.from + 1, 'single'),
-        underRight: at(-1, 'single'),
-        front: at(flip.from, 'single'),
-        back: at(-1, 'single'),
-      }
-    }
-    return {
-      underLeft: at(flip.from, 'single'),
-      underRight: at(-1, 'single'),
-      front: at(flip.from - 1, 'single'),
-      back: at(-1, 'single'),
-    }
-  }, [flip, pages, spreadMode])
-
-  // 书叶条带的 HTML：同一页要复制到每条带上，复制前先去掉 HTML 锚点 id，
-  // 避免和真实页面的锚点 id 冲突。但不能动 SVG 内部 id —— Mermaid 的配色
-  // 是 `<style>#mermaid-id ...</style>` 这种 ID 选择器，去掉后会退回 SVG 默认黑色，
-  // 这正是翻页时图表变黑的原因。
-  const leafHtml = useMemo(() => {
-    if (!flipFaces) return null
-    return {
-      front: stripHtmlIds(flipFaces.front.html),
-      back: stripHtmlIds(flipFaces.back.html),
-    }
-  }, [flipFaces])
-
   // 非 3D 动画的旧/新两跨页：旧页垫在下面保持不动，新页按动画入场后盖住它。
   // HTML 复用已渲染好的 pages，不需要重新渲染 Markdown（与 3D 翻页同源）。
   const motionPages = useMemo<{ from: FlipPage[]; to: FlipPage[] } | null>(() => {
@@ -639,87 +565,10 @@ export default function Reader({
     return { from: build(motion.from), to: build(motion.to) }
   }, [motion, pages, step, spreadMode])
 
-  /* ---------------- 书叶弯折动画 ----------------
-   * 书叶 = LEAF_STRIPS 条竖向窄带，整体绕中缝（或左侧书脊）转动，再叠一层「自由边滞后」的弯折：
-   * β(u) = 总角度 − A·sin(π·t)·u^1.6，脊柱处跟上、自由边慢半拍，中段弯曲最大、两端归零。
-   * 位置由角度积分得到（x += s·cosβ, z −= s·sinβ），逐帧只改 transform 和两个 CSS 变量。
-   */
-  useLayoutEffect(() => {
-    if (!flip || !flipRef.current) return
-    const leaf = flipRef.current.querySelector<HTMLElement>('.reader-leaf')
-    const dogs = Array.from(flipRef.current.querySelectorAll<HTMLElement>('.reader-dogear'))
-    const strips = Array.from(flipRef.current.querySelectorAll<HTMLElement>('.reader-leaf-strip'))
-    if (!leaf || !strips.length) return
-    const stripW = layout.pageW / strips.length
-    const maxDog = Math.round(Math.min(layout.pageW, layout.pageH) * 0.22)
-    const hinge = spreadMode ? layout.pageW : 0
-    const fromAngle = flip.dir === 'next' ? 0 : -Math.PI
-    const toAngle = flip.dir === 'next' ? -Math.PI : 0
-    const start = performance.now()
-    let raf = 0
-
-    const draw = (elapsed: number) => {
-      const raw = Math.min(1, Math.max(0, elapsed / FLIP_MS))
-      // 前 0.14 只折角；折角还没折满整页就开始翻，两段动作有重叠，衔接不突兀
-      const rotRaw = Math.min(1, Math.max(0, (raw - 0.14) / 0.86))
-      const eased = rotRaw * rotRaw * (3 - 2 * rotRaw)
-      const spineAngle = fromAngle + (toAngle - fromAngle) * eased
-      // 自由边先翻过去（行程的 72% 就到 180°），脊柱随后跟上——纸是被自由边带过去的
-      const edgeRaw = Math.min(1, rotRaw / 0.72)
-      const edgeEased = edgeRaw * edgeRaw * (3 - 2 * edgeRaw)
-      const edgeAngle = fromAngle + (toAngle - fromAngle) * edgeEased
-      const bend = edgeAngle - spineAngle
-      let x = 0
-      let z = 0
-      for (let i = 0; i < strips.length; i++) {
-        const u = i / (strips.length - 1)
-        const beta = spineAngle + bend * Math.pow(u, 1.6)
-        strips[i].style.transform = `translate3d(${hinge + x}px, 0, ${z}px) rotateY(${beta}rad)`
-        x += stripW * Math.cos(beta)
-        z -= stripW * Math.sin(beta)
-      }
-      // 受光用整体角度（一条带一个值会把纸面切成竖条，所以只动两个全宽渐变）
-      const meanAngle = spineAngle + bend * 0.55
-      leaf.style.setProperty('--leaf-flat', ((1 - Math.abs(Math.cos(meanAngle))) * 0.34).toFixed(3))
-      leaf.style.setProperty('--leaf-rise', (0.3 * Math.min(1, Math.abs(bend) / 0.9)).toFixed(3))
-      // 翻动中整片纸朝读者微微抬起，避免「顶视压缩成一条」的扁平感
-      leaf.style.transform = `rotateX(${(11 * Math.sin(Math.PI * raw)).toFixed(2)}deg)`
-
-      // 右下角卷起：折角画在书叶的切片里，会跟着这一条纸一起转；
-      // 纸转到 90° 后正（或背）面被 backface 隐藏，折角随之自然退场，不需要额外淡出
-      if (dogs.length) {
-        const grow = Math.min(1, Math.max(0, (raw - 0.02) / 0.22))
-        const tail = Math.min(1, Math.max(0, (raw - 0.6) / 0.12))
-        const s = Math.round(maxDog * grow * (1 - tail))
-        const path = s > 3
-          ? (flip.dir === 'prev'
-            ? `path('M ${s} 0 L 0 0 Q ${Math.round(s * 0.18)} ${Math.round(s * 0.8)} ${s} ${s} Z')`
-            : `path('M 0 0 L ${s} 0 Q ${Math.round(s * 0.8)} ${Math.round(s * 0.8)} 0 ${s} Z')`)
-          : 'none'
-        for (const dog of dogs) {
-          dog.style.width = `${s}px`
-          dog.style.height = `${s}px`
-          dog.style.opacity = s > 3 ? '1' : '0'
-          dog.style.clipPath = path
-        }
-      }
-    }
-
-    draw(0)
-    const loop = (now: number) => {
-      draw(now - start)
-      if (now - start < FLIP_MS) raf = requestAnimationFrame(loop)
-    }
-    raf = requestAnimationFrame(loop)
-    return () => cancelAnimationFrame(raf)
-  }, [flip, layout.pageW, spreadMode])
-
   const goToPage = useCallback((pageIndex: number) => {
     // 跳页（目录/脚注/页码输入）不走翻页动画，并且要取消正在进行的动画
-    if (flipTimer.current) { window.clearTimeout(flipTimer.current); flipTimer.current = null }
     if (motionTimer.current) { window.clearTimeout(motionTimer.current); motionTimer.current = null }
     flippingRef.current = false
-    setFlip(null)
     setMotion(null)
     // 跳页时窗口会整体换一批页，位移动画必须关掉，否则会看到一长段滑行
     setBookInstant(true)
@@ -727,7 +576,7 @@ export default function Reader({
     setCurrentPage(clampStartPage(pageIndex, pages.length, spreadMode))
   }, [pages.length, spreadMode])
 
-  const flipTo = useCallback((dir: FlipState['dir'], to: number) => {
+  const flipTo = useCallback((dir: 'next' | 'prev', to: number) => {
     const from = currentPageRef.current
     if (flippingRef.current || to === from || to < 0 || to > maxStart) return
     setBackJump(null)
@@ -746,17 +595,7 @@ export default function Reader({
       setCurrentPage(to)
       window.setTimeout(() => setBookInstant(false), 90)
     }
-    if (readerAnim === 'flip') {
-      setFlip({ dir, from, to })
-      if (flipTimer.current) window.clearTimeout(flipTimer.current)
-      flipTimer.current = window.setTimeout(() => {
-        flipTimer.current = null
-        setFlip(null)
-        settle()
-      }, FLIP_MS + 20)
-      return
-    }
-    // slide / fade / zoom：叠层上旧页垫底、新页按所选动画入场，结束后落到新页
+    // 叠层上旧页垫底、新页按所选动画入场，结束后落到新页
     setMotion({ kind: readerAnim, dir, from, to })
     if (motionTimer.current) window.clearTimeout(motionTimer.current)
     motionTimer.current = window.setTimeout(() => {
@@ -777,7 +616,6 @@ export default function Reader({
   }, [flipTo, step])
 
   useEffect(() => () => {
-    if (flipTimer.current) window.clearTimeout(flipTimer.current)
     if (motionTimer.current) window.clearTimeout(motionTimer.current)
   }, [])
 
@@ -906,7 +744,6 @@ export default function Reader({
 
   const bookOffset = currentPage * (layout.pageW + layout.gap)
   const viewportW = spreadMode ? layout.pageW * 2 + layout.gap : layout.pageW
-  const leafStripW = layout.pageW / LEAF_STRIPS
 
   // 只渲染当前跨页前后的一小段页。长文档几百页全量挂进 DOM，光排版/绘制就要几百毫秒，
   // 而且翻页动画最多只用到 from-2 … from+3，窗口给到 ±10 足够。
@@ -962,64 +799,6 @@ export default function Reader({
                   )
                 })}
               </div>
-
-              {/* 3D 翻页：书叶绕中缝（或左侧书脊）弯折翻动，下面垫着下一页/上一页 */}
-              {flip && flipFaces && leafHtml && (
-                <div
-                  ref={flipRef}
-                  className={`reader-flip reader-flip-${flip.dir}${spreadMode ? '' : ' is-single'}`}
-                  aria-hidden="true"
-                >
-                  {flipFaces.underLeft.index >= 0 && (
-                    <div className="reader-flip-under reader-flip-under-left">
-                      <BookPage {...flipFaces.underLeft} front={frontKinds[flipFaces.underLeft.index] || ''} />
-                      <div className="reader-flip-cast" />
-                    </div>
-                  )}
-                  {spreadMode && flipFaces.underRight.index >= 0 && (
-                    <div className="reader-flip-under reader-flip-under-right">
-                      <BookPage {...flipFaces.underRight} front={frontKinds[flipFaces.underRight.index] || ''} />
-                      <div className="reader-flip-cast" />
-                    </div>
-                  )}
-
-                  {/* 书叶由 LEAF_STRIPS 条竖向窄带拼成：每条带独立旋转，连起来就是一张弯折的纸 */}
-                  <div className={`reader-leaf${flip.dir === 'prev' ? ' is-prev' : ''}`}>
-                    {Array.from({ length: LEAF_STRIPS }, (_, i) => (
-                      <div className="reader-leaf-strip" key={i} style={{ width: leafStripW + 1 }}>
-                        <div className="reader-leaf-face reader-leaf-front">
-                          <div className="reader-leaf-slice" style={{ width: layout.pageW, left: -i * leafStripW }}>
-                            <BookPage
-                              {...flipFaces.front}
-                              html={leafHtml.front}
-                              front={frontKinds[flipFaces.front.index] || ''}
-                            />
-                            <span className="reader-leaf-tone reader-leaf-tone-flat" />
-                            <span className="reader-leaf-tone reader-leaf-tone-edge" />
-                            {flip.dir === 'next' && i >= LEAF_STRIPS - 4 && <div className="reader-dogear" />}
-                          </div>
-                        </div>
-                        <div className="reader-leaf-face reader-leaf-back">
-                          {/* 背面是纸的另一面：同一张纸翻过去后，这一面要与落定后的左页/右页对齐 */}
-                          <div
-                            className="reader-leaf-slice"
-                            style={{ width: layout.pageW, left: (i + 1) * leafStripW - layout.pageW }}
-                          >
-                            <BookPage
-                              {...flipFaces.back}
-                              html={leafHtml.back}
-                              front={frontKinds[flipFaces.back.index] || ''}
-                            />
-                            <span className="reader-leaf-tone reader-leaf-tone-flat" />
-                            <span className="reader-leaf-tone reader-leaf-tone-edge" />
-                            {flip.dir === 'prev' && i < 4 && <div className="reader-dogear" />}
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
 
               {/* 非 3D 动画（水平滑动 / 淡入淡出 / 轻微缩放）：旧页垫底，新页按所选动画入场 */}
               {motion && motionPages && (

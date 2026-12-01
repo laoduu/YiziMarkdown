@@ -729,7 +729,6 @@ export const ja = {
     gotoConfirm: '移動',
     backRef: '引用に戻る',
     pageAnimation: 'ページ送りアニメーション',
-    animFlip: '本をめくる',
     typography: 'タイポグラフィ',
     fontSize: '文字サイズ',
     lineHeight: '行間',
