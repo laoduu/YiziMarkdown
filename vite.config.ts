@@ -64,6 +64,9 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks: {
+          // 只把 CodeMirror 运行时和 Markdown 基础放进首屏 chunk。
+          // 其余语言模式由 @codemirror/language-data 的 load() 按需动态加载，
+          // 不再用 manualChunks 强制合并进首屏。
           'codemirror': [
             '@codemirror/view',
             '@codemirror/state',
@@ -72,20 +75,6 @@ export default defineConfig({
             '@codemirror/search',
             '@codemirror/autocomplete',
             '@codemirror/lang-markdown',
-            '@codemirror/lang-javascript',
-            '@codemirror/lang-python',
-            '@codemirror/lang-html',
-            '@codemirror/lang-css',
-            '@codemirror/lang-json',
-            '@codemirror/lang-xml',
-            '@codemirror/lang-java',
-            '@codemirror/lang-cpp',
-            '@codemirror/lang-rust',
-            '@codemirror/lang-go',
-            '@codemirror/lang-php',
-            '@codemirror/lang-sql',
-            '@codemirror/lang-yaml',
-            '@codemirror/lang-angular',
             '@codemirror/language-data',
           ],
           'lucide': ['lucide-react'],
