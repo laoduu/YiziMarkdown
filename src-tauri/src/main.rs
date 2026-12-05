@@ -2715,8 +2715,31 @@ fn main() {
             // 先把 Tauri 解析出的**只读资源目录**记下来，之后的资源读取全部走它：
             // deb → /usr/lib/YiziMarkdown；AppImage → AppDir/usr/lib/YiziMarkdown；
             // dev → cargo 输出目录（与改动前一致）。详见 get_app_root()。
+            //
+            // 便携 tar 包直接运行 exe 时，Tauri 仍会返回 /usr/lib/YiziMarkdown，
+            // 但这个目录并不存在；此时不要写入 RESOURCE_DIR，让 get_app_root()
+            // 回落到 exe 同级，tar 包才能免安装运行。
             if let Ok(dir) = app.path().resource_dir() {
-                let _ = RESOURCE_DIR.set(normalize_app_path(dir));
+                let dir = normalize_app_path(dir);
+                // 便携 tar：exe 同级自带 themes/，优先用它，避免系统里恰好装过一份
+                // 旧版时误读 /usr/lib/YiziMarkdown 的资源。
+                let exe_dir = std::env::current_exe()
+                    .ok()
+                    .and_then(|p| p.parent().map(|p| p.to_path_buf()));
+                let portable = exe_dir
+                    .as_ref()
+                    .map(|d| d.join("themes").is_dir())
+                    .unwrap_or(false);
+                if portable {
+                    eprintln!("[resources] using executable directory");
+                } else if dir.is_dir() {
+                    let _ = RESOURCE_DIR.set(dir);
+                } else {
+                    eprintln!(
+                        "[resources] {} not found, using executable directory",
+                        dir.display()
+                    );
+                }
             }
 
             // 启动时确保目录结构完整（写到用户目录，不再是安装目录）
