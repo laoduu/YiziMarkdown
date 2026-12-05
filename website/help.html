@@ -87,7 +87,7 @@
 
             <div class="help-sub" id="start-install">
                 <h3>安装与启动</h3>
-                <p>YiziMarkdown 提供四种分发形式，按需选择：</p>
+                <p>YiziMarkdown 提供五种分发形式，按需选择：</p>
                 <div class="help-table-wrap">
                     <table>
                         <thead><tr><th>形式</th><th>适用</th><th>说明</th></tr></thead>
@@ -95,7 +95,8 @@
                             <tr><td>Windows 安装版</td><td>长期使用的主力机</td><td>标准安装向导，自动创建快捷方式与文件关联；<strong>支持应用内一键更新</strong>（从 v0.3.5 起生效）</td></tr>
                             <tr><td>Windows 便携版</td><td>U 盘 / 临时电脑</td><td><strong>解压即用</strong>，配置与文档随目录带走，不留注册表</td></tr>
                             <tr><td>macOS 通用版</td><td>Intel / Apple Silicon</td><td>Universal Binary 原生运行，无需 Rosetta</td></tr>
-                            <tr><td>Linux <code>deb</code> / <code>AppImage</code></td><td>Ubuntu 22.04+ / Debian 12+</td><td><code>deb</code> 自动注册菜单项、图标与文件关联；<code>AppImage</code> 自带 GTK / WebKit 与媒体组件，双击即用（当前仅 amd64）</td></tr>
+                            <tr><td>Linux <code>deb</code> / <code>AppImage</code></td><td>Ubuntu 22.04+ / Debian 12+</td><td><code>deb</code> 自动注册菜单项、图标与文件关联（x64 / ARM64）；<code>AppImage</code> 自带 GTK / WebKit 与媒体组件，双击即用（当前仅 amd64）</td></tr>
+                            <tr><td>Linux <code>tar.gz</code></td><td>不想安装 / ARM64</td><td>解压后 <code>./yizimarkdown</code> 直接运行，x64 与 ARM64 都提供；需要系统已安装 WebKitGTK / GTK，不写系统目录</td></tr>
                         </tbody>
                     </table>
                 </div>

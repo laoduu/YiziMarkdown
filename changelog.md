@@ -4,6 +4,21 @@
 
 > **开发中**（2026-12-01 起）。
 
+### Linux ARM64 与 tar 免安装包（2026-12-06）
+
+**需求**
+- 社区希望支持 ARM64 / AArch64 Linux，并提供 tar 包免安装方式。
+
+**实现**
+- CI 新增 `ubuntu-22.04-arm` 原生 ARM64 构建，产出 `arm64.deb`；与 x64 一样基于 Ubuntu 22.04，保持 glibc 2.35 兼容线。
+- 新增 `scripts/make-linux-tar.sh`：从 deb 中取出可执行文件与 `usr/lib/YiziMarkdown` 资源，组装成 x64 / arm64 `tar.gz`，附 `.sha256`。
+- 资源目录回退：Linux portable 运行时 Tauri 仍返回 `/usr/lib/YiziMarkdown`，但该目录不存在；现在只有目录真实存在时才写入 `RESOURCE_DIR`，否则回退到 exe 同级，tar 解压即可运行。
+- 发布工作流为两个 Linux 架构都上传 tar；ARM64 先发 deb + tar，AppImage 待 linuxdeploy 的 arm64 支持验证后再补。
+
+**验证**
+- `cargo check`、`tsc --noEmit`、`npm test` 823 项、`npm run build`（含首屏体积门禁）通过。
+- tar 脚本待 ARM64 runner 首次构建时验证。
+
 ### 模板管理预览铺满设置面板（2026-12-06）
 
 **需求**

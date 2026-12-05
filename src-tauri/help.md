@@ -774,6 +774,13 @@ CSS 文件需使用 `.editor-content` 前缀限定样式范围，避免影响设
 - 仅支持 **Windows 安装版**（NSIS）一键更新；便携版与 macOS **不支持自动安装**，但启动时同样会检查版本：发现新版会在右下角弹出一张提示卡，点「去下载」打开该版本的发布页，手动下载替换即可（卡片上的「稍后」只本次运行不再提示，「跳过此版本」则以后都不再提示它；Windows 只提供 NSIS 安装包，不再发布 MSI）
 - v0.3.4 及更早的版本需要手动安装这一次；从 v0.3.5 起，之后的新版本都能在应用内直接更新
 
+### Linux 安装方式（deb / AppImage / tar）
+
+- **deb**：Ubuntu 22.04+ / Debian 12+，提供 x64 与 ARM64 两个架构；`sudo apt install ./YiziMarkdown_<版本>_amd64.deb`（ARM64 换成 `arm64.deb`）
+- **AppImage**：x64 免安装单文件，`chmod +x` 后直接运行
+- **tar.gz**：x64 / ARM64 免安装包，解压后进入目录执行 `chmod +x yizimarkdown && ./yizimarkdown`
+- tar 包不会写入系统目录，配置、模板、技能与主题仍在 `~/Documents/yizimarkdown/`；系统需要已安装 WebKitGTK（Ubuntu / Debian 可安装 `libwebkit2gtk-4.1-0 libgtk-3-0 libayatana-appindicator3-1 librsvg2-2`）
+
 ### 文件关联
 
 - 在 设置 > 通用 > 文件关联 中可将 YiziMarkdown 分别设为系统默认 Markdown 编辑器和 EPUB 电子书阅读器，两个开关互不影响

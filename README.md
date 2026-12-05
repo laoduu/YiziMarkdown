@@ -11,7 +11,7 @@ YiziMarkdown 是一款以「写作」为中心的跨平台 Markdown 编辑器。
 
 - **Windows**：可安装（NSIS 安装包，支持应用内一键更新），也可下载便携版压缩包解压即用
 - **macOS**：提供通用二进制安装包，Intel 与 Apple Silicon 均原生运行
-- **Linux**：提供 Debian 系 `deb` 与免安装 `AppImage`（Ubuntu 22.04+ / Debian 12+，当前仅 amd64）
+- **Linux**：提供 Debian 系 `deb`（amd64 / arm64）、免安装 `AppImage`（amd64）与 `tar.gz` 免安装包（amd64 / arm64）；Ubuntu 22.04+ / Debian 12+
 
 为什么开发一款 Markdown 编辑器？市面上的选择，要么观感欠佳，要么功能繁杂臃肿，很难找到一款兼顾简洁美观与上手舒畅的工具。于是便有了 YiziMarkdown，并坚持三件事：**界面好看**，**功能彪悍**，**场景多元**。
 
