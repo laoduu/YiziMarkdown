@@ -8,7 +8,7 @@
  *   · 图片以 blob URL 注入，阅读结束时统一释放。
  */
 
-import JSZip from 'jszip'
+import type JSZip from 'jszip'
 import type { ReaderOutlineEntry } from './readerPagination'
 
 const EPUB_NS = 'http://www.idpf.org/2007/ops'
@@ -482,7 +482,9 @@ export async function parseEpub(
   bytes: Uint8Array,
   opts?: { fallbackTitle?: string },
 ): Promise<EpubBookSource> {
-  const zip = await JSZip.loadAsync(bytes)
+  // JSZip 只在真正打开 EPUB 时才需要，放到动态 import 里，避免压进首屏主包。
+  const { default: JSZipCtor } = await import('jszip')
+  const zip = await JSZipCtor.loadAsync(bytes)
   const encryption = await readText(zip, 'META-INF/encryption.xml')
   if (hasDrmMarker(zip, encryption)) {
     throw new EpubOpenError('drm', 'This EPUB is encrypted or DRM-protected.')

@@ -11,7 +11,6 @@
  * 导出使用预览已经渲染好的 HTML（公式、Mermaid、图片都已完成），再拆成 XHTML/资源包。
  * 不直接复用预览的整页 HTML，避免把应用 UI 外壳带进电子书。
  */
-import JSZip from 'jszip'
 import type { EditorPlugin, PluginExportContext, PluginExportResult, PluginExportWarning } from '../types'
 
 const EPUB_NS = 'http://www.idpf.org/2007/opf'
@@ -595,7 +594,9 @@ async function exportEpub(context: PluginExportContext): Promise<PluginExportRes
   const nav = buildNav(opts, chapters)
   context.onProgress?.(2, total, 'toc')
 
-  const zip = new JSZip()
+  // JSZip 只在真正导出 EPUB 时才加载，避免压进首屏主包。
+  const { default: JSZipCtor } = await import('jszip')
+  const zip = new JSZipCtor()
   zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' })
   zip.file('META-INF/container.xml', `<?xml version="1.0" encoding="utf-8"?>
 <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">

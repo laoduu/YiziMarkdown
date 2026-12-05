@@ -1,18 +1,12 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react'
 import Toolbar from './components/Toolbar'
 import Sidebar from './components/Sidebar'
 import Editor, { EditorRef } from './components/Editor'
 import StatusBar from './components/StatusBar'
-import SettingsModal from './components/SettingsModal'
 import TabBar from './components/TabBar'
 import HomePage from './components/HomePage'
-import Slideshow from './components/Slideshow'
-import Reader from './components/Reader'
-import PptxExportDialog from './components/PptxExportDialog'
-import DocxExportDialog, { type DocxExportOptions } from './components/DocxExportDialog'
-import ExportResultDialog from './components/ExportResultDialog'
-import PluginExportDialog, { type PluginExportSource } from './components/PluginExportDialog'
-import AIChatPanel from './components/AIChatPanel'
+import type { DocxExportOptions } from './components/DocxExportDialog'
+import type { PluginExportSource } from './components/PluginExportDialog'
 import ZenScrollIndicator from './components/ZenScrollIndicator'
 import ZenIcon from './components/ZenIcon'
 import { PanelLeftClose, PanelLeft, Loader2 } from 'lucide-react'
@@ -55,7 +49,7 @@ import { pickDefaultScreenId, type PresentationScreen } from './lib/presentation
 import { parseDeck } from './lib/slideDeck'
 import { splitFrontMatter } from './lib/frontMatter'
 import { deriveExportBaseName } from './lib/exportName'
-import CloudSaveDialog from './components/CloudSaveDialog'
+
 import { ContextMenuHost } from './components/ContextMenu'
 import UpdateNotice from './components/UpdateNotice'
 import { windowOps } from './lib/windowOps'
@@ -277,6 +271,23 @@ function animateFoldTo(
   }
 }
 
+// 首屏用不到的弹窗 / 全屏视图按需加载：主包只保留编辑器外壳，
+// 设置、演示、阅读器、导出弹窗和 AI 面板在打开时才加载对应 chunk。
+const SettingsModal = lazy(() => import('./components/SettingsModal'))
+const Slideshow = lazy(() => import('./components/Slideshow'))
+const Reader = lazy(() => import('./components/Reader'))
+const PptxExportDialog = lazy(() => import('./components/PptxExportDialog'))
+const DocxExportDialog = lazy(() => import('./components/DocxExportDialog'))
+const ExportResultDialog = lazy(() => import('./components/ExportResultDialog'))
+const PluginExportDialog = lazy(() => import('./components/PluginExportDialog'))
+const AIChatPanel = lazy(() => import('./components/AIChatPanel'))
+const CloudSaveDialog = lazy(() => import('./components/CloudSaveDialog'))
+
+/** 全屏视图懒加载时的底色，避免先闪一下主界面。 */
+const fullScreenFallback = (
+  <div className="fixed inset-0 z-[9998] bg-[var(--editor-bg)]" aria-hidden="true" />
+)
+
 function App() {
   const { t } = useI18n()
   const { currentTheme, isDark, fontFamily, previewFontFamily, fontSize, lineHeight, previewFontSize, previewLineHeight, contentMaxWidth, uiTextScale, codeBlockWrap, codeBlockLineNumbers, tocFrame, enabledPlugins, pluginConfigs, setField, aiPanelOpen, updateSettings, userThemeEnabled, userThemeName, customCssBase, slideColStyle, slideColAlign, cursorStyle } = useSettingsStore()
@@ -379,7 +390,33 @@ function App() {
   const [cloudSave, setCloudSave] = useState<{ tabId: string; path: string } | null>(null)
   const [cloudSaveBusy, setCloudSaveBusy] = useState(false)
   const [cloudSaveError, setCloudSaveError] = useState<string | null>(null)
+  /** AI 面板首次打开后再保持挂载：关闭时只隐藏，避免丢失当前对话。 */
+  const [aiPanelMounted, setAiPanelMounted] = useState(aiPanelOpen)
   const editorRef = useRef<EditorRef>(null)
+
+  useEffect(() => {
+    if (aiPanelOpen) setAiPanelMounted(true)
+  }, [aiPanelOpen])
+
+  // 首屏渲染完成后再空闲预取设置与 AI 面板，第一次打开时不用等 chunk。
+  useEffect(() => {
+    let cancelled = false
+    const preload = () => {
+      if (cancelled) return
+      void import('./components/SettingsModal')
+      void import('./components/AIChatPanel')
+    }
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number
+      cancelIdleCallback?: (id: number) => void
+    }
+    if (typeof w.requestIdleCallback === 'function') {
+      const id = w.requestIdleCallback(preload, { timeout: 3000 })
+      return () => { cancelled = true; w.cancelIdleCallback?.(id) }
+    }
+    const timer = setTimeout(preload, 2500)
+    return () => { cancelled = true; clearTimeout(timer) }
+  }, [])
   const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   // 启动后只对当前 WebDAV 地址/根目录跑一次缓存同步（手动同步不受此限制）
   const cloudSyncOnceRef = useRef<string | null>(null)
@@ -2653,15 +2690,19 @@ function App() {
         </div>
 
         {/* AI 侧边聊天面板（v0.2.0）：与左侧文件/大纲对称的右侧面板 */}
-        <AIChatPanel
-          open={aiPanelOpen}
-          onClose={() => updateSettings({ aiPanelOpen: false })}
-          docContent={tab?.content || ''}
-          docName={tab?.name || ''}
-          onInsert={handleAIInsert}
-          onNewDoc={handleAINewDoc}
-          onManageSkills={() => { setSettingsDefaultTab('skills'); setIsSettingsOpen(true) }}
-        />
+        {aiPanelMounted && (
+          <Suspense fallback={null}>
+            <AIChatPanel
+              open={aiPanelOpen}
+              onClose={() => updateSettings({ aiPanelOpen: false })}
+              docContent={tab?.content || ''}
+              docName={tab?.name || ''}
+              onInsert={handleAIInsert}
+              onNewDoc={handleAINewDoc}
+              onManageSkills={() => { setSettingsDefaultTab('skills'); setIsSettingsOpen(true) }}
+            />
+          </Suspense>
+        )}
       </div>
       
       <StatusBar 
@@ -2680,11 +2721,15 @@ function App() {
         updateVersion={updateAvailableVersion}
       />
       
-      <SettingsModal 
-        isOpen={isSettingsOpen} 
-        onClose={() => setIsSettingsOpen(false)}
-        defaultTab={settingsDefaultTab as any}
-      />
+      {isSettingsOpen && (
+        <Suspense fallback={null}>
+          <SettingsModal
+            isOpen
+            onClose={() => setIsSettingsOpen(false)}
+            defaultTab={settingsDefaultTab as any}
+          />
+        </Suspense>
+      )}
 
       {/* 远程冲突：绝不静默覆盖，交由用户决策 */}
       <Dialog
@@ -2960,14 +3005,18 @@ function App() {
       </Dialog>
 
       {/* 另存到云端：目录浏览器式选点（面包屑导航 + 文件夹列表 + 文件名输入） */}
-      <CloudSaveDialog
-        open={cloudSave !== null}
-        initialPath={cloudSave?.path ?? '/'}
-        busy={cloudSaveBusy}
-        error={cloudSaveError}
-        onClose={() => setCloudSave(null)}
-        onConfirm={(fullPath) => { void runCloudSave(fullPath) }}
-      />
+      {cloudSave && (
+        <Suspense fallback={null}>
+          <CloudSaveDialog
+            open
+            initialPath={cloudSave.path}
+            busy={cloudSaveBusy}
+            error={cloudSaveError}
+            onClose={() => setCloudSave(null)}
+            onConfirm={(fullPath) => { void runCloudSave(fullPath) }}
+          />
+        </Suspense>
+      )}
       
 
       
@@ -3014,59 +3063,72 @@ function App() {
 
       {/* 演示模式：应用内全屏覆盖层 */}
       {isSlideshow && (
-        <Slideshow
-          content={tab?.content || ''}
-          title={tab?.name || ''}
-          enabledPlugins={enabledPlugins}
-          pluginConfigs={pluginConfigs}
-          currentTheme={currentTheme}
-          isDark={isDark}
-          initialSlide={slideshowStart}
-          initialFragment={slideshowFragStart}
-          onProgress={handleSlideshowProgress}
-          jumpRequest={slideJump}
-          interactionSuspended={pptxDialog !== null}
-          onExportPptx={openPptxFromSlideshow}
-          onExit={() => {
-            setIsSlideshow(false)
-            setSlideshowStart(undefined)
-            setSlideshowFragStart(0)
-            setSlideJump(undefined)
-            setPptxDialog(null)
-          }}
-        />
+        <Suspense fallback={fullScreenFallback}>
+          <Slideshow
+            content={tab?.content || ''}
+            title={tab?.name || ''}
+            enabledPlugins={enabledPlugins}
+            pluginConfigs={pluginConfigs}
+            currentTheme={currentTheme}
+            isDark={isDark}
+            initialSlide={slideshowStart}
+            initialFragment={slideshowFragStart}
+            onProgress={handleSlideshowProgress}
+            jumpRequest={slideJump}
+            interactionSuspended={pptxDialog !== null}
+            onExportPptx={openPptxFromSlideshow}
+            onExit={() => {
+              setIsSlideshow(false)
+              setSlideshowStart(undefined)
+              setSlideshowFragStart(0)
+              setSlideJump(undefined)
+              setPptxDialog(null)
+            }}
+          />
+        </Suspense>
       )}
 
       {/* 阅读模式：全屏、双页对开、分页阅读（Markdown 或 EPUB） */}
       {isReader && (epubSession || tab) && (
-        <Reader
-          key={epubSession ? `epub:${epubSession.filePath || epubSession.title}` : tab?.id}
-          content={tab?.content || ''}
-          title={epubSession?.title || tab?.name || ''}
-          filePath={epubSession?.filePath ?? tab?.filePath}
-          book={epubSession?.book}
-          windowMode={epubSession ? 'maximized' : 'fullscreen'}
-          enabledPlugins={enabledPlugins}
-          pluginConfigs={pluginConfigs}
-          onExit={handleReaderExit}
-        />
+        <Suspense fallback={fullScreenFallback}>
+          <Reader
+            key={epubSession ? `epub:${epubSession.filePath || epubSession.title}` : tab?.id}
+            content={tab?.content || ''}
+            title={epubSession?.title || tab?.name || ''}
+            filePath={epubSession?.filePath ?? tab?.filePath}
+            book={epubSession?.book}
+            windowMode={epubSession ? 'maximized' : 'fullscreen'}
+            enabledPlugins={enabledPlugins}
+            pluginConfigs={pluginConfigs}
+            onExit={handleReaderExit}
+          />
+        </Suspense>
       )}
 
       {/* 导出 DOCX：先选主题色 / 字号行距，再走保存对话框 */}
-      <DocxExportDialog
-        open={docxDialogOpen}
-        onClose={() => setDocxDialogOpen(false)}
-        onExport={(options) => { handleExport('docx', options) }}
-      />
+      {docxDialogOpen && (
+        <Suspense fallback={null}>
+          <DocxExportDialog
+            open
+            onClose={() => setDocxDialogOpen(false)}
+            onExport={(options) => { handleExport('docx', options) }}
+          />
+        </Suspense>
+      )}
 
       {/* 保存对话框型导出（DOCX / PDF / HTML / Markdown / TXT）的完成弹窗 */}
-      <ExportResultDialog path={exportResultPath} onClose={() => setExportResultPath(null)} />
+      {exportResultPath !== null && (
+        <Suspense fallback={null}>
+          <ExportResultDialog path={exportResultPath} onClose={() => setExportResultPath(null)} />
+        </Suspense>
+      )}
 
       {/* 导出 PPTX：工具栏 / 演示 HUD 共用同一个弹窗（弹窗内部先选路径再生成） */}
       {pptxDialog && tab && (
-        <PptxExportDialog
-          open
-          onClose={() => setPptxDialog(null)}
+        <Suspense fallback={null}>
+          <PptxExportDialog
+            open
+            onClose={() => setPptxDialog(null)}
           source={{
             content: tab.content,
             // 标题走与 DOCX 导出同一套推导（元信息 title → 第一个标题行），
@@ -3093,7 +3155,8 @@ function App() {
             if (isSlideshow) jumpToSlide(index)
             else presentFromSlide(index)
           }}
-        />
+          />
+        </Suspense>
       )}
 
       {/* 插件导出（EPUB 等）：控制面板 → 保存路径 → 插件打包 */}
@@ -3101,14 +3164,16 @@ function App() {
         const pluginSource = buildPluginExportSource(tab)
         if (!pluginSource) return null
         return (
-          <PluginExportDialog
-            open
-            pluginId={pluginExportDialog.pluginId}
-            format={pluginExportDialog.format}
-            source={pluginSource}
-            defaultFileName={`${deriveExportBaseName({ content: tab.content, filePath: tab.filePath, fallback: 'document' })}.${pluginExportDialog.format}`}
-            onClose={() => setPluginExportDialog(null)}
-          />
+          <Suspense fallback={null}>
+            <PluginExportDialog
+              open
+              pluginId={pluginExportDialog.pluginId}
+              format={pluginExportDialog.format}
+              source={pluginSource}
+              defaultFileName={`${deriveExportBaseName({ content: tab.content, filePath: tab.filePath, fallback: 'document' })}.${pluginExportDialog.format}`}
+              onClose={() => setPluginExportDialog(null)}
+            />
+          </Suspense>
         )
       })()}
 

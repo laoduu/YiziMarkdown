@@ -1,5 +1,5 @@
 import { computeOutlineItems } from '../lib/headingId'
-import { useState, useMemo, useEffect, useCallback, useRef } from 'react'
+import { useState, useMemo, useEffect, useCallback, useRef, lazy, Suspense } from 'react'
 import {
   ChevronRight,
   ChevronDown,
@@ -17,12 +17,14 @@ import {
   RefreshCw,
 } from 'lucide-react'
 import { useI18n } from '../i18n'
-import CloudBrowser from './CloudBrowser'
 import Dialog from './Dialog'
 import { openContextMenu, type ContextMenuItem } from './ContextMenu'
 import { invokeTauriOrThrow } from '../lib/tauri'
 import { clampSidebarWidth, useSettingsStore } from '../stores/settingsStore'
 import { useEditorStore } from '../stores/editorStore'
+
+// 云端浏览器只在切到「云端」标签时才会用到，单独拆 chunk，避免首屏加载 WebDAV 逻辑。
+const CloudBrowser = lazy(() => import('./CloudBrowser'))
 
 interface SidebarProps {
   visible: boolean
@@ -364,7 +366,9 @@ export default function Sidebar({ visible, currentFile, currentFolder, content, 
         {activeTab === 'outline' ? (
           <OutlineView items={outlineItems} onNavigate={onNavigateToLine} activeHeadingId={activeHeadingId} />
         ) : activeTab === 'cloud' ? (
-          <CloudBrowser onOpenRemote={onOpenRemote} onRequestSettings={onRequestSettings} revealPath={remoteDocPath} />
+          <Suspense fallback={<div className="p-4 text-xs text-[var(--sidebar-text)]">…</div>}>
+            <CloudBrowser onOpenRemote={onOpenRemote} onRequestSettings={onRequestSettings} revealPath={remoteDocPath} />
+          </Suspense>
         ) : (
           <div className="min-h-full" onContextMenu={openBlankMenu}>
             {/* 目录导航栏 */}
