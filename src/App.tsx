@@ -392,11 +392,17 @@ function App() {
   const [cloudSaveError, setCloudSaveError] = useState<string | null>(null)
   /** AI 面板首次打开后再保持挂载：关闭时只隐藏，避免丢失当前对话。 */
   const [aiPanelMounted, setAiPanelMounted] = useState(aiPanelOpen)
+  /** 设置面板同理：首次打开后保持挂载，关掉再开时保留自定义 CSS 等未提交草稿。 */
+  const [settingsMounted, setSettingsMounted] = useState(isSettingsOpen)
   const editorRef = useRef<EditorRef>(null)
 
   useEffect(() => {
     if (aiPanelOpen) setAiPanelMounted(true)
   }, [aiPanelOpen])
+
+  useEffect(() => {
+    if (isSettingsOpen) setSettingsMounted(true)
+  }, [isSettingsOpen])
 
   // 首屏渲染完成后再空闲预取设置与 AI 面板，第一次打开时不用等 chunk。
   useEffect(() => {
@@ -2721,10 +2727,10 @@ function App() {
         updateVersion={updateAvailableVersion}
       />
       
-      {isSettingsOpen && (
+      {settingsMounted && (
         <Suspense fallback={null}>
           <SettingsModal
-            isOpen
+            isOpen={isSettingsOpen}
             onClose={() => setIsSettingsOpen(false)}
             defaultTab={settingsDefaultTab as any}
           />
