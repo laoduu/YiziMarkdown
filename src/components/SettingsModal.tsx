@@ -1430,9 +1430,9 @@ function TemplatesSettings() {
   }
 
   return (
-    <div className="settings-content-scroll">
-      <div className="space-y-4">
-        <Section title={t('settings.docTemplates')}>
+    <div className="settings-content-scroll flex flex-col min-h-0">
+      <div className="space-y-4 flex-1 flex flex-col min-h-0">
+        <Section title={t('settings.docTemplates')} fill={!editing}>
           <div className="flex items-center justify-between pb-2">
             <p className="text-[0.6875rem] text-[var(--sidebar-text)]">{t('settings.templateHint')}</p>
             <button onClick={handleNew} className="text-[0.6875rem] text-[var(--editor-accent)] hover:underline">{t('settings.newTemplate')}</button>
@@ -1447,8 +1447,8 @@ function TemplatesSettings() {
               </div>
             </div>
           ) : (
-            <div className="flex gap-3">
-              <div className="w-44 border border-[var(--editor-border)] rounded-lg overflow-hidden bg-[var(--editor-surface)]" style={{ maxHeight: '260px', overflowY: 'auto' }}>
+            <div className="flex gap-3 flex-1 min-h-0" style={{ minHeight: 260 }}>
+              <div className="w-56 border border-[var(--editor-border)] rounded-lg overflow-y-auto bg-[var(--editor-surface)]">
                 {templates.map((tmpl) => (
                   <button key={tmpl} onClick={() => load(tmpl)} className={`w-full px-3 py-1.5 text-left text-xs hover:bg-[var(--editor-hover)] flex items-center gap-2 ${selected === tmpl ? 'bg-[var(--editor-accent)] text-white' : 'text-[var(--editor-text)]'}`}>
                     <span className="truncate flex-1">{tmpl.replace(/\.\w+$/, '')}</span><Eye size={11} className="opacity-50 flex-shrink-0" />
@@ -1456,15 +1456,15 @@ function TemplatesSettings() {
                 ))}
                 {templates.length === 0 && <div className="px-3 py-3 text-xs text-[var(--sidebar-text)] text-center">{t('settings.noTemplates')}</div>}
               </div>
-              <div className="flex-1 flex flex-col min-w-0">
+              <div className="flex-1 flex flex-col min-w-0 min-h-0">
                 {selected && (
                   <div className="flex items-center justify-end gap-1 mb-1 -mt-1">
                     <button onClick={handleEdit} className="text-[0.6875rem] text-[var(--editor-accent)] hover:underline px-2 py-1">{t('settings.edit')}</button>
                     <button onClick={openDelete} className="text-[0.6875rem] text-red-500 hover:underline px-2 py-1">{t('settings.deleteTemplate')}</button>
                   </div>
                 )}
-                {selected ? <MarkdownEditPreview value={tContent} readOnly minHeight={240} />
-                  : <div className="flex items-center justify-center h-36 text-xs text-[var(--sidebar-text)] border border-[var(--editor-border)] rounded-lg bg-[var(--editor-surface)]">{t('settings.selectToPreview')}</div>}
+                {selected ? <MarkdownEditPreview value={tContent} readOnly fill />
+                  : <div className="flex-1 flex items-center justify-center text-xs text-[var(--sidebar-text)] border border-[var(--editor-border)] rounded-lg bg-[var(--editor-surface)]" style={{ minHeight: 144 }}>{t('settings.selectToPreview')}</div>}
                 {selected && deleteOpen && (
                   <div
                     className="mt-2 rounded-lg border border-red-400/50 p-2.5"
