@@ -1,7 +1,7 @@
 import MarkdownIt from 'markdown-it'
 import taskLists from 'markdown-it-task-lists'
 import footnote from 'markdown-it-footnote'
-import hljs from 'highlight.js'
+import hljs, { AUTO_LANGUAGES } from './highlightCore.ts'
 import { generateHeadingId } from './headingId.ts'
 import { splitFrontMatter } from './frontMatter.ts'
 import { normalizeMarkdownMarkers } from './markdownMarkerNbsp.ts'
@@ -184,7 +184,7 @@ export function createMarkdownIt(
       }
       // 尝试自动检测语言
       try {
-        const result = hljs.highlightAuto(str)
+        const result = hljs.highlightAuto(str, AUTO_LANGUAGES)
         return `<pre class="hljs" data-lang="auto"><code>${result.value}</code></pre>`
       } catch (__) {}
       // 降级：转义 HTML

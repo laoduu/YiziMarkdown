@@ -61,7 +61,7 @@ import {
 } from './shadowSelection.ts'
 import { inlinePairOf, toggleWrap } from './inlineWrap.ts'
 import { supportsColorMix } from './cssFeatures.ts'
-import hljs from 'highlight.js'
+import hljs from './highlightCore.ts'
 import { StateField, StateEffect } from '@codemirror/state'
 import type { EditorState } from '@codemirror/state'
 import type { Range } from '@codemirror/state'
