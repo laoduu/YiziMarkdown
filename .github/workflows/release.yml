@@ -272,6 +272,8 @@ jobs:
 
       # 签名已经内嵌在 latest.json 的 signature 字段里，.sig 只是构建中间产物；
       # 从 Release 附件中清掉，避免普通用户误下载。顺带给清单加「无需下载」标签。
+      # 注意：tag push 时 Release 是草稿，/releases/tags/{tag} 查不到草稿，
+      # 必须从 Release 列表里按 tag 找 id。
       - name: Hide updater internals from release assets
         if: matrix.platform == 'windows-latest'
         shell: bash
@@ -279,14 +281,19 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name' |
-            while IFS= read -r name; do
-              case "$name" in
-                *.sig) gh release delete-asset "$RELEASE_TAG" "$name" -y ;;
-              esac
+          release_id=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            --jq '.[] | select(.tag_name == "'"${RELEASE_TAG}"'") | .id' | head -n 1)
+          test -n "$release_id" || { echo "::error::找不到 ${RELEASE_TAG} 的 Release（含草稿）"; exit 1; }
+
+          gh api "repos/${GITHUB_REPOSITORY}/releases/${release_id}/assets?per_page=100" \
+            --jq '.[] | select(.name | endswith(".sig")) | .id' |
+            while IFS= read -r id; do
+              [ -n "$id" ] || continue
+              gh api -X DELETE "repos/${GITHUB_REPOSITORY}/releases/assets/${id}"
             done
-          asset_id=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${RELEASE_TAG}" \
-            --jq '.assets[] | select(.name == "latest.json") | .id')
+
+          asset_id=$(gh api "repos/${GITHUB_REPOSITORY}/releases/${release_id}/assets?per_page=100" \
+            --jq '.[] | select(.name == "latest.json") | .id' | head -n 1)
           test -n "$asset_id" || { echo "::error::找不到 latest.json 附件"; exit 1; }
           gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/assets/${asset_id}" \
             -f label='内部更新清单 · 无需下载' >/dev/null
