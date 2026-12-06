@@ -11,7 +11,7 @@ YiziMarkdown est un éditeur Markdown multiplateforme centré sur l'écriture. U
 
 - **Windows** : installable (programme d'installation NSIS, mise à jour en un clic depuis l'application), ou archive portable à décompresser et à lancer
 - **macOS** : binaire universel, natif sur Intel comme sur Apple Silicon
-- **Linux** : paquet `deb` Debian et `AppImage` sans installation (Ubuntu 22.04+ / Debian 12+, amd64 uniquement pour l'instant)
+- **Linux** : paquet `deb` Debian (amd64 / arm64), `AppImage` sans installation (amd64) et `tar.gz` (amd64 / arm64) ; Ubuntu 22.04+ / Debian 12+
 
 Pourquoi développer un éditeur Markdown ? Les solutions du marché sont soit peu agréables à l'œil, soit surchargées de fonctions, et il est difficile de trouver un outil qui réunisse simplicité, élégance et prise en main agréable. C'est ainsi qu'est né YiziMarkdown, avec trois exigences : **une interface soignée**, **des fonctions puissantes**, **des usages variés**.
 
@@ -207,10 +207,10 @@ Le texte enrichi copié depuis des pages web, Word / DOCX, Google Docs, Notion o
 - **Export** : HTML / Markdown / texte brut / Word (DOCX) / PDF / PPTX / EPUB
   - DOCX utilise la sémantique native de Word (listes, tableaux, blocs de code, citations, listes de tâches), aligne le style des tableaux sur l'aperçu et prend en charge les images en chemin local, les images distantes et le HTML `<img>` (`width` permettant de contrôler la largeur)
   - PDF restitue fidèlement l'aperçu et pagine automatiquement
-  - HTML inclut une carte de plan flottante à gauche, un clic menant à la section (le PDF n'a pas de panneau latéral)
+  - HTML s'adapte à la lecture sur mobile : le sommaire devient un tiroir sur téléphone, et une barre de lecture flottante propose la recherche plein texte, la taille A-/A+, le basculement clair/sombre et le retour en haut ; sur ordinateur, le plan suit le défilement et met en évidence la section courante, et un lien de marque YiziMarkdown reste en fin de document (PDF / impression sans barre latérale, recherche ni image de marque)
   - PPTX hérite du thème, du mode clair/sombre et des mises en page du mode diaporama, et produit du texte, des tableaux, des images, des formes et des équations natives modifiables ; le canevas est fixé à 16:9 / 1280×720, la boîte d'export permet d'ajuster la taille de police et de vérifier la mise en page sans écrire ; les longues lignes de code sont renvoyées à la largeur de colonne, et la hauteur supplémentaire due au retour à la ligne décale les cartes de la même rangée et le contenu suivant
   - EPUB est fourni par le plugin intégré ; avant l'export, choix du découpage par chapitre / de la couverture / du sommaire visible / du thème de lecture / des informations du document
-- **Association des fichiers `.md`** : définir YiziMarkdown comme éditeur Markdown par défaut du système en un clic dans les réglages (registre Windows / LaunchServices macOS)
+- **Association des fichiers Markdown** : définir YiziMarkdown comme éditeur Markdown par défaut du système en un clic dans les réglages (registre Windows / LaunchServices macOS) ; couvre `.md / .markdown / .mdown / .mkd / .mkdn / .mdwn`, et une association activée est mémorisée d'une version à l'autre et réenregistrée automatiquement si elle est perdue
 
 ### Stockage cloud (WebDAV)
 
@@ -426,16 +426,18 @@ Artefacts de build :
 - paquet d'application : `src-tauri/target/universal-apple-darwin/release/bundle/macos/YiziMarkdown.app`
 - programme d'installation : `src-tauri/target/universal-apple-darwin/release/bundle/dmg/YiziMarkdown_<ver>_universal.dmg`
 
-**Linux (deb + AppImage)**
+**Linux (deb + AppImage + tar.gz)**
 
 ```bash
 sudo apt install libwebkit2gtk-4.1-dev build-essential libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
 npm run tauri:build -- --bundles deb,appimage
 ```
 
-Artefacts de build (**amd64 / x86_64 uniquement pour l'instant** ; le `deb` `arm64` et l'`AppImage` `aarch64` ARM ne sont pas publiés) :
-- paquet Debian : `src-tauri/target/release/bundle/deb/YiziMarkdown_<ver>_amd64.deb` (environ 16 Mo, installé dans `/usr/bin`, enregistre l'entrée de menu, l'icône et les associations de fichiers `.md` / `.epub`)
+Artefacts de build :
+- paquet Debian : `src-tauri/target/release/bundle/deb/YiziMarkdown_<ver>_amd64.deb` (environ 16 Mo, installé dans `/usr/bin`, enregistre l'entrée de menu, l'icône et les associations de fichiers Markdown / `.epub`)
 - version portable sans installation : `src-tauri/target/release/bundle/appimage/YiziMarkdown_<ver>_amd64.AppImage` (environ 150 Mo, embarque GTK / WebKit et les composants média GStreamer, double-clic pour lancer)
+- ARM64 : exécutez `npm run tauri:build -- --bundles deb` sur un runner ARM Ubuntu 22.04 pour produire `arm64.deb` ; l'AppImage ARM64 n'est pas encore proposée
+- tar.gz : utilisez `scripts/make-linux-tar.sh <amd64|arm64> <chemin du deb> <dossier de sortie>` pour extraire l'exécutable et les ressources du deb et produire `linux-x64.tar.gz` / `linux-arm64.tar.gz` ; lancez-le directement après extraction, sans écrire dans les dossiers système
 
 Attention : **la compilation doit se faire sous Ubuntu 22.04**. Un binaire compilé sous 24.04 exige glibc 2.39 et échoue au démarrage sous Ubuntu 22.04 (2.35) / Debian 12 (2.36) ; la dépendance `libwebkit2gtk-4.1-0` du `deb` fixe la même limite basse (Debian 11 ne dispose que de webkit 4.0). Pas de `rpm` pour l'instant : Fedora / openSUSE utilisent d'autres noms de dépendances et demanderaient une maintenance séparée.
 
@@ -471,7 +473,7 @@ code/
 
 ## Version et mises à jour
 
-Les installations Windows se mettent à jour en un clic depuis l'application ; macOS, Linux et les versions portables vérifient `latest.json` au lancement, signalent en bas à droite la nouvelle version et ouvrent la page de téléchargement correspondante (remplacement manuel, sans installation automatique ; le `deb` et l'`AppImage` de Linux suivent tous deux ce canal).
+Les installations Windows se mettent à jour en un clic depuis l'application ; macOS, Linux et les versions portables vérifient `latest.json` au lancement, signalent en bas à droite la nouvelle version et ouvrent la page de téléchargement correspondante (remplacement manuel, sans installation automatique ; le `deb`, l'`AppImage` et le `tar.gz` de Linux suivent ce canal).
 
 ---
 

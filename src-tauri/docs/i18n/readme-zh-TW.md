@@ -11,7 +11,7 @@ YiziMarkdown 是一款以「寫作」為中心的跨平台 Markdown 編輯器。
 
 - **Windows**：可安裝（NSIS 安裝程式，支援應用程式內一鍵更新），也可下載壓縮包解壓即用
 - **macOS**：提供通用二進位安裝包，Intel 與 Apple Silicon 均原生執行
-- **Linux**：提供 Debian 系 `deb` 與免安裝 `AppImage`（Ubuntu 22.04+ / Debian 12+，目前僅 amd64）
+- **Linux**：提供 Debian 系 `deb`（amd64 / arm64）、免安裝 `AppImage`（amd64）與 `tar.gz`（amd64 / arm64）；Ubuntu 22.04+ / Debian 12+
 
 為什麼要開發一款 Markdown 編輯器？市面上的選擇，不是介面觀感欠佳，就是功能繁雜臃腫，很難找到一款兼顧簡潔美觀與順手好用的工具。於是有了 YiziMarkdown，並堅持三件事：**介面好看**、**功能強悍**、**場景多元**。
 
@@ -207,10 +207,10 @@ Markdown 的價值不只在「寫」，也在「給誰看、怎麼看」。YiziM
 - **匯出**：HTML / Markdown / 純文字 / Word（DOCX）/ PDF / PPTX / EPUB
   - DOCX 使用 Word 原生語意（清單、表格、程式碼區塊、引用、任務清單），表格樣式對齊預覽，圖片支援本機路徑、網路圖片與 HTML `<img>`（可用 `width` 控制寬度）
   - PDF 與預覽還原度一致並自動分頁
-  - HTML 附帶左側懸浮大綱卡片，點擊項目直達章節（PDF 不含側欄）
+  - HTML 自適應手機閱讀：手機端目錄變為抽屜，浮動閱讀工具列提供全文搜尋、A-/A+ 字號、明暗切換與回到頂部；桌面端目錄隨正文捲動同步並高亮目前章節，文末保留 YiziMarkdown 品牌連結（PDF / 列印不含側欄、搜尋與品牌）
   - PPTX 繼承簡報模式的主題、明暗與版式，輸出可編輯文字、表格、圖片、形狀與原生公式；畫布固定為 16:9 / 1280×720，匯出視窗可調整字型大小並先檢查版式（只測量、不寫檔）；過長的程式碼行會依欄寬自動換行，折行增高的部分會帶動同排卡片與後續內容一起下移
   - EPUB 由內建外掛提供，匯出前可選章節拆分 / 封面 / 可見目錄 / 閱讀主題 / 文件資訊
-- **.md 檔案關聯**：設定中一鍵設為系統預設 Markdown 編輯器（Windows 登錄檔 / macOS LaunchServices）
+- **Markdown 檔案關聯**：在設定中一鍵設為系統預設 Markdown 編輯器（Windows 登錄檔 / macOS LaunchServices），涵蓋 `.md / .markdown / .mdown / .mkd / .mkdn / .mdwn`；開啟過的關聯會跨版本記住，失效時自動重新註冊
 
 ### 雲端儲存（WebDAV）
 
@@ -426,16 +426,18 @@ npm run tauri:build -- --target universal-apple-darwin
 - 應用程式包：`src-tauri/target/universal-apple-darwin/release/bundle/macos/YiziMarkdown.app`
 - 安裝包：`src-tauri/target/universal-apple-darwin/release/bundle/dmg/YiziMarkdown_<ver>_universal.dmg`
 
-**Linux（deb + AppImage）**
+**Linux（deb + AppImage + tar.gz）**
 
 ```bash
 sudo apt install libwebkit2gtk-4.1-dev build-essential libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
 npm run tauri:build -- --bundles deb,appimage
 ```
 
-建置產物（**目前僅提供 amd64 / x86_64**；ARM 的 `arm64` deb 與 `aarch64` AppImage 暫不發佈）：
-- Debian 系安裝包：`src-tauri/target/release/bundle/deb/YiziMarkdown_<ver>_amd64.deb`（約 16 MB，裝到 `/usr/bin`，註冊選單項目、圖示與 `.md` / `.epub` 檔案關聯）
+建置產物：
+- Debian 系安裝包：`src-tauri/target/release/bundle/deb/YiziMarkdown_<ver>_amd64.deb`（約 16 MB，裝到 `/usr/bin`，註冊選單項目、圖示與 Markdown / `.epub` 檔案關聯）
 - 通用免安裝版：`src-tauri/target/release/bundle/appimage/YiziMarkdown_<ver>_amd64.AppImage`（約 150 MB，自帶 GTK / WebKit 與 GStreamer 媒體元件，雙擊即用）
+- ARM64：在 Ubuntu 22.04 ARM runner 上執行 `npm run tauri:build -- --bundles deb` 產生 `arm64.deb`；ARM64 AppImage 暫不提供
+- tar.gz：透過 `scripts/make-linux-tar.sh <amd64|arm64> <deb 路徑> <輸出目錄>` 從 deb 取出執行檔與資源，產生 `linux-x64.tar.gz` / `linux-arm64.tar.gz`；解壓後直接執行，不寫入系統目錄
 
 注意：**必須在 Ubuntu 22.04 上建置**。24.04 編出的二進位要求 glibc 2.39，Ubuntu 22.04（2.35）/ Debian 12（2.36）會直接啟動失敗；`deb` 的 `libwebkit2gtk-4.1-0` 依賴同樣把下限鎖在 Ubuntu 22.04 / Debian 12（Debian 11 只有 webkit 4.0）。暫不提供 `rpm`：Fedora / openSUSE 的依賴名稱與 Debian 系不同，需要單獨維護。
 
@@ -471,7 +473,7 @@ code/
 
 ## 版本與更新
 
-Windows 安裝版可在應用程式內一鍵更新；macOS、Linux 與可攜版啟動時檢查 `latest.json`，發現新版在右下角提示並開啟對應版本的下載頁（手動替換，不自動安裝；Linux 的 `deb` 與 `AppImage` 都走這條通道）。
+Windows 安裝版可在應用程式內一鍵更新；macOS、Linux 與免安裝版啟動時檢查 `latest.json`，發現新版本會在右下角提示並開啟對應版本的下載頁（手動替換，不自動安裝；Linux 的 `deb`、`AppImage` 與 `tar.gz` 都走這條通道）。
 
 ---
 

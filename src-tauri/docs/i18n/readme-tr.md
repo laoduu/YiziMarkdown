@@ -11,7 +11,7 @@ YiziMarkdown, yazmayı merkeze alan platformlar arası bir Markdown editörüdü
 
 - **Windows**: Kurulabilir (NSIS yükleyicisi, uygulama içinden tek tıkla güncelleme desteklenir) veya taşınabilir zip paketini indirip açarak hemen kullanılabilir
 - **macOS**: Intel ve Apple Silicon'da yerel olarak çalışan evrensel ikili (universal binary) kurulum paketi sunulur
-- **Linux**: Debian tabanlı `deb` ve kurulum gerektirmeyen `AppImage` (Ubuntu 22.04+ / Debian 12+, şimdilik yalnızca amd64)
+- **Linux**: Debian tabanlı sistemler için `deb` (amd64 / arm64), kurulum gerektirmeyen `AppImage` (amd64) ve `tar.gz` (amd64 / arm64); Ubuntu 22.04+ / Debian 12+
 
 Neden bir Markdown editörü geliştirelim ki? Piyasadaki seçenekler ya görsel olarak hoş değil ya da gereğinden fazla özellikle şişkin; hem sade ve estetik hem de kullanımı keyifli bir araç bulmak zor. İşte YiziMarkdown böyle doğdu ve üç ilkeye bağlı kaldı: **güzel arayüz**, **güçlü özellikler**, **çok yönlü senaryolar**.
 
@@ -207,10 +207,10 @@ Web sayfaları, Word / DOCX, Google Docs, Notion gibi kaynaklardan kopyalanan ze
 - **Dışa aktarma**: HTML / Markdown / düz metin / Word (DOCX) / PDF / PPTX / EPUB
   - DOCX, Word'ün yerel anlamlarını kullanır (listeler, tablolar, kod blokları, alıntılar, görev listeleri); tablo stili önizlemeyle uyumludur; görsellerde yerel yollar, internet görselleri ve HTML `<img>` desteklenir (genişlik `width` ile kontrol edilebilir)
   - PDF, önizlemeyle aynı sadakattedir ve otomatik olarak sayfalanır
-  - HTML, solda yüzen bir ana hat kartı içerir; öğeye tıklayınca bölüme gidilir (PDF'te kenar çubuğu yoktur)
+  - HTML mobil okumaya uyum sağlar: telefonda içindekiler çekmeceye dönüşür, yüzen okuma araç çubuğu tam metin arama, A-/A+ yazı boyutu, açık/koyu geçişi ve başa dön sunar; masaüstünde ana hat kaydırmayla senkronize olur ve geçerli bölümü vurgular, belge sonunda bir YiziMarkdown marka bağlantısı kalır (PDF / yazdırma kenar çubuğu, arama ve marka içermez)
   - PPTX, sunum modunun temasını, açık/koyu modunu ve düzenlerini devralır; düzenlenebilir metin, tablo, görsel, şekil ve yerel denklemler üretir; tuval 16:9 / 1280×720 sabittir, dışa aktarma penceresi yazı boyutu ayarı ve dosya yazmadan düzen denetimi sunar; uzun kod satırları sütun genişliğinde sarılır, satır kaydırmadan gelen ek yükseklik aynı satırdaki kartları ve sonraki içeriği birlikte aşağı iter
   - EPUB yerleşik eklenti tarafından sağlanır; dışa aktarmadan önce bölüm bölme / kapak / görünür içindekiler / okuma teması / belge bilgileri seçilebilir
-- **.md dosya ilişkilendirmesi**: ayarlardan tek tıkla sistem varsayılan Markdown editörü yapılır (Windows kayıt defteri / macOS LaunchServices)
+- **Markdown dosya ilişkilendirmesi**: ayarlardan tek tıkla sistem varsayılan Markdown editörü yapılır (Windows kayıt defteri / macOS LaunchServices); `.md / .markdown / .mdown / .mkd / .mkdn / .mdwn` dosyalarını kapsar ve bir kez açılan ilişkilendirme sürümler arasında hatırlanır, kaybolursa otomatik olarak yeniden kaydedilir
 
 ### Bulut Depolama (WebDAV)
 
@@ -426,16 +426,18 @@ Derleme çıktıları:
 - Uygulama paketi: `src-tauri/target/universal-apple-darwin/release/bundle/macos/YiziMarkdown.app`
 - Yükleyici: `src-tauri/target/universal-apple-darwin/release/bundle/dmg/YiziMarkdown_<ver>_universal.dmg`
 
-**Linux (deb + AppImage)**
+**Linux (deb + AppImage + tar.gz)**
 
 ```bash
 sudo apt install libwebkit2gtk-4.1-dev build-essential libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
 npm run tauri:build -- --bundles deb,appimage
 ```
 
-Derleme çıktıları (**şimdilik yalnızca amd64 / x86_64 sağlanır**; ARM `arm64` deb ve `aarch64` AppImage henüz yayımlanmıyor):
-- Debian paketi: `src-tauri/target/release/bundle/deb/YiziMarkdown_<ver>_amd64.deb` (yaklaşık 16 MB, `/usr/bin` altına kurulur, menü öğesi, simge ve `.md` / `.epub` dosya ilişkilendirmelerini kaydeder)
+Derleme çıktıları:
+- Debian paketi: `src-tauri/target/release/bundle/deb/YiziMarkdown_<ver>_amd64.deb` (yaklaşık 16 MB, `/usr/bin` altına kurulur, menü öğesi, simge ve Markdown / `.epub` dosya ilişkilendirmelerini kaydeder)
 - Kurulum gerektirmeyen taşınabilir sürüm: `src-tauri/target/release/bundle/appimage/YiziMarkdown_<ver>_amd64.AppImage` (yaklaşık 150 MB, GTK / WebKit ve GStreamer medya bileşenlerini içerir, çift tıklayarak kullanılır)
+- ARM64: Ubuntu 22.04 ARM runner üzerinde `npm run tauri:build -- --bundles deb` çalıştırarak `arm64.deb` üretin; ARM64 AppImage henüz sunulmuyor
+- tar.gz: `scripts/make-linux-tar.sh <amd64|arm64> <deb yolu> <çıktı dizini>` ile deb içinden çalıştırılabilir dosyayı ve kaynakları çıkarıp `linux-x64.tar.gz` / `linux-arm64.tar.gz` üretin; açtıktan sonra doğrudan çalıştırın, sistem dizinlerine yazmaz
 
 Not: **Ubuntu 22.04 üzerinde derlenmelidir**. 24.04'te derlenen ikili dosyalar glibc 2.39 gerektirir; Ubuntu 22.04 (2.35) / Debian 12 (2.36) üzerinde doğrudan başlatma başarısız olur; `deb` paketinin `libwebkit2gtk-4.1-0` bağımlılığı da alt sınırı aynı şekilde Ubuntu 22.04 / Debian 12'ye sabitler (Debian 11'de yalnızca webkit 4.0 vardır). `rpm` sağlanmıyor: Fedora / openSUSE'un bağımlılık adları Debian tabanlı dağıtımlardan farklıdır ve ayrı bakım gerektirir.
 
@@ -471,7 +473,7 @@ code/
 
 ## Sürüm ve Güncellemeler
 
-Windows kurulum sürümü uygulama içinden tek tıkla güncellenebilir; macOS, Linux ve taşınabilir sürüm açılışta `latest.json` dosyasını kontrol eder, yeni sürüm varsa sağ altta bildirim gösterir ve ilgili sürümün indirme sayfasını açar (elle değiştirme, otomatik kurulum yok; Linux'un `deb` ve `AppImage` sürümleri de bu kanalı kullanır).
+Windows kurulum sürümü uygulama içinden tek tıkla güncellenebilir; macOS, Linux ve taşınabilir sürüm açılışta `latest.json` dosyasını kontrol eder, yeni sürüm varsa sağ altta bildirim gösterir ve ilgili sürümün indirme sayfasını açar (elle değiştirme, otomatik kurulum yok; Linux'un `deb`, `AppImage` ve `tar.gz` sürümleri de bu kanalı kullanır).
 
 ---
 

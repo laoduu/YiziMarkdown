@@ -11,7 +11,7 @@ YiziMarkdown は「書くこと」を中心に据えたクロスプラットフ�
 
 - **Windows**：インストール版（NSIS インストーラー、アプリ内ワンクリック更新対応）と、展開するだけで使えるポータブル版 ZIP を用意
 - **macOS**：ユニバーサルバイナリのインストールパッケージを提供。Intel と Apple Silicon のどちらでもネイティブに動作
-- **Linux**：Debian 系の `deb` とインストール不要の `AppImage` を提供（Ubuntu 22.04+ / Debian 12+、現在は amd64 のみ）
+- **Linux**：Debian 系の `deb`（amd64 / arm64）、インストール不要の `AppImage`（amd64）と `tar.gz`（amd64 / arm64）を提供（Ubuntu 22.04+ / Debian 12+）
 
 なぜ Markdown エディタを開発したのか。市販の選択肢は、見た目がいまひとつだったり、機能が多すぎて肥大化していたりして、シンプルで美しく、しかも心地よく使えるツールはなかなか見つかりません。そこで YiziMarkdown が生まれ、三つのことを貫いています：**見た目の美しさ**、**強力な機能**、**多彩なシーン**。
 
@@ -207,10 +207,10 @@ Web ページ、Word / DOCX、Google Docs、Notion などからコピーした�
 - **エクスポート**：HTML / Markdown / プレーンテキスト / Word（DOCX）/ PDF / PPTX / EPUB
   - DOCX は Word ネイティブのセマンティクス（リスト、表、コードブロック、引用、タスクリスト）を使用し、表のスタイルはプレビューと揃う。画像はローカルパス、ネットワーク画像、HTML `<img>` に対応（`width` で幅を制御可能）
   - PDF はプレビューとの再現性が一致し、自動でページ分割
-  - HTML は左側にフローティングのアウトラインカードを付け、項目をクリックすると章へ直接移動（PDF にはサイドバーなし）
+  - HTML はスマートフォンでの閲覧に最適化：スマートフォンでは目次がドロワーになり、フローティング読書ツールバーで全文検索、A-/A+ 文字サイズ、明暗切り替え、先頭へ戻るを利用可能。デスクトップでは目次が本文のスクロールに同期して現在の章を強調し、文末には YiziMarkdown のブランドリンクを表示（PDF / 印刷はサイドバー・検索・ブランドを含まない）
   - PPTX はプレゼンモードのテーマ・明暗・レイアウトを継承し、編集可能なテキスト、表、画像、図形、ネイティブ数式を出力します。キャンバスは 16:9 / 1280×720 固定で、書き出しダイアログでは文字サイズ調整と、書き込まずに測るだけのレイアウト検査が可能。長いコード行は段組幅で折り返します。折り返しで増えた高さは、同じ行のカードと後続の内容を一緒に下へ押し下げます
   - EPUB は内蔵プラグインが提供。エクスポート前に章分割 / 表紙 / 表示目次 / 読書テーマ / 文書情報を選択可能
-- **.md ファイルの関連付け**：設定でワンクリックでシステム既定の Markdown エディタに設定（Windows レジストリ / macOS LaunchServices）
+- **Markdown ファイルの関連付け**：設定で YiziMarkdown をシステムの既定 Markdown エディターに設定（Windows レジストリ / macOS LaunchServices）。`.md / .markdown / .mdown / .mkd / .mkdn / .mdwn` に対応し、一度有効にした関連付けはバージョンをまたいで記憶され、失われた場合は自動で再登録されます
 
 ### クラウドストレージ（WebDAV）
 
@@ -426,16 +426,18 @@ npm run tauri:build -- --target universal-apple-darwin
 - アプリバンドル：`src-tauri/target/universal-apple-darwin/release/bundle/macos/YiziMarkdown.app`
 - インストーラー：`src-tauri/target/universal-apple-darwin/release/bundle/dmg/YiziMarkdown_<ver>_universal.dmg`
 
-**Linux（deb + AppImage）**
+**Linux（deb + AppImage + tar.gz）**
 
 ```bash
 sudo apt install libwebkit2gtk-4.1-dev build-essential libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
 npm run tauri:build -- --bundles deb,appimage
 ```
 
-ビルド成果物（**現在は amd64 / x86_64 のみ提供**；ARM の `arm64` deb と `aarch64` AppImage は未公開）：
-- Debian 系インストーラー：`src-tauri/target/release/bundle/deb/YiziMarkdown_<ver>_amd64.deb`（約 16 MB、`/usr/bin` にインストールし、メニュー項目、アイコン、`.md` / `.epub` のファイル関連付けを登録）
-- 汎用インストール不要版：`src-tauri/target/release/bundle/appimage/YiziMarkdown_<ver>_amd64.AppImage`（約 150 MB、GTK / WebKit と GStreamer メディアコンポーネントを同梱、ダブルクリックですぐ使える）
+ビルド成果物：
+- Debian 系インストールパッケージ：`src-tauri/target/release/bundle/deb/YiziMarkdown_<ver>_amd64.deb`（約 16 MB、`/usr/bin` にインストールし、メニュー項目・アイコン・Markdown / `.epub` のファイル関連付けを登録）
+- ポータブル AppImage：`src-tauri/target/release/bundle/appimage/YiziMarkdown_<ver>_amd64.AppImage`（約 150 MB、GTK / WebKit と GStreamer メディアコンポーネントを同梱、ダブルクリックで起動）
+- ARM64：Ubuntu 22.04 ARM ランナーで `npm run tauri:build -- --bundles deb` を実行して `arm64.deb` を生成。ARM64 の AppImage はまだ提供していません
+- tar.gz：`scripts/make-linux-tar.sh <amd64|arm64> <deb のパス> <出力先>` で deb から実行ファイルとリソースを取り出し、`linux-x64.tar.gz` / `linux-arm64.tar.gz` を生成。展開後はそのまま実行でき、システムディレクトリには書き込みません
 
 注意：**Ubuntu 22.04 上でビルドする必要があります**。24.04 でビルドしたバイナリは glibc 2.39 を要求し、Ubuntu 22.04（2.35）/ Debian 12（2.36）では起動に失敗します。`deb` の `libwebkit2gtk-4.1-0` 依存も同じく下限を Ubuntu 22.04 / Debian 12 に固定しています（Debian 11 には webkit 4.0 しかありません）。`rpm` は未提供です：Fedora / openSUSE は依存名が Debian 系と異なり、個別に保守する必要があります。
 
@@ -471,7 +473,7 @@ code/
 
 ## バージョンと更新
 
-Windows インストール版はアプリ内でワンクリック更新が可能です。macOS、Linux、ポータブル版は起動時に `latest.json` を確認し、新バージョンがあれば右下に通知して該当バージョンのダウンロードページを開きます（手動での置き換えで、自動インストールは行いません。Linux の `deb` と `AppImage` もこの経路を使います）。
+Windows インストール版はアプリ内でワンクリック更新できます。macOS、Linux、ポータブル版は起動時に `latest.json` を確認し、新しいバージョンがあれば右下に通知して対応するダウンロードページを開きます（手動で差し替え、自動インストールなし。Linux の `deb`、`AppImage`、`tar.gz` はいずれもこの経路を使用）。
 
 ---
 

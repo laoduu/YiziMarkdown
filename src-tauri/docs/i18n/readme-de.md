@@ -11,7 +11,7 @@ YiziMarkdown ist ein plattformübergreifender Markdown-Editor mit dem Schreiben 
 
 - **Windows**: installierbar (NSIS-Installer mit Updates direkt in der App) oder als portables ZIP-Archiv, das nach dem Entpacken sofort läuft
 - **macOS**: universelles Binary, nativ auf Intel und Apple Silicon
-- **Linux**: `deb` für Debian-basierte Systeme und portables `AppImage` (Ubuntu 22.04+ / Debian 12+, derzeit nur amd64)
+- **Linux**: `deb` für Debian-basierte Systeme (amd64 / arm64), portables `AppImage` (amd64) und `tar.gz` (amd64 / arm64); Ubuntu 22.04+ / Debian 12+
 
 Warum noch ein Markdown-Editor? Was der Markt bietet, sieht entweder wenig ansprechend aus oder ist mit Funktionen überladen; ein Werkzeug, das zugleich schlicht, schön und angenehm zu bedienen ist, ist schwer zu finden. So entstand YiziMarkdown, mit drei festen Grundsätzen: **schöne Oberfläche**, **starke Funktionen**, **vielfältige Szenarien**.
 
@@ -207,10 +207,10 @@ Rich Text aus Webseiten, Word / DOCX, Google Docs, Notion und ähnlichen Quellen
 - **Export**: HTML / Markdown / reiner Text / Word (DOCX) / PDF / PPTX / EPUB
   - DOCX nutzt native Word-Semantik (Listen, Tabellen, Codeblöcke, Zitate, Aufgabenlisten), die Tabellenformatierung entspricht der Vorschau, Bilder aus lokalen Pfaden, Web-Bilder und HTML-`<img>` werden unterstützt (Breite über `width`)
   - PDF entspricht der Vorschau und wird automatisch umbrochen
-  - HTML enthält links eine schwebende Gliederungskarte, Klick auf einen Eintrag springt zum Abschnitt (PDF ohne Seitenleiste)
+  - HTML passt sich dem Lesen auf dem Handy an: Das Inhaltsverzeichnis wird dort zur Schublade, eine schwebende Leseleiste bietet Volltextsuche, A-/A+-Schriftgröße, Hell-/Dunkelwechsel und Zurück-nach-oben; am Desktop folgt die Gliederung dem Scrollen und hebt den aktuellen Abschnitt hervor, am Dokumentende bleibt ein YiziMarkdown-Markenlink (PDF / Druck ohne Seitenleiste, Suche und Branding)
   - PPTX übernimmt Theme, Hell/Dunkel und Layouts des Präsentationsmodus und gibt bearbeitbaren Text, Tabellen, Bilder, Formen und native Formeln aus; die Arbeitsfläche ist auf 16:9 / 1280×720 festgelegt, der Exportdialog bietet Schriftgrößenanpassung und eine Layoutprüfung ohne Schreiben; lange Codezeilen brechen an der Spaltenbreite um, und die durch den Umbruch entstehende Höhe schiebt benachbarte Karten und folgende Inhalte mit nach unten
   - EPUB stammt aus dem integrierten Plugin; vor dem Export sind Kapitelaufteilung / Cover / sichtbares Inhaltsverzeichnis / Lesetheme / Dokumentinformationen wählbar
-- **`.md`-Zuordnung**: in den Einstellungen mit einem Klick als Standard-Markdown-Editor des Systems festlegen (Windows-Registrierung / macOS LaunchServices)
+- **Markdown-Zuordnung**: in den Einstellungen mit einem Klick als Standard-Markdown-Editor des Systems festlegen (Windows-Registrierung / macOS LaunchServices); deckt `.md / .markdown / .mdown / .mkd / .mkdn / .mdwn` ab, und eine einmal aktivierte Zuordnung bleibt über Versionen hinweg erhalten und wird bei Bedarf automatisch neu registriert
 
 ### Cloud-Speicher (WebDAV)
 
@@ -426,16 +426,18 @@ Build-Artefakte:
 - App-Bundle: `src-tauri/target/universal-apple-darwin/release/bundle/macos/YiziMarkdown.app`
 - Installer: `src-tauri/target/universal-apple-darwin/release/bundle/dmg/YiziMarkdown_<ver>_universal.dmg`
 
-**Linux (deb + AppImage)**
+**Linux (deb + AppImage + tar.gz)**
 
 ```bash
 sudo apt install libwebkit2gtk-4.1-dev build-essential libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
 npm run tauri:build -- --bundles deb,appimage
 ```
 
-Build-Artefakte (**derzeit nur amd64 / x86_64**; ARM `arm64` deb und `aarch64` AppImage werden noch nicht veröffentlicht):
-- Debian-Paket: `src-tauri/target/release/bundle/deb/YiziMarkdown_<ver>_amd64.deb` (etwa 16 MB, installiert nach `/usr/bin`, registriert Menüeintrag, Symbol und `.md` / `.epub`-Dateizuordnungen)
+Build-Artefakte:
+- Debian-Paket: `src-tauri/target/release/bundle/deb/YiziMarkdown_<ver>_amd64.deb` (etwa 16 MB, installiert nach `/usr/bin`, registriert Menüeintrag, Symbol und Markdown- / `.epub`-Dateizuordnungen)
 - Portables AppImage: `src-tauri/target/release/bundle/appimage/YiziMarkdown_<ver>_amd64.AppImage` (etwa 150 MB, bringt GTK / WebKit und die GStreamer-Medienkomponenten mit, Doppelklick genügt)
+- ARM64: auf einem Ubuntu-22.04-ARM-Runner `npm run tauri:build -- --bundles deb` ausführen, um `arm64.deb` zu erzeugen; ein ARM64-AppImage wird noch nicht angeboten
+- tar.gz: mit `scripts/make-linux-tar.sh <amd64|arm64> <deb-Pfad> <Ausgabeverzeichnis>` Programm und Ressourcen aus dem deb entpacken und `linux-x64.tar.gz` / `linux-arm64.tar.gz` erzeugen; nach dem Entpacken direkt starten, ohne in Systemverzeichnisse zu schreiben
 
 Hinweis: **Der Build muss auf Ubuntu 22.04 erfolgen**. Auf 24.04 gebaute Binaries verlangen glibc 2.39 und starten auf Ubuntu 22.04 (2.35) / Debian 12 (2.36) nicht; die `deb`-Abhängigkeit von `libwebkit2gtk-4.1-0` setzt dieselbe Untergrenze (Debian 11 hat nur webkit 4.0). `rpm` wird nicht angeboten: Fedora / openSUSE verwenden andere Abhängigkeitsnamen und müssten separat gepflegt werden.
 
@@ -471,7 +473,7 @@ code/
 
 ## Version und Updates
 
-Windows-Installationen aktualisieren sich direkt in der App; macOS, Linux und portable Versionen prüfen beim Start `latest.json`, melden eine neue Version unten rechts und öffnen die passende Downloadseite (manuelles Ersetzen, keine automatische Installation; unter Linux laufen sowohl `deb` als auch `AppImage` über diesen Weg).
+Windows-Installationen aktualisieren sich direkt in der App; macOS, Linux und portable Versionen prüfen beim Start `latest.json`, melden eine neue Version unten rechts und öffnen die passende Downloadseite (manuelles Ersetzen, keine automatische Installation; unter Linux nutzen `deb`, `AppImage` und `tar.gz` diesen Weg).
 
 ---
 

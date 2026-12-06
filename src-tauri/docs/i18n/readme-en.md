@@ -11,7 +11,7 @@ YiziMarkdown is a cross-platform Markdown editor built around writing. One `.md`
 
 - **Windows**: installable (NSIS installer with in-app updates) or a portable zip — extract and run
 - **macOS**: universal binary, native on both Intel and Apple Silicon
-- **Linux**: Debian `deb` and portable `AppImage` (Ubuntu 22.04+ / Debian 12+, amd64 only for now)
+- **Linux**: Debian `deb` (amd64 / arm64), portable `AppImage` (amd64) and `tar.gz` (amd64 / arm64); Ubuntu 22.04+ / Debian 12+
 
 Why build another Markdown editor? The options out there are either unpleasant to look at or bloated with features, and it is hard to find one that is both clean and comfortable to use. So YiziMarkdown was born, holding to three things: **a beautiful interface**, **formidable features**, **diverse scenarios**.
 
@@ -207,10 +207,10 @@ Rich text copied from web pages, Word / DOCX, Google Docs or Notion is converted
 - **Export**: HTML / Markdown / plain text / Word (DOCX) / PDF / PPTX / EPUB
   - DOCX uses native Word semantics (lists, tables, code blocks, quotes, task lists), matches the preview's table styling, and supports local-path images, remote images and HTML `<img>` (width via the `width` attribute)
   - PDF matches the preview and paginates automatically
-  - HTML includes a floating outline card on the left that jumps to sections (PDF has no sidebar)
+  - HTML adapts to mobile reading: on phones the table of contents becomes a drawer, and a floating reading toolbar offers full-text search, A-/A+ font size, light/dark toggle and back-to-top; on desktop the outline follows scrolling and highlights the current section, and the end of the document keeps a YiziMarkdown brand link (PDF / print has no sidebar, search or branding)
   - PPTX inherits the Presentation theme, light/dark mode and layouts, and emits editable text, tables, images, shapes and native equations; the canvas is fixed at 16:9 / 1280×720, and the export dialog supports font-size adjustment and a layout check that only measures without writing; long code lines wrap to the column width, and the extra height from wrapping pushes sibling cards and following content down together
   - EPUB comes from the built-in plugin; before export you can choose chapter splitting / cover / visible contents / reading theme / document info
-- **`.md` association**: set YiziMarkdown as the default Markdown editor in settings, then double-clicking `.md` opens it (Windows registry / macOS LaunchServices)
+- **Markdown association**: set YiziMarkdown as the default Markdown editor in settings (Windows registry / macOS LaunchServices); covers `.md / .markdown / .mdown / .mkd / .mkdn / .mdwn`, and an association you enabled is remembered across versions and re-registered automatically if it breaks
 
 ### Cloud Storage (WebDAV)
 
@@ -426,16 +426,18 @@ Artifacts:
 - App bundle: `src-tauri/target/universal-apple-darwin/release/bundle/macos/YiziMarkdown.app`
 - Installer: `src-tauri/target/universal-apple-darwin/release/bundle/dmg/YiziMarkdown_<ver>_universal.dmg`
 
-**Linux (deb + AppImage)**
+**Linux (deb + AppImage + tar.gz)**
 
 ```bash
 sudo apt install libwebkit2gtk-4.1-dev build-essential libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
 npm run tauri:build -- --bundles deb,appimage
 ```
 
-Artifacts (**amd64 / x86_64 only for now**; ARM `arm64` deb and `aarch64` AppImage are not published):
-- Debian package: `src-tauri/target/release/bundle/deb/YiziMarkdown_<ver>_amd64.deb` (about 16 MB, installs to `/usr/bin`, registers menu entry, icon and `.md` / `.epub` associations)
+Artifacts:
+- Debian package: `src-tauri/target/release/bundle/deb/YiziMarkdown_<ver>_amd64.deb` (about 16 MB, installs to `/usr/bin`, registers menu entry, icon and Markdown / `.epub` associations)
 - Portable AppImage: `src-tauri/target/release/bundle/appimage/YiziMarkdown_<ver>_amd64.AppImage` (about 150 MB, bundles GTK / WebKit and the GStreamer media components, double-click to run)
+- ARM64: run `npm run tauri:build -- --bundles deb` on an Ubuntu 22.04 ARM runner to produce `arm64.deb`; an ARM64 AppImage is not provided yet
+- tar.gz: use `scripts/make-linux-tar.sh <amd64|arm64> <deb path> <output dir>` to extract the executable and resources from the deb and produce `linux-x64.tar.gz` / `linux-arm64.tar.gz`; extract and run directly, without writing to system directories
 
 Note: **build on Ubuntu 22.04**. Binaries built on 24.04 require glibc 2.39 and fail to start on Ubuntu 22.04 (2.35) / Debian 12 (2.36); the `deb` dependency on `libwebkit2gtk-4.1-0` sets the same floor (Debian 11 ships only webkit 4.0). `rpm` is not provided: Fedora / openSUSE use different dependency names and would need separate maintenance.
 
@@ -471,7 +473,7 @@ code/
 
 ## Version and Updates
 
-Windows installs support in-app updates. macOS, Linux and portable builds check `latest.json` on launch and show a notice in the bottom-right when a new version is available, linking to the matching download page (manual replacement, no automatic install; both the Linux `deb` and `AppImage` use this path).
+Windows installs support in-app updates. macOS, Linux and portable builds check `latest.json` on launch and show a notice in the bottom-right when a new version is available, linking to the matching download page (manual replacement, no automatic install; the Linux `deb`, `AppImage` and `tar.gz` all use this path).
 
 ---
 

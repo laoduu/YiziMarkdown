@@ -11,7 +11,7 @@ YiziMarkdown은 '쓰기'를 중심에 둔 크로스플랫폼 Markdown 편집기�
 
 - **Windows**: 설치 가능(NSIS 설치 패키지, 앱 내 원클릭 업데이트 지원), 또는 포터블 ZIP을 내려받아 압축만 풀면 바로 사용
 - **macOS**: 유니버설 바이너리 설치 패키지 제공, Intel과 Apple Silicon 모두에서 네이티브로 동작
-- **Linux**: Debian 계열 `deb`와 설치 없는 `AppImage` 제공 (Ubuntu 22.04+ / Debian 12+, 현재 amd64만 지원)
+- **Linux**: Debian 계열 `deb`(amd64 / arm64), 설치 없는 `AppImage`(amd64), `tar.gz`(amd64 / arm64) 제공 (Ubuntu 22.04+ / Debian 12+)
 
 왜 Markdown 편집기를 만들었을까? 시중의 선택지는 보기가 좋지 않거나 기능이 지나치게 많아 비대해서, 간결하고 아름다우면서도 손에 익는 도구를 찾기 어려웠습니다. 그래서 YiziMarkdown을 만들었고, 세 가지를 고집합니다: **보기 좋은 인터페이스**, **강력한 기능**, **다양한 활용 상황**.
 
@@ -207,10 +207,10 @@ Markdown의 가치는 '쓰기'에만 있지 않고 '누구에게, 어떻게 보�
 - **내보내기**: HTML / Markdown / 일반 텍스트 / Word(DOCX) / PDF / PPTX / EPUB
   - DOCX는 Word 네이티브 시맨틱(목록, 표, 코드 블록, 인용, 작업 목록)을 사용하고 표 스타일은 미리보기와 일치하며, 이미지는 로컬 경로, 네트워크 이미지, HTML `<img>`를 지원(`width`로 너비 제어 가능)
   - PDF는 미리보기와 재현도가 일치하며 자동으로 페이지 나눔
-  - HTML은 왼쪽에 플로팅 아웃라인 카드를 붙여 항목 클릭 시 장으로 바로 이동(PDF에는 사이드바 없음)
+  - HTML은 모바일 읽기에 맞춰 조정됩니다. 휴대폰에서는 목차가 드로어로 바뀌고, 플로팅 읽기 도구 모음에서 전체 검색, A-/A+ 글자 크기, 밝기 전환, 맨 위로 이동을 제공합니다. 데스크톱에서는 목차가 본문 스크롤과 동기화되어 현재 장을 강조하고, 문서 끝에는 YiziMarkdown 브랜드 링크가 남습니다(PDF / 인쇄에는 사이드바, 검색, 브랜드가 없습니다).
   - PPTX는 프레젠테이션 모드의 테마, 밝기/어두움, 레이아웃을 상속하고 편집 가능한 텍스트, 표, 이미지, 도형, 네이티브 수식을 출력합니다. 캔버스는 16:9 / 1280×720으로 고정되며, 내보내기 대화상자에서 글꼴 크기 조정과 파일을 쓰지 않고 측정만 하는 레이아웃 검사를 지원합니다. 긴 코드 줄은 열 너비에 맞춰 줄바꿈됩니다. 줄바꿈으로 늘어난 높이는 같은 줄의 카드와 뒤따르는 내용을 함께 아래로 밀어냅니다
   - EPUB은 내장 플러그인이 제공하며, 내보내기 전에 장 분할 / 표지 / 표시 목차 / 읽기 테마 / 문서 정보 선택 가능
-- **.md 파일 연결**: 설정에서 원클릭으로 시스템 기본 Markdown 편집기로 지정(Windows 레지스트리 / macOS LaunchServices)
+- **Markdown 파일 연결**: 설정에서 YiziMarkdown을 시스템 기본 Markdown 편집기로 지정할 수 있습니다(Windows 레지스트리 / macOS LaunchServices). `.md / .markdown / .mdown / .mkd / .mkdn / .mdwn`을 지원하며, 한 번 켠 연결은 버전을 넘어 기억되고 끊기면 자동으로 다시 등록됩니다.
 
 ### 클라우드 스토리지(WebDAV)
 
@@ -426,16 +426,18 @@ npm run tauri:build -- --target universal-apple-darwin
 - 앱 번들: `src-tauri/target/universal-apple-darwin/release/bundle/macos/YiziMarkdown.app`
 - 설치 패키지: `src-tauri/target/universal-apple-darwin/release/bundle/dmg/YiziMarkdown_<ver>_universal.dmg`
 
-**Linux(deb + AppImage)**
+**Linux(deb + AppImage + tar.gz)**
 
 ```bash
 sudo apt install libwebkit2gtk-4.1-dev build-essential libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
 npm run tauri:build -- --bundles deb,appimage
 ```
 
-빌드 산출물(**현재 amd64 / x86_64만 제공**; ARM `arm64` deb와 `aarch64` AppImage는 아직 배포하지 않음):
-- Debian 계열 설치 패키지: `src-tauri/target/release/bundle/deb/YiziMarkdown_<ver>_amd64.deb`(약 16 MB, `/usr/bin`에 설치되고 메뉴 항목, 아이콘, `.md` / `.epub` 파일 연결을 등록)
-- 범용 설치 불필요 버전: `src-tauri/target/release/bundle/appimage/YiziMarkdown_<ver>_amd64.AppImage`(약 150 MB, GTK / WebKit과 GStreamer 미디어 구성 요소를 내장, 더블클릭으로 바로 실행)
+빌드 결과물:
+- Debian 계열 설치 패키지: `src-tauri/target/release/bundle/deb/YiziMarkdown_<ver>_amd64.deb` (약 16 MB, `/usr/bin`에 설치, 메뉴 항목, 아이콘 및 Markdown / `.epub` 파일 연결 등록)
+- 설치 없는 AppImage: `src-tauri/target/release/bundle/appimage/YiziMarkdown_<ver>_amd64.AppImage` (약 150 MB, GTK / WebKit 및 GStreamer 미디어 구성 요소 포함, 더블 클릭으로 실행)
+- ARM64: Ubuntu 22.04 ARM 러너에서 `npm run tauri:build -- --bundles deb`를 실행해 `arm64.deb` 생성. ARM64 AppImage는 아직 제공하지 않습니다.
+- tar.gz: `scripts/make-linux-tar.sh <amd64|arm64> <deb 경로> <출력 디렉터리>`로 deb에서 실행 파일과 리소스를 추출해 `linux-x64.tar.gz` / `linux-arm64.tar.gz` 생성. 압축을 풀고 바로 실행하며 시스템 디렉터리에 쓰지 않습니다.
 
 주의: **Ubuntu 22.04에서 빌드해야 합니다**. 24.04에서 빌드한 바이너리는 glibc 2.39를 요구해 Ubuntu 22.04(2.35) / Debian 12(2.36)에서 바로 실행에 실패합니다. `deb`의 `libwebkit2gtk-4.1-0` 의존성도 하한을 Ubuntu 22.04 / Debian 12에 고정합니다(Debian 11에는 webkit 4.0만 있습니다). `rpm`은 제공하지 않습니다: Fedora / openSUSE는 의존성 이름이 Debian 계열과 달라 따로 유지보수해야 합니다.
 
@@ -471,7 +473,7 @@ code/
 
 ## 버전과 업데이트
 
-Windows 설치 버전은 앱 내에서 원클릭 업데이트가 가능합니다. macOS, Linux, 포터블 버전은 시작 시 `latest.json`을 확인해 새 버전이 있으면 오른쪽 아래에 알림을 표시하고 해당 버전의 다운로드 페이지를 엽니다(수동 교체이며 자동 설치는 하지 않음; Linux의 `deb`와 `AppImage` 모두 이 경로를 사용).
+Windows 설치 버전은 앱 안에서 원클릭 업데이트를 지원합니다. macOS, Linux 및 설치 없는 버전은 시작 시 `latest.json`을 확인하고 새 버전이 있으면 오른쪽 아래에 알림을 표시하며 해당 버전의 다운로드 페이지를 엽니다(수동 교체, 자동 설치 없음. Linux의 `deb`, `AppImage`, `tar.gz` 모두 이 경로를 사용합니다).
 
 ---
 
