@@ -26,7 +26,7 @@
 
     <link rel="icon" type="image/png" href="assets/icon.png">
     <link rel="shortcut icon" href="assets/favicon.ico">
-    <link rel="stylesheet" href="assets/css/style.css?v=8">
+    <link rel="stylesheet" href="assets/css/style.css?v=17">
 
     <!-- Structured Data -->
     <script type="application/ld+json">
@@ -77,19 +77,41 @@
         <div class="hero-badge"><span class="dot"></span> V0.4.7 · HTML 导出 / ARM64 / 启动更轻</div>
         <h1>既<span style="color: var(--orange);">好看</span>，又<span class="highlight">彪悍</span></h1>
         <p class="hero-sub">一款 AI 加持的跨平台 Markdown 编辑器<br>七种模式覆盖写作、放映、成书阅读与禅模式<br>AI 直接在正文里改写，可管理 Skill / 可配置划词助手<br>Windows / macOS / Linux 全平台可用</p>
-        <div class="hero-download">
-            <div class="hero-download-actions">
-                <a href="#download" id="heroDownload" class="btn-primary">
-                    <svg width="18" height="18" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1v10M4 7l4 4 4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M2 13h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-                    <span id="heroDownloadLabel" aria-live="polite">选择你的平台</span>
-                </a>
-                <a href="#download" class="hero-more">
-                    其他平台与格式
-                    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 6l5 5 5-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                </a>
-            </div>
-            <p class="hero-meta">v0.4.7 · Windows 10+ / macOS / Linux</p>
+        <div class="hero-platforms">
+            <a class="hero-platform" data-hero-os="windows" href="https://github.com/laoduu/YiziMarkdown/releases/download/v0.4.7/YiziMarkdown_0.4.7_x64-setup.exe" target="_blank" rel="noopener">
+                <span class="hero-platform-icon" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.55 10.5 4.5v6.8H3V5.55zm0 12.9 7.5-1.05v-6.3H3v7.35zM11.5 4.3 21 3v8.3h-9.5V4.3zm0 15.4 9.5-1.3V12.7h-9.5v7z"/></svg>
+                </span>
+                <span class="hero-platform-copy">
+                    <strong>Windows 安装版</strong>
+                    <small>支持应用内在线升级</small>
+                </span>
+            </a>
+            <a class="hero-platform" data-hero-os="macos" href="https://github.com/laoduu/YiziMarkdown/releases/download/v0.4.7/YiziMarkdown_0.4.7_universal.dmg" target="_blank" rel="noopener">
+                <span class="hero-platform-icon" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M17.05 12.54c-.03-3.04 2.48-4.5 2.6-4.57-1.42-2.07-3.62-2.36-4.4-2.39-1.88-.19-3.66 1.1-4.62 1.1-.95 0-2.43-1.08-4-1.05-2.05.03-3.95 1.2-5 3.04-2.14 3.7-.55 9.17 1.53 12.18 1.02 1.46 2.23 3.1 3.83 3.04 1.53-.06 2.11-.99 3.96-.99 1.85 0 2.37.99 4 .96 1.65-.03 2.7-1.49 3.71-2.95 1.17-1.71 1.65-3.37 1.68-3.45-.04-.02-3.22-1.24-3.29-4.92zM14.4 4.2c.85-1.03 1.42-2.46 1.26-3.89-1.22.05-2.7.81-3.58 1.84-.79.91-1.47 2.36-1.29 3.76 1.36.1 2.76-.69 3.61-1.71z"/></svg>
+                </span>
+                <span class="hero-platform-copy">
+                    <strong>macOS 通用版</strong>
+                    <small>Intel 与 Apple Silicon 通用</small>
+                </span>
+            </a>
+            <a class="hero-platform" data-hero-os="linux" href="#download">
+                <span class="hero-platform-icon orange" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+                </span>
+                <span class="hero-platform-copy">
+                    <strong>Linux 安装包</strong>
+                    <small>deb / AppImage / tar 可选</small>
+                </span>
+            </a>
         </div>
+        <p class="hero-platforms-note">
+            <span id="heroMeta">v0.4.7 · 免费开源 · Windows / macOS / Linux</span>
+            <span class="hero-note-sep">·</span>
+            <span class="hero-note-extra">Win 便携版及各种 Linux 安装包，</span>
+            <a href="#download">查看全部安装包</a>
+        </p>
     </div>
     <div class="mockup-section">
         <div class="mockup-stage">
@@ -97,122 +119,9 @@
             <div class="float-dot d2"></div>
             <div class="float-dot d3"></div>
             <div class="mockup-window">
-                <img src="assets/index.webp" alt="YiziMarkdown 编辑器界面" loading="eager">
+                <img src="assets/index.webp" alt="YiziMarkdown 编辑器界面" width="1920" height="1024" loading="eager">
             </div>
         </div>
-    </div>
-</section>
-
-<!-- Download -->
-<section class="download" id="download"
-    data-win-installer="https://github.com/laoduu/YiziMarkdown/releases/download/v0.4.7/YiziMarkdown_0.4.7_x64-setup.exe"
-    data-win-portable="https://github.com/laoduu/YiziMarkdown/releases/download/v0.4.7/YiziMarkdown_0.4.7_x64-portable.zip"
-    data-macos="https://github.com/laoduu/YiziMarkdown/releases/download/v0.4.7/YiziMarkdown_0.4.7_universal.dmg"
-    data-linux-x64-deb="https://github.com/laoduu/YiziMarkdown/releases/download/v0.4.7/YiziMarkdown_0.4.7_amd64.deb"
-    data-linux-x64-appimage="https://github.com/laoduu/YiziMarkdown/releases/download/v0.4.7/YiziMarkdown_0.4.7_amd64.AppImage"
-    data-linux-x64-tar="https://github.com/laoduu/YiziMarkdown/releases/download/v0.4.7/YiziMarkdown_0.4.7_linux-x64.tar.gz"
-    data-linux-arm64-deb="https://github.com/laoduu/YiziMarkdown/releases/download/v0.4.7/YiziMarkdown_0.4.7_arm64.deb"
-    data-linux-arm64-tar="https://github.com/laoduu/YiziMarkdown/releases/download/v0.4.7/YiziMarkdown_0.4.7_linux-arm64.tar.gz">
-    <div class="download-inner">
-        <div class="section-header">
-            <span class="section-label">下载</span>
-            <h2 class="section-title">选择你的平台</h2>
-            <p class="section-desc">Windows、macOS、Linux 全平台可用。安装版、便携版、deb、AppImage 与 tar 免安装包按需选择。</p>
-        </div>
-        <div class="download-grid">
-            <article class="download-card" data-os="windows">
-                <div class="download-card-head">
-                    <div class="download-icon blue" aria-hidden="true">
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.55 10.5 4.5v6.8H3V5.55zm0 12.9 7.5-1.05v-6.3H3v7.35zM11.5 4.3 21 3v8.3h-9.5V4.3zm0 15.4 9.5-1.3V12.7h-9.5v7z"/></svg>
-                    </div>
-                    <div class="download-card-title">
-                        <div class="download-card-name">
-                            <h3>Windows</h3>
-                            <span class="download-card-badge">当前系统</span>
-                        </div>
-                        <p class="download-card-sub">Windows 10 / 11 · x64</p>
-                    </div>
-                </div>
-                <div class="download-card-body">
-                    <a class="download-btn" href="https://github.com/laoduu/YiziMarkdown/releases/download/v0.4.7/YiziMarkdown_0.4.7_x64-setup.exe" target="_blank" rel="noopener">
-                        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1v10M4 7l4 4 4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M2 13h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-                        下载安装版
-                    </a>
-                    <a class="download-alt" href="https://github.com/laoduu/YiziMarkdown/releases/download/v0.4.7/YiziMarkdown_0.4.7_x64-portable.zip" target="_blank" rel="noopener">便携版 zip（解压即用）</a>
-                    <p class="download-note">安装版支持应用内更新；便携版不写系统目录。</p>
-                </div>
-            </article>
-
-            <article class="download-card" data-os="macos">
-                <div class="download-card-head">
-                    <div class="download-icon blue" aria-hidden="true">
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M17.05 12.54c-.03-3.04 2.48-4.5 2.6-4.57-1.42-2.07-3.62-2.36-4.4-2.39-1.88-.19-3.66 1.1-4.62 1.1-.95 0-2.43-1.08-4-1.05-2.05.03-3.95 1.2-5 3.04-2.14 3.7-.55 9.17 1.53 12.18 1.02 1.46 2.23 3.1 3.83 3.04 1.53-.06 2.11-.99 3.96-.99 1.85 0 2.37.99 4 .96 1.65-.03 2.7-1.49 3.71-2.95 1.17-1.71 1.65-3.37 1.68-3.45-.04-.02-3.22-1.24-3.29-4.92zM14.4 4.2c.85-1.03 1.42-2.46 1.26-3.89-1.22.05-2.7.81-3.58 1.84-.79.91-1.47 2.36-1.29 3.76 1.36.1 2.76-.69 3.61-1.71z"/></svg>
-                    </div>
-                    <div class="download-card-title">
-                        <div class="download-card-name">
-                            <h3>macOS</h3>
-                            <span class="download-card-badge">当前系统</span>
-                        </div>
-                        <p class="download-card-sub">Intel 与 Apple Silicon 通用</p>
-                    </div>
-                </div>
-                <div class="download-card-body">
-                    <a class="download-btn" href="https://github.com/laoduu/YiziMarkdown/releases/download/v0.4.7/YiziMarkdown_0.4.7_universal.dmg" target="_blank" rel="noopener">
-                        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1v10M4 7l4 4 4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M2 13h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-                        下载 .dmg
-                    </a>
-                    <p class="download-note">一个安装包同时支持 Intel 与 Apple Silicon，无需区分架构。</p>
-                </div>
-            </article>
-
-            <article class="download-card" data-os="linux">
-                <div class="download-card-head">
-                    <div class="download-icon orange" aria-hidden="true">
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
-                    </div>
-                    <div class="download-card-title">
-                        <div class="download-card-name">
-                            <h3>Linux</h3>
-                            <span class="download-card-badge">当前系统</span>
-                        </div>
-                        <p class="download-card-sub">Ubuntu 22.04+ / Debian 12+</p>
-                    </div>
-                </div>
-                <div class="download-card-body">
-                    <div class="download-field">
-                        <span class="download-field-label">架构</span>
-                        <div class="download-seg" id="linuxArch" role="group" aria-label="Linux 架构">
-                            <button type="button" data-arch="x64" class="active" aria-pressed="true">x64</button>
-                            <button type="button" data-arch="arm64" aria-pressed="false">ARM64</button>
-                        </div>
-                    </div>
-                    <div class="download-field">
-                        <span class="download-field-label">格式</span>
-                        <div class="download-seg" id="linuxFormat" role="group" aria-label="Linux 安装格式">
-                            <button type="button" data-format="deb" class="active" aria-pressed="true">deb</button>
-                            <button type="button" data-format="appimage" aria-pressed="false">AppImage</button>
-                            <button type="button" data-format="tar" aria-pressed="false">tar.gz</button>
-                        </div>
-                    </div>
-                    <a class="download-btn" id="linuxDownload" href="https://github.com/laoduu/YiziMarkdown/releases/download/v0.4.7/YiziMarkdown_0.4.7_amd64.deb" target="_blank" rel="noopener">
-                        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1v10M4 7l4 4 4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M2 13h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-                        <span id="linuxDownloadLabel">下载 .deb</span>
-                    </a>
-                    <p class="download-note" id="linuxNote" aria-live="polite">推荐 Ubuntu 22.04+ / Debian 12+，安装后自动注册菜单与文件关联。</p>
-                    <details class="download-more">
-                        <summary>全部 Linux 安装包</summary>
-                        <div class="download-more-links">
-                            <a href="https://github.com/laoduu/YiziMarkdown/releases/download/v0.4.7/YiziMarkdown_0.4.7_amd64.deb" target="_blank" rel="noopener">x64 deb</a>
-                            <a href="https://github.com/laoduu/YiziMarkdown/releases/download/v0.4.7/YiziMarkdown_0.4.7_arm64.deb" target="_blank" rel="noopener">ARM64 deb</a>
-                            <a href="https://github.com/laoduu/YiziMarkdown/releases/download/v0.4.7/YiziMarkdown_0.4.7_amd64.AppImage" target="_blank" rel="noopener">x64 AppImage</a>
-                            <a href="https://github.com/laoduu/YiziMarkdown/releases/download/v0.4.7/YiziMarkdown_0.4.7_linux-x64.tar.gz" target="_blank" rel="noopener">x64 tar.gz</a>
-                            <a href="https://github.com/laoduu/YiziMarkdown/releases/download/v0.4.7/YiziMarkdown_0.4.7_linux-arm64.tar.gz" target="_blank" rel="noopener">ARM64 tar.gz</a>
-                        </div>
-                    </details>
-                </div>
-            </article>
-        </div>
-        <p class="download-foot">需要历史版本或校验文件？<a href="https://github.com/laoduu/YiziMarkdown/releases" target="_blank" rel="noopener">查看全部 Release</a></p>
     </div>
 </section>
 
@@ -312,7 +221,7 @@
         <a class="section-more" href="help.html#edit">查看详细用法与编辑技巧<svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
     </div>
     <div class="modes-visual">
-        <img src="assets/modes.svg" alt="YiziMarkdown 七种模式一览：源码 / 并排 / 实时 / 预览 / 演示 / 阅读 / 禅" loading="lazy">
+        <img src="assets/modes.svg" alt="YiziMarkdown 七种模式一览：源码 / 并排 / 实时 / 预览 / 演示 / 阅读 / 禅" width="1200" height="675" loading="lazy">
     </div>
 </section>
 
@@ -1158,22 +1067,142 @@
     </div>
 </section>
 
-<!-- CTA — Light card -->
-<section class="cta">
-    <div class="cta-inner">
-        <h2>用 YiziMarkdown<br>开心写出好运气</h2>
-        <p>免费、开源、便携。下载解压，即刻开始你的 Markdown 写作之旅。</p>
-        <a href="#download" class="btn-cta">
-            <svg width="20" height="20" viewBox="0 0 16 16" fill="none"><path d="M8 1v10M4 7l4 4 4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M2 13h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-            立即下载
-        </a>
+<!-- Download -->
+<section class="download" id="download"
+    data-linux-x64-deb="https://github.com/laoduu/YiziMarkdown/releases/download/v0.4.7/YiziMarkdown_0.4.7_amd64.deb"
+    data-linux-x64-appimage="https://github.com/laoduu/YiziMarkdown/releases/download/v0.4.7/YiziMarkdown_0.4.7_amd64.AppImage"
+    data-linux-x64-tar="https://github.com/laoduu/YiziMarkdown/releases/download/v0.4.7/YiziMarkdown_0.4.7_linux-x64.tar.gz"
+    data-linux-arm64-deb="https://github.com/laoduu/YiziMarkdown/releases/download/v0.4.7/YiziMarkdown_0.4.7_arm64.deb"
+    data-linux-arm64-tar="https://github.com/laoduu/YiziMarkdown/releases/download/v0.4.7/YiziMarkdown_0.4.7_linux-arm64.tar.gz">
+    <div class="download-inner">
+        <div class="section-header">
+            <span class="section-label">下载</span>
+            <h2 class="section-title">用 YiziMarkdown<br>开心写出好运气</h2>
+            <p class="section-desc">免费、开源、便携。选择你的系统，下载后即刻开始你的 Markdown 写作之旅。</p>
+        </div>
+        <div class="download-grid">
+            <article class="download-card" data-os="windows">
+                <div class="download-card-head">
+                    <div class="download-icon blue" aria-hidden="true">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.55 10.5 4.5v6.8H3V5.55zm0 12.9 7.5-1.05v-6.3H3v7.35zM11.5 4.3 21 3v8.3h-9.5V4.3zm0 15.4 9.5-1.3V12.7h-9.5v7z"/></svg>
+                    </div>
+                    <div class="download-card-title">
+                        <div class="download-card-name">
+                            <h3>Windows</h3>
+                            <span class="download-card-badge">当前系统</span>
+                        </div>
+                        <p class="download-card-sub">Windows 10 / 11 · x64</p>
+                    </div>
+                </div>
+                <div class="download-card-content">
+                    <div class="download-options">
+                        <div class="download-option">
+                            <strong>安装版</strong>
+                            <span>支持应用内在线升级</span>
+                        </div>
+                        <div class="download-option">
+                            <strong>便携版</strong>
+                            <span>解压即用，不写系统目录</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="download-card-actions download-card-actions-split">
+                    <a class="download-btn" href="https://github.com/laoduu/YiziMarkdown/releases/download/v0.4.7/YiziMarkdown_0.4.7_x64-setup.exe" target="_blank" rel="noopener">
+                        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1v10M4 7l4 4 4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M2 13h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                        下载安装版
+                    </a>
+                    <a class="download-btn download-btn-secondary" href="https://github.com/laoduu/YiziMarkdown/releases/download/v0.4.7/YiziMarkdown_0.4.7_x64-portable.zip" target="_blank" rel="noopener">
+                        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1v10M4 7l4 4 4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M2 13h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                        下载便携版
+                    </a>
+                </div>
+            </article>
+
+            <article class="download-card" data-os="macos">
+                <div class="download-card-head">
+                    <div class="download-icon blue" aria-hidden="true">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M17.05 12.54c-.03-3.04 2.48-4.5 2.6-4.57-1.42-2.07-3.62-2.36-4.4-2.39-1.88-.19-3.66 1.1-4.62 1.1-.95 0-2.43-1.08-4-1.05-2.05.03-3.95 1.2-5 3.04-2.14 3.7-.55 9.17 1.53 12.18 1.02 1.46 2.23 3.1 3.83 3.04 1.53-.06 2.11-.99 3.96-.99 1.85 0 2.37.99 4 .96 1.65-.03 2.7-1.49 3.71-2.95 1.17-1.71 1.65-3.37 1.68-3.45-.04-.02-3.22-1.24-3.29-4.92zM14.4 4.2c.85-1.03 1.42-2.46 1.26-3.89-1.22.05-2.7.81-3.58 1.84-.79.91-1.47 2.36-1.29 3.76 1.36.1 2.76-.69 3.61-1.71z"/></svg>
+                    </div>
+                    <div class="download-card-title">
+                        <div class="download-card-name">
+                            <h3>macOS</h3>
+                            <span class="download-card-badge">当前系统</span>
+                        </div>
+                        <p class="download-card-sub">Universal 二进制</p>
+                    </div>
+                </div>
+                <div class="download-card-content">
+                    <div class="download-highlight">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                        Intel 与 Apple Silicon 通用
+                    </div>
+                    <p class="download-note">下载后打开 .dmg，将应用拖入 Applications 即可。</p>
+                </div>
+                <div class="download-card-actions">
+                    <a class="download-btn" href="https://github.com/laoduu/YiziMarkdown/releases/download/v0.4.7/YiziMarkdown_0.4.7_universal.dmg" target="_blank" rel="noopener">
+                        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1v10M4 7l4 4 4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M2 13h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                        下载 .dmg
+                    </a>
+                </div>
+            </article>
+
+            <article class="download-card" data-os="linux">
+                <div class="download-card-head">
+                    <div class="download-icon orange" aria-hidden="true">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+                    </div>
+                    <div class="download-card-title">
+                        <div class="download-card-name">
+                            <h3>Linux</h3>
+                            <span class="download-card-badge">当前系统</span>
+                        </div>
+                        <p class="download-card-sub">Ubuntu 22.04+ / Debian 12+</p>
+                    </div>
+                </div>
+                <div class="download-card-content">
+                    <div class="download-field">
+                        <span class="download-field-label">架构</span>
+                        <div class="download-seg" id="linuxArch" role="group" aria-label="Linux 架构">
+                            <button type="button" data-arch="x64" class="active" aria-pressed="true">x64</button>
+                            <button type="button" data-arch="arm64" aria-pressed="false">ARM64</button>
+                        </div>
+                    </div>
+                    <div class="download-field">
+                        <span class="download-field-label">格式</span>
+                        <div class="download-seg" id="linuxFormat" role="group" aria-label="Linux 安装格式">
+                            <button type="button" data-format="deb" class="active" aria-pressed="true">deb</button>
+                            <button type="button" data-format="appimage" aria-pressed="false">AppImage</button>
+                            <button type="button" data-format="tar" aria-pressed="false">tar.gz</button>
+                        </div>
+                    </div>
+                    <p class="download-note" id="linuxNote" aria-live="polite">推荐 Ubuntu 22.04+ / Debian 12+，安装后自动注册菜单与文件关联。</p>
+                </div>
+                <div class="download-card-actions">
+                    <a class="download-btn" id="linuxDownload" href="https://github.com/laoduu/YiziMarkdown/releases/download/v0.4.7/YiziMarkdown_0.4.7_amd64.deb" target="_blank" rel="noopener">
+                        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1v10M4 7l4 4 4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M2 13h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                        <span id="linuxDownloadLabel">下载 .deb</span>
+                    </a>
+                </div>
+            </article>
+        </div>
+        <details class="download-more download-more-foot">
+            <summary>查看全部 Linux 安装包</summary>
+            <div class="download-more-links">
+                <a href="https://github.com/laoduu/YiziMarkdown/releases/download/v0.4.7/YiziMarkdown_0.4.7_amd64.deb" target="_blank" rel="noopener">x64 deb</a>
+                <a href="https://github.com/laoduu/YiziMarkdown/releases/download/v0.4.7/YiziMarkdown_0.4.7_arm64.deb" target="_blank" rel="noopener">ARM64 deb</a>
+                <a href="https://github.com/laoduu/YiziMarkdown/releases/download/v0.4.7/YiziMarkdown_0.4.7_amd64.AppImage" target="_blank" rel="noopener">x64 AppImage</a>
+                <a href="https://github.com/laoduu/YiziMarkdown/releases/download/v0.4.7/YiziMarkdown_0.4.7_linux-x64.tar.gz" target="_blank" rel="noopener">x64 tar.gz</a>
+                <a href="https://github.com/laoduu/YiziMarkdown/releases/download/v0.4.7/YiziMarkdown_0.4.7_linux-arm64.tar.gz" target="_blank" rel="noopener">ARM64 tar.gz</a>
+            </div>
+        </details>
+        <p class="download-foot">需要历史版本或校验文件？<a href="https://github.com/laoduu/YiziMarkdown/releases" target="_blank" rel="noopener">查看全部 Release</a></p>
     </div>
 </section>
 
 <div id="site-footer"></div>
 
-<script src="assets/js/site-chrome.js?v=4"></script>
-<script src="assets/js/download.js?v=1"></script>
+<script src="assets/js/site-chrome.js?v=5"></script>
+<script src="assets/js/download.js?v=2"></script>
 <script src="assets/js/main.js"></script>
 
 </body>

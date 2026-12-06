@@ -36,6 +36,7 @@
         { label: '快捷键', hash: 'shortcuts' },
         { label: '更新', hash: 'changelog' },
         { label: '常见问题', hash: 'faq' },
+        { label: '下载', hash: 'download' },
         { label: '文档', docs: true },
         { label: '帮助中心', page: HELP }
     ];

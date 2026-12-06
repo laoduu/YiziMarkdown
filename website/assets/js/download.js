@@ -2,7 +2,8 @@
  * 官网下载区：系统识别 + Linux 架构 / 格式切换
  *
  * - 只用于首屏推荐，不自动下载、不自动跳转
- * - 识别失败、禁用 JS 或移动端时，首屏落到「选择你的平台 / 桌面版本」
+ * - 三个平台入口始终可见，当前系统仅做高亮
+ * - 识别失败、禁用 JS 或移动端时，保留全部平台入口
  * - 所有真实下载链接始终保留在 HTML 中
  */
 (function () {
@@ -25,45 +26,38 @@
     }
 
     var section = document.getElementById('download');
-    var hero = document.getElementById('heroDownload');
-    if (!section || !hero) return;
+    if (!section) return;
 
-    var heroLabel = document.getElementById('heroDownloadLabel');
+    var heroButtons = document.querySelectorAll('.hero-platform[data-hero-os]');
+    var heroMeta = document.getElementById('heroMeta');
 
     function url(name) {
         return section.getAttribute('data-' + name) || '';
     }
 
     function setHero(os) {
-        var map = {
-            windows: { href: url('win-installer'), text: '下载 Windows 安装版', card: 'windows' },
-            macos: { href: url('macos'), text: '下载 macOS 版', card: 'macos' },
-            linux: { href: url('linux-x64-deb'), text: '下载 Linux x64 deb', card: 'linux' },
-            android: { href: '#download', text: '选择桌面版本', card: '' },
-            ios: { href: '#download', text: '选择桌面版本', card: '' },
-            chromeos: { href: '#download', text: '选择你的平台', card: '' },
-            unknown: { href: '#download', text: '选择你的平台', card: '' }
-        };
-        var info = map[os] || map.unknown;
-
-        if (info.href) {
-            hero.setAttribute('href', info.href);
-            if (/^https?:/i.test(info.href)) {
-                hero.setAttribute('target', '_blank');
-                hero.setAttribute('rel', 'noopener');
-            } else {
-                hero.removeAttribute('target');
-                hero.removeAttribute('rel');
-            }
+        var i;
+        for (i = 0; i < heroButtons.length; i++) {
+            heroButtons[i].classList.toggle(
+                'is-detected',
+                heroButtons[i].getAttribute('data-hero-os') === os
+            );
         }
-        if (heroLabel) heroLabel.textContent = info.text;
 
         var cards = section.querySelectorAll('.download-card');
-        for (var i = 0; i < cards.length; i++) {
+        for (i = 0; i < cards.length; i++) {
             cards[i].classList.toggle(
                 'is-detected',
-                !!info.card && cards[i].getAttribute('data-os') === info.card
+                cards[i].getAttribute('data-os') === os
             );
+        }
+
+        if (heroMeta) {
+            if (os === 'android' || os === 'ios') {
+                heroMeta.textContent = 'v0.4.7 · 请在电脑上下载桌面版';
+            } else {
+                heroMeta.textContent = 'v0.4.7 · 免费开源 · Windows / macOS / Linux';
+            }
         }
     }
 

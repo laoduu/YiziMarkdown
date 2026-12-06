@@ -43,7 +43,7 @@
         .nav-brand span { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
         .nav-brand .yizi { color: var(--orange); }
         .nav-brand .markdown { color: var(--blue); }
-        .nav-links { display: flex; align-items: center; gap: clamp(16px, 2.2vw, 30px); }
+        .nav-links { display: flex; align-items: center; gap: clamp(12px, 1.6vw, 24px); }
         .nav-links a {
             font-size: 14px; font-weight: 500; color: var(--gray);
             text-decoration: none; transition: color 0.2s;
@@ -195,34 +195,72 @@
         .hero-sub .nowrap {
             white-space: nowrap;
         }
-        .hero-download {
-            width: 100%; margin: 0 auto;
+        .hero-platforms {
+            display: flex; align-items: stretch; justify-content: center;
+            gap: 14px; flex-wrap: wrap; width: 100%;
             animation: fadeUp 0.6s ease-out 0.3s both;
         }
-        .hero-download-actions {
+        .hero-platform {
+            display: flex; align-items: center; gap: 12px;
+            min-width: 220px; max-width: 260px;
+            padding: 14px 16px; border-radius: 14px;
+            background: var(--white); color: var(--dark);
+            border: 1.5px solid #e2e8f0; text-decoration: none;
+            text-align: left;
+            transition: border-color 0.2s, transform 0.15s, box-shadow 0.2s, background 0.2s;
+        }
+        .hero-platform:hover {
+            border-color: var(--blue); transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(15,23,42,0.07);
+        }
+        .hero-platform.is-detected {
+            background: var(--blue); border-color: var(--blue); color: #fff;
+            box-shadow: 0 8px 24px rgba(0,47,167,0.22);
+        }
+        .hero-platform-icon {
+            width: 38px; height: 38px; border-radius: 10px;
             display: flex; align-items: center; justify-content: center;
-            gap: 20px; flex-wrap: wrap;
+            flex: none; background: rgba(0,47,167,0.07); color: var(--blue);
         }
-        .hero-download .btn-primary {
+        .hero-platform-icon.orange {
+            background: rgba(243,112,33,0.09); color: var(--orange);
+        }
+        .hero-platform.is-detected .hero-platform-icon {
+            background: rgba(255,255,255,0.16); color: #fff;
+        }
+        .hero-platform-copy {
+            display: flex; flex-direction: column; gap: 2px; min-width: 0;
+        }
+        .hero-platform-copy strong {
+            font-size: 14.5px; font-weight: 800; line-height: 1.25;
+        }
+        .hero-platform-copy small {
+            font-size: 11.5px; color: var(--gray); line-height: 1.35;
+        }
+        .hero-platform.is-detected small { color: rgba(255,255,255,0.78); }
+        .hero-platforms-note {
+            margin-top: 14px; font-size: 12.5px; color: #94a3b8;
+            animation: fadeUp 0.6s ease-out 0.42s both;
+        }
+        .hero-platforms-note a {
+            color: var(--blue); font-weight: 600; text-decoration: none;
             white-space: nowrap;
-            padding: 15px 32px; font-size: 15.5px;
         }
-        .hero-more {
-            display: inline-flex; align-items: center; gap: 6px;
-            font-size: 14px; font-weight: 600; color: var(--gray);
-            text-decoration: none; white-space: nowrap;
-            transition: color 0.2s, gap 0.2s;
-        }
-        .hero-more:hover { color: var(--blue); gap: 9px; }
-        .hero-meta {
-            margin-top: 14px; font-size: 13px; color: #94a3b8;
-        }
-        /* 平板：收窄主按钮，避免与「其他平台」入口换行后过宽 */
+        .hero-platforms-note a:hover { text-decoration: underline; }
+        .hero-note-sep { margin: 0 5px; color: #cbd5e1; }
+        /* 平板：三张平台入口等分整行 */
         @media (max-width: 1024px) {
-            .hero-download-actions { gap: 14px; }
-            .hero-download .btn-primary {
-                padding: 14px 24px; font-size: 15px;
+            .hero-platforms { gap: 10px; }
+            .hero-platform {
+                min-width: 0; max-width: none; flex: 1 1 0;
+                padding: 12px 14px;
             }
+            .hero-platform-copy strong { font-size: 14px; }
+            .hero-platform-copy small { font-size: 11px; }
+        }
+        @media (max-width: 700px) {
+            .hero-platforms { flex-direction: column; align-items: center; }
+            .hero-platform { width: 100%; max-width: 340px; flex: none; }
         }
 
         @keyframes fadeUp {
@@ -258,22 +296,27 @@
 
         /* ===== DOWNLOAD ===== */
         .download {
-            padding: 90px 0 100px;
-            background: #f4f6fb;
+            padding: 56px 0 60px;
+            background: linear-gradient(160deg, #f7f9ff 0%, #eef3ff 100%);
         }
+        #download { scroll-margin-top: 64px; }
         .download-inner {
             max-width: 1200px; margin: 0 auto;
             padding: 0 clamp(16px, 4vw, 32px);
         }
-        .download .section-header { margin-bottom: 48px; }
+        .download .section-header { margin-bottom: 28px; }
+        .download .section-desc {
+            max-width: 800px; white-space: nowrap;
+        }
         .download-grid {
             display: grid; grid-template-columns: repeat(3, 1fr);
-            gap: 20px; align-items: start;
+            gap: 20px; align-items: stretch;
         }
         .download-card {
             position: relative;
-            display: flex; flex-direction: column; gap: 20px;
-            padding: 26px; border-radius: 18px;
+            display: flex; flex-direction: column; gap: 12px;
+            height: 100%;
+            padding: 18px; border-radius: 18px;
             border: 1px solid #e8ebf2; background: var(--white);
             transition: transform 0.25s, box-shadow 0.25s, border-color 0.25s;
         }
@@ -309,47 +352,79 @@
             font-size: 11px; font-weight: 700; letter-spacing: 0.02em;
         }
         .download-card.is-detected .download-card-badge { display: inline-flex; }
-        .download-card-body {
-            display: flex; flex-direction: column; gap: 10px;
+        .download-card-content {
+            flex: 1;
+            display: flex; flex-direction: column; gap: 8px;
         }
-        .download-btn {
+        .download-card-actions {
             display: flex; align-items: center; justify-content: center; gap: 8px;
-            width: 100%; padding: 13px 18px; border-radius: 10px;
+        }
+        .download-card-actions-split { width: 100%; }
+        .download-card-actions-split .download-btn {
+            flex: 1 1 0; min-width: 0; padding: 0 8px;
+        }
+        .download-options {
+            display: flex; flex-direction: column; gap: 4px;
+        }
+        .download-option {
+            display: flex; gap: 6px; align-items: baseline;
+            font-size: 12px; line-height: 1.45; color: var(--gray);
+        }
+        .download-option strong {
+            flex: none; color: var(--dark); font-weight: 700;
+        }
+        .download-highlight {
+            display: inline-flex; align-items: center; gap: 6px;
+            align-self: flex-start;
+            padding: 5px 10px; border-radius: 999px;
+            background: rgba(0,47,167,0.07); color: var(--blue);
+            font-size: 11.5px; font-weight: 700;
+        }
+        .download-highlight svg { flex: none; }
+        .download-btn {
+            display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+            width: auto; min-width: 150px; height: 36px;
+            padding: 0 14px; border-radius: 8px;
             background: var(--blue); color: #fff;
-            font-size: 14.5px; font-weight: 700; text-decoration: none;
+            font-size: 13px; font-weight: 700; text-decoration: none;
+            line-height: 1;
             transition: background 0.2s, transform 0.15s, box-shadow 0.2s;
-            box-shadow: 0 3px 12px rgba(0,47,167,0.18);
+            box-shadow: 0 2px 8px rgba(0,47,167,0.16);
         }
         .download-btn:hover {
             background: var(--blue-dark); transform: translateY(-1px);
-            box-shadow: 0 6px 18px rgba(0,47,167,0.24);
+            box-shadow: 0 5px 14px rgba(0,47,167,0.22);
+        }
+        .download-btn-secondary {
+            background: var(--white); color: var(--blue);
+            border: 1px solid rgba(0,47,167,0.25);
+            box-shadow: none;
+        }
+        .download-btn-secondary:hover {
+            background: rgba(0,47,167,0.06); color: var(--blue-dark);
         }
         .download-btn svg { flex: none; }
-        .download-alt {
-            display: block; text-align: center;
-            font-size: 13px; font-weight: 600; color: var(--blue);
-            text-decoration: none;
-        }
-        .download-alt:hover { text-decoration: underline; }
         .download-note {
-            font-size: 12.5px; color: var(--gray); line-height: 1.6;
-            min-height: 40px;
+            font-size: 12px; color: var(--gray); line-height: 1.55;
         }
         .download-note a { color: var(--blue); text-decoration: none; font-weight: 600; }
         .download-note a:hover { text-decoration: underline; }
-        .download-field { display: flex; flex-direction: column; gap: 6px; }
+        .download-field {
+            display: flex; align-items: center; gap: 8px;
+        }
         .download-field-label {
-            font-size: 12px; font-weight: 700; color: #94a3b8;
+            width: 30px; flex: none;
+            font-size: 11.5px; font-weight: 700; color: #94a3b8;
             letter-spacing: 0.04em;
         }
         .download-seg {
-            display: flex; gap: 4px; padding: 4px;
+            display: flex; gap: 4px; padding: 4px; flex: 1;
             background: #f1f4f9; border-radius: 10px;
         }
         .download-seg button {
-            flex: 1; min-width: 0; padding: 7px 10px;
+            flex: 1; min-width: 0; padding: 6px 8px;
             border: 0; border-radius: 7px; background: transparent;
-            color: var(--gray); font-family: inherit; font-size: 13px;
+            color: var(--gray); font-family: inherit; font-size: 12px;
             font-weight: 600; cursor: pointer; white-space: nowrap;
             transition: background 0.15s, color 0.15s, box-shadow 0.15s;
         }
@@ -381,8 +456,14 @@
             font-size: 12.5px; color: var(--blue); text-decoration: none;
         }
         .download-more-links a:hover { text-decoration: underline; }
+        .download-more-foot {
+            margin: 18px auto 0; text-align: center;
+        }
+        .download-more-foot .download-more-links {
+            justify-content: center; padding-left: 0;
+        }
         .download-foot {
-            margin-top: 36px; text-align: center;
+            margin-top: 14px; text-align: center;
             font-size: 13px; color: var(--gray);
         }
         .download-foot a {
@@ -413,7 +494,7 @@
             from { opacity: 0; transform: translateY(60px) rotateX(4deg); }
             to { opacity: 1; transform: translateY(0) rotateX(0); }
         }
-        .mockup-window img { width: 100%; display: block; }
+        .mockup-window img { width: 100%; height: auto; display: block; aspect-ratio: 1920 / 1024; }
         .mockup-chrome {
             position: absolute; top: 0; left: 0; right: 0;
             height: 38px; background: rgba(255,255,255,0.95);
@@ -1105,7 +1186,7 @@
             .theme-info { text-align: center; }
             .theme-selector { justify-items: center; }
         }
-        @media (max-width: 1100px) {
+        @media (max-width: 1150px) {
             .nav-toggle { display: flex; }
             .nav-links {
                 position: absolute; top: 64px; left: 0; right: 0;
@@ -1156,6 +1237,7 @@
             .download-seg button { padding: 7px 6px; font-size: 12px; }
         }
         @media (max-width: 900px) {
+            .download .section-desc { max-width: 560px; white-space: normal; }
             .download-grid {
                 grid-template-columns: 1fr;
                 max-width: 560px; margin: 0 auto;
@@ -1166,11 +1248,10 @@
             .features-grid { grid-template-columns: 1fr; }
             .shortcut-grid { grid-template-columns: 1fr; }
             .theme-selector { grid-template-columns: repeat(2, 1fr); }
-            .hero-download-actions { flex-direction: column; align-items: center; width: 100%; gap: 12px; }
-            .hero-download .btn-primary { width: 100%; justify-content: center; max-width: 320px; }
-            .hero-more { margin-top: 2px; }
             .theme-info-name { font-size: 28px; }
             .download { padding: 64px 0 72px; }
             .download-card { padding: 22px; }
-            .download-seg button { padding: 7px 6px; font-size: 12.5px; }
+            .download-card-actions-split { gap: 6px; }
+            .download-card-actions-split .download-btn { padding: 0 6px; font-size: 12.5px; }
+            .download-seg button { padding: 6px 6px; font-size: 12px; }
         }
