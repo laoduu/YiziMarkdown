@@ -210,7 +210,7 @@ Markdown 的价值不只在「写」，也在「给谁看、怎么看」。YiziM
   - HTML 自适应手机阅读：手机端目录变为抽屉，浮动阅读工具栏提供全文搜索、A-/A+ 字号、明暗切换与回到顶部；桌面目录随正文滚动并高亮当前章节，文末保留 YiziMarkdown 品牌链接（PDF 不含侧栏、搜索与品牌）
   - PPTX 继承演示模式的主题、明暗与版式，输出可编辑文本、表格、图片、形状与原生公式；画布固定 16:9 / 1280×720，导出弹窗可调整字号并先「检测版式」再写文件，长代码行按栏宽自动折行（折行增高会带动同排卡片与后续内容一起下移）
   - EPUB 由内置插件提供，导出前可选章节拆分 / 封面 / 可见目录 / 阅读主题 / 文档信息
-- **.md 文件关联**：设置中一键设为系统默认 Markdown 编辑器（Windows 注册表 / macOS LaunchServices）
+- **Markdown 文件关联**：设置中一键设为系统默认 Markdown 编辑器（Windows 注册表 / macOS LaunchServices），自动覆盖 `.md / .markdown / .mdown / .mkd / .mkdn / .mdwn`；开启过的关联会跨版本记住，升级后失效会自动重新注册
 
 ### 云端存储（WebDAV）
 
@@ -424,16 +424,18 @@ npm run tauri:build -- --target universal-apple-darwin
 - 应用包：`src-tauri/target/universal-apple-darwin/release/bundle/macos/YiziMarkdown.app`
 - 安装包：`src-tauri/target/universal-apple-darwin/release/bundle/dmg/YiziMarkdown_<ver>_universal.dmg`
 
-**Linux（deb + AppImage）**
+**Linux（deb + AppImage + tar.gz）**
 
 ```bash
 sudo apt install libwebkit2gtk-4.1-dev build-essential libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
 npm run tauri:build -- --bundles deb,appimage
 ```
 
-构建产物（**当前仅提供 amd64 / x86_64**；ARM 的 `arm64` deb 与 `aarch64` AppImage 暂不发布）：
-- Debian 系安装包：`src-tauri/target/release/bundle/deb/YiziMarkdown_<ver>_amd64.deb`（约 16 MB，装到 `/usr/bin`，注册菜单项、图标与 `.md` / `.epub` 文件关联）
+构建产物：
+- Debian 系安装包：`src-tauri/target/release/bundle/deb/YiziMarkdown_<ver>_amd64.deb`（约 16 MB，装到 `/usr/bin`，注册菜单项、图标与 Markdown / `.epub` 文件关联）
 - 通用免安装版：`src-tauri/target/release/bundle/appimage/YiziMarkdown_<ver>_amd64.AppImage`（约 150 MB，自带 GTK / WebKit 与 GStreamer 媒体组件，双击即用）
+- ARM64：在 Ubuntu 22.04 ARM runner 上执行 `npm run tauri:build -- --bundles deb` 生成 `arm64.deb`；AppImage 暂不提供 ARM64
+- tar.gz 免安装包：通过 `scripts/make-linux-tar.sh <amd64|arm64> <deb 路径> <输出目录>` 从 deb 提取可执行文件与资源，生成 `linux-x64.tar.gz` / `linux-arm64.tar.gz`；解压后直接运行，不写入系统目录
 
 注意：**必须在 Ubuntu 22.04 上构建**。24.04 编出的二进制要求 glibc 2.39，Ubuntu 22.04（2.35）/ Debian 12（2.36）会直接启动失败；`deb` 的 `libwebkit2gtk-4.1-0` 依赖同样把下限锁在 Ubuntu 22.04 / Debian 12（Debian 11 只有 webkit 4.0）。暂不提供 `rpm`：Fedora / openSUSE 的依赖名与 Debian 系不同，需要单独维护。
 
@@ -469,7 +471,7 @@ code/
 
 ## 版本与更新
 
-Windows 安装版可在应用内一键更新；macOS、Linux 与便携版启动时检查 `latest.json`，发现新版在右下角提示并打开对应版本的下载页（手动替换，不自动安装；Linux 的 `deb` 与 `AppImage` 都走这条通道）。
+Windows 安装版可在应用内一键更新；macOS、Linux 与便携版启动时检查 `latest.json`，发现新版在右下角提示并打开对应版本的下载页（手动替换，不自动安装；Linux 的 `deb`、`AppImage` 与 `tar.gz` 都走这条通道）。
 
 ---
 
