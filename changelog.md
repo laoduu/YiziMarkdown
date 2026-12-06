@@ -4,6 +4,28 @@
 
 > **开发中**（2026-12-01 起）。
 
+### HTML 导出：移动端、页面搜索与品牌标识（2026-12-06）
+
+**需求**
+- 导出的 HTML 在手机上字号太小；需要页面内搜索；需要在传播时露出 YiziMarkdown 品牌。
+
+**实现**
+- 补 `<meta name="viewport">` 与响应式外壳：手机正文满宽、字号不低于 17px、代码块/表格可横向滚动；目录在 ≤900px 变为左侧抽屉。
+- 新增阅读工具栏：全文搜索（高亮、上下条、`Ctrl+F` / `Esc` / `Enter`）、目录、A-/A+ 字号、明暗切换、回到顶部；字号与明暗记忆在 localStorage。
+- Mermaid 图同时渲染亮色 / 暗色两版，导出页切换明暗时用 CSS 切换，避免暗色下保留亮色图的浅底浅字；PDF 固定使用亮色版。
+- 文末固定品牌 footer（仅 `YiziMarkdown` 文本链接，无图标/说明）+ 桌面目录卡片底部品牌链接，指向 `https://md.yizigpt.com` 并带 UTM；`<head>` 补 title / description / generator / OG 元数据。
+- 目录改为「固定标题 + 独立滚动列表」两层：标题不会被内容从背后顶开；目录过长时限制为 `min(58vh, 480px)` 的滚动卡片，不再一路顶到页面底部。
+- 目录随正文滚动同步：当前章节高亮（强调色左边线 + 淡底），并自动把当前条目滚到目录可视区内，样式与应用内预览一致。
+- 当前章节的高亮样式同时写入 builder 的 `SCREEN_CSS`，避免开发环境 `?inline` CSS 缓存导致脚本已经加上 `is-active`、页面却没有样式；导出页增加 `yizimarkdown-export-version = 2` 便于识别新文件。
+- PDF / 打印路径保持纯内容：不注入 reader CSS、搜索、工具栏和品牌 footer。
+- 新增 `src/styles/export-reader.css` 与 `src/lib/exportHtmlScript.ts`，导出仍为单文件、无外部依赖。
+
+**验证**
+- `tests/exportHtml.test.ts` 21 项通过；`tsc --noEmit`、`npm test` 829 项、`npm run build` 通过。
+- 用 Chrome 390×844 设备模拟检查：`scrollWidth = clientWidth = 390`，字号 20px，目录抽屉、搜索 3 条命中、字号 20→21→19、明暗切换、文末品牌 footer 均正常。
+- 用 40 条目录的桌面导出页检查：目录卡片高度 480px、内部滚动；滚动到「额外章节 15」时高亮同步为该项且目录内自动滚动 210px；标题栏始终在列表上方。
+- 用当前应用实际导出的 55 标题文档检查：滚动到第 21 个标题时仅一个 `is-active`，目录内自动滚动 312px，强调色内阴影 / 淡底 / 500 字重生效；判断新文件可看 `yizimarkdown-export-version = 2`。
+
 ### Linux ARM64 与 tar 免安装包（2026-12-06）
 
 **需求**

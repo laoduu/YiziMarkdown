@@ -58,7 +58,7 @@ import { buildDocxPalette } from './lib/docxPalette'
 import { collectCodeHighlights } from './lib/docxCodeHighlight'
 import { prepareMarkdownForDocx, DOCX_TOC_MARKER } from './lib/docxPrepare'
 import { buildDocxLayout } from './lib/docxLayout'
-import { renderMermaidSvgForExport } from './renderers/mermaid'
+import { renderMermaidSvgForExport, renderMermaidSvgForHtml } from './renderers/mermaid'
 import { readThemePalette, type ThemePalette } from './lib/themePalette'
 import { buildExportHtml as buildExportDocumentHtml } from './lib/exportHtml'
 import { parseEpub, EpubOpenError, type EpubBookSource } from './lib/epubReader'
@@ -66,6 +66,7 @@ import { isEpubPath } from './lib/epubPath'
 // 导出 PDF 用的内联样式（globals.css 已包含 Tailwind prose / 编辑器排版；KaTeX 样式保证公式还原）
 import globalsCss from './styles/globals.css?inline'
 import exportTocCss from './styles/export-toc.css?inline'
+import exportReaderCss from './styles/export-reader.css?inline'
 import katexCss from 'katex/dist/katex.min.css?inline'
 
 type OpenDialogResult = {
@@ -2154,10 +2155,58 @@ function App() {
   //   · 正文 innerHTML（图片在预览里已转 data URL）
   //   · 正文元素的**内联样式**（预览字体 / 字号 / 行高 / 正文列宽 —— innerHTML 带不走）
   //   · `<html>` 的内联样式（设置面板写入的 CSS 变量，漏搬就会退回主题默认字体字号）
-  const buildExportHtml = useCallback((opts?: { print?: boolean; bodyHtml?: string }): string => {
+  const buildExportHtml = useCallback(async (opts?: { print?: boolean; bodyHtml?: string }): Promise<string> => {
     const themeCss = document.getElementById('yizimarkdown-theme-css')?.textContent || ''
     const userCss = document.getElementById('yizimarkdown-user-css')?.textContent || ''
     const contentEl = document.querySelector<HTMLElement>('.editor-content')
+    const tab = useEditorStore.getState().currentTab()
+    const docTitle = tab ? (deriveDocumentTitle(tab.content) || tab.name.replace(/\.\w+$/, '')) : ''
+    const description = (contentEl?.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 140)
+
+    // Mermaid 的 SVG 颜色是渲染时烘进去的：导出 HTML 的明暗按钮不能只切 CSS，
+    // 否则暗色下会保留亮色图的浅底/浅字。这里同时渲染亮色 + 暗色两版，
+    // 由导出页 CSS 根据 .dark 切换；PDF 固定用亮色版，避免白纸上的深色图。
+    const prepareMermaidForExport = async (html: string, print: boolean): Promise<string> => {
+      if (!html.includes('mermaid')) return html
+      const host = document.createElement('div')
+      host.innerHTML = html
+      const blocks = Array.from(host.querySelectorAll<HTMLElement>('.mermaid'))
+      if (!blocks.length) return html
+
+      const paletteEl = contentEl || document.body
+      const root = document.documentElement
+      const body = document.body
+      const rootDark = root.classList.contains('dark')
+      const bodyDark = body.classList.contains('dark')
+      const readPalette = () => readThemePalette(paletteEl)
+
+      root.classList.remove('dark')
+      body.classList.remove('dark')
+      const lightPalette = readPalette()
+      root.classList.add('dark')
+      body.classList.add('dark')
+      const darkPalette = readPalette()
+      root.classList.toggle('dark', rootDark)
+      body.classList.toggle('dark', bodyDark)
+
+      for (const el of blocks) {
+        const code = el.getAttribute('data-source') || ''
+        if (!code.trim()) continue
+        if (print) {
+          const svg = await renderMermaidSvgForHtml(code, lightPalette)
+          if (svg) el.innerHTML = svg
+          continue
+        }
+        const [lightSvg, darkSvg] = await Promise.all([
+          renderMermaidSvgForHtml(code, lightPalette),
+          renderMermaidSvgForHtml(code, darkPalette),
+        ])
+        if (lightSvg && darkSvg) {
+          el.innerHTML = `<div class="mermaid-pair"><div class="mermaid-light">${lightSvg}</div><div class="mermaid-dark">${darkSvg}</div></div>`
+        }
+      }
+      return host.innerHTML
+    }
 
     // 大纲：直接从**渲染后的标题元素**取 —— 与正文同源，锚点 id 必然一致，
     // 不必再跑一遍 Markdown（也就不会出现"大纲与正文对不上"）。
@@ -2168,12 +2217,25 @@ function App() {
         .filter((it) => it.id && it.text)
       : []
 
+    const rawBodyHtml = (opts?.bodyHtml ?? contentEl?.innerHTML) || ''
+    const bodyHtml = await prepareMermaidForExport(rawBodyHtml, !!opts?.print)
+
     return buildExportDocumentHtml({
-      css: { base: globalsCss, math: katexCss, theme: themeCss, user: userCss, outline: exportTocCss },
-      bodyHtml: (opts?.bodyHtml ?? contentEl?.innerHTML) || '',
+      css: {
+        base: globalsCss,
+        math: katexCss,
+        theme: themeCss,
+        user: userCss,
+        outline: exportTocCss,
+        reader: exportReaderCss,
+      },
+      bodyHtml,
       bodyClass: contentEl?.className || `editor-content prose prose-lg max-w-none theme-${currentTheme}`,
       bodyStyle: contentEl?.getAttribute('style') || '',
       rootStyle: document.documentElement.getAttribute('style') || '',
+      title: docTitle || 'YiziMarkdown',
+      description,
+      lang: document.documentElement.lang || getCurrentLang() || 'zh-CN',
       theme: currentTheme,
       isDark,
       outline: opts?.print ? undefined : { title: t('sidebar.outline'), items: outlineItems },
@@ -2397,13 +2459,13 @@ function App() {
         }
         await invokeTauriOrThrow('export_pdf', {
           path: savedPath,
-          html: buildExportHtml({ print: true, bodyHtml }),
+          html: await buildExportHtml({ print: true, bodyHtml }),
         })
       } else {
         let output = ''
         if (format === 'html') {
           // 完整独立 HTML：内联主题/用户/KaTeX 样式，与预览显示一致
-          output = buildExportHtml()
+          output = await buildExportHtml()
         } else if (format === 'md') {
           output = tab.content
         } else {

@@ -9,10 +9,11 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import { buildExportHtml } from '../src/lib/exportHtml.ts'
 
 const base = {
-  css: { base: '/* base */', math: '/* math */', theme: '/* theme */', user: '/* user */', outline: '/* outline */' },
+  css: { base: '/* base */', math: '/* math */', theme: '/* theme */', user: '/* user */', outline: '/* outline */', reader: '/* reader */' },
   bodyHtml: '<h1 id="t">标题</h1>',
   bodyClass: 'editor-content prose prose-lg max-w-none theme-tech dark',
   bodyStyle: 'font-family: var(--font-preview); font-size: 20px; line-height: 2; max-width: 900px;',
@@ -25,7 +26,7 @@ const base = {
 
 test('把 <html> 上的 CSS 变量原样带进导出文档（设置面板的字体/字号不至于丢失）', () => {
   const html = buildExportHtml({ ...base, print: true })
-  assert.match(html, /<html class="theme-tech" style="--font-preview/)
+  assert.match(html, /<html class="theme-tech"[^>]* style="--font-preview/)
   assert.match(html, /--preview-font-size: 20px;/)
   // 属性里的引号必须转义，否则 style 属性会被截断
   assert.match(html, /&quot;Microsoft YaHei&quot;/)
@@ -124,19 +125,66 @@ test('PDF 不带大纲侧栏，也不注入大纲样式', () => {
 
 // ---------- 独立 HTML ----------
 
-test('HTML 导出带大纲侧栏，且不做打印专属设置', () => {
+test('HTML 导出带大纲侧栏、外壳和阅读 UI，且不做打印专属设置', () => {
   const outline = { title: '目录', items: [{ level: 2, id: 't', text: '标题' }] }
   const html = buildExportHtml({ ...base, outline })
-  assert.match(html, /<nav class="export-toc"><div class="export-toc-title">目录<\/div><a href="#t" style="--lv:2">标题<\/a><\/nav>/)
+  assert.match(html, /<nav class="export-toc" id="export-toc"/)
+  assert.match(html, /<div class="export-toc-title">目录<\/div>/)
+  assert.match(html, /class="export-toc-body"/)
+  assert.match(html, /<a href="#t" style="--lv:2">标题<\/a>/)
+  assert.match(html, /tocActiveId/)
+  assert.match(html, /\.export-toc a\.is-active\{[^}]*box-shadow:inset 2px 0 0 var\(--editor-accent\)/)
+  assert.match(html, /class="export-shell"/)
+  assert.match(html, /class="export-main"/)
+  assert.match(html, /class="export-readerbar"/)
+  assert.match(html, /id="export-search"/)
+  assert.match(html, /class="export-brand"/)
   assert.match(html, /\/\* outline \*\//)
+  assert.match(html, /\/\* reader \*\//)
   assert.doesNotMatch(html, /@page\{size:A4/)
   // 屏幕导出同样要解开应用 UI 的视口锁定，否则文档高度锁死、无法滚动
   assert.match(html, /html,body\{height:auto!important;overflow:visible!important\}/)
 })
 
+test('HTML 导出补 viewport / title / generator / OG，手机不会按桌面宽度缩小', () => {
+  const outline = { title: '目录', items: [{ level: 2, id: 't', text: '标题' }] }
+  const html = buildExportHtml({
+    ...base,
+    outline,
+    title: '测试文档',
+    description: '这是一段摘要',
+    lang: 'zh-CN',
+  })
+  assert.match(html, /<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">/)
+  assert.match(html, /<html class="theme-tech dark" lang="zh-CN"/)
+  assert.match(html, /<title>测试文档 · YiziMarkdown<\/title>/)
+  assert.match(html, /<meta name="generator" content="YiziMarkdown">/)
+  assert.match(html, /<meta name="description" content="这是一段摘要">/)
+  assert.match(html, /<meta property="og:title" content="测试文档">/)
+  assert.match(html, /<meta property="og:site_name" content="YiziMarkdown">/)
+})
+
+test('HTML 导出品牌 footer 只保留 YiziMarkdown 文本链接', () => {
+  const html = buildExportHtml({ ...base, title: '测试', lang: 'zh-CN' })
+  assert.match(html, /<footer class="export-brand"><a [^>]*>YiziMarkdown<\/a><\/footer>/)
+  assert.match(html, /https:\/\/md\.yizigpt\.com\/\?utm_source=html_export/)
+  assert.match(html, /rel="noopener noreferrer"/)
+  assert.doesNotMatch(html, /export-brand-mark|export-brand-tagline|免费开源/)
+})
+
+test('打印 / PDF 不出现搜索、工具栏、品牌 footer 和 reader CSS', () => {
+  const html = buildExportHtml({ ...base, print: true, title: '测试' })
+  assert.doesNotMatch(html, /class="export-readerbar"/)
+  assert.doesNotMatch(html, /id="export-search"/)
+  assert.doesNotMatch(html, /class="export-brand"/)
+  assert.doesNotMatch(html, /\/\* reader \*\//)
+  assert.doesNotMatch(html, /meta name="viewport"/)
+})
+
 test('没有标题时不生成空大纲', () => {
   const html = buildExportHtml({ ...base, outline: { title: '目录', items: [] } })
-  assert.doesNotMatch(html, /export-toc/)
+  assert.doesNotMatch(html, /id="export-toc"/)
+  assert.doesNotMatch(html, /data-action="toc"/)
 })
 
 // ---------- 转义 ----------
@@ -144,4 +192,20 @@ test('没有标题时不生成空大纲', () => {
 test('正文内的尖括号/& 不被二次转义（正文本身已是 HTML）', () => {
   const html = buildExportHtml({ ...base, print: true, bodyHtml: '<p>a &amp; b &lt;c&gt;</p>' })
   assert.match(html, /<p>a &amp; b &lt;c&gt;<\/p>/)
+})
+
+test('HTML 导出移动端 CSS 保留 900px 断点、阅读工具栏与品牌样式', () => {
+  const css = fs.readFileSync('src/styles/export-reader.css', 'utf8')
+  assert.match(css, /@media \(max-width: 900px\)/)
+  assert.match(css, /\.export-readerbar/)
+  assert.match(css, /\.export-brand/)
+  assert.match(css, /font-size: max\(17px, var\(--preview-font-size, 20px\)\) !important/)
+})
+
+test('目录过长时限制高度并在卡片内滚动，不一路顶到页面底部', () => {
+  const css = fs.readFileSync('src/styles/export-toc.css', 'utf8')
+  assert.match(css, /max-height: min\(58vh, calc\(100vh - var\(--toc-top, 96px\) - 32px\), 480px\)/)
+  assert.match(css, /\.export-toc-body \{[\s\S]*overflow-y: auto/)
+  assert.match(css, /\.export-toc a\.is-active/)
+  assert.match(css, /position: sticky/)
 })

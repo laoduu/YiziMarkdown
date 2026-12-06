@@ -1,0 +1,375 @@
+/**
+ * HTML 导出：屏幕阅读 UI
+ *
+ * 只在非打印的 HTML 导出中注入；PDF / 打印继续走 exportHtml.ts 的 PRINT_CSS。
+ * 负责：移动端排版、目录抽屉、搜索面板、阅读工具栏、品牌 footer。
+ */
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  scroll-behavior: smooth;
+  color-scheme: light;
+}
+
+html.dark {
+  color-scheme: dark;
+}
+
+body {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+/* ===== 阅读工具栏 ===== */
+
+.export-readerbar {
+  position: fixed;
+  right: 18px;
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--editor-border);
+  border-radius: 999px;
+  background: var(--editor-surface);
+  background: color-mix(in srgb, var(--editor-surface) 94%, transparent);
+  box-shadow: var(--menu-shadow, 0 8px 24px rgba(0, 0, 0, 0.18));
+  backdrop-filter: blur(10px);
+  font-family: var(--font-ui);
+  color: var(--editor-text);
+}
+
+.export-readerbar button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  line-height: 1;
+  transition: background-color 0.15s ease;
+}
+
+.export-readerbar button:hover,
+.export-readerbar button:focus-visible {
+  background: var(--editor-hover);
+  outline: none;
+}
+
+.export-readerbar button[data-action='font-dec'],
+.export-readerbar button[data-action='font-inc'] {
+  width: 30px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.export-readerbar svg {
+  width: 16px;
+  height: 16px;
+}
+
+.export-readerbar .export-icon-sun {
+  display: none;
+}
+
+html.dark .export-readerbar .export-icon-sun {
+  display: block;
+}
+
+html.dark .export-readerbar .export-icon-moon {
+  display: none;
+}
+
+/* ===== 搜索 ===== */
+
+.export-search {
+  position: fixed;
+  top: calc(14px + env(safe-area-inset-top));
+  left: 50%;
+  z-index: 60;
+  width: min(560px, calc(100vw - 32px));
+  transform: translateX(-50%);
+  border: 1px solid var(--editor-border);
+  border-radius: 12px;
+  background: var(--editor-surface);
+  box-shadow: var(--menu-shadow, 0 12px 32px rgba(0, 0, 0, 0.22));
+  color: var(--editor-text);
+  font-family: var(--font-ui);
+}
+
+.export-search[hidden] {
+  display: none;
+}
+
+.export-search-box {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+}
+
+.export-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+}
+
+.export-search-count {
+  flex: 0 0 auto;
+  padding: 0 4px;
+  color: var(--sidebar-text);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.export-search button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.export-search button:hover,
+.export-search button:focus-visible {
+  background: var(--editor-hover);
+  outline: none;
+}
+
+.export-search svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* ===== 搜索结果高亮 ===== */
+
+.editor-content mark.export-search-hit {
+  padding: 0 1px;
+  border-radius: 2px;
+  background: #fde68a;
+  color: #111;
+}
+
+.editor-content mark.export-search-hit.is-active {
+  background: var(--editor-accent);
+  color: var(--on-accent, #fff);
+}
+
+html.dark .editor-content mark.export-search-hit {
+  background: #a16207;
+  color: #fff;
+}
+
+html.dark .editor-content mark.export-search-hit.is-active {
+  background: var(--editor-accent);
+  color: var(--on-accent, #111);
+}
+
+/* ===== 品牌 footer ===== */
+
+.export-brand {
+  margin-top: 56px;
+  padding: 18px 0 8px;
+  border-top: 1px solid var(--editor-border);
+  color: var(--sidebar-text);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.export-brand a {
+  display: inline-block;
+  color: inherit;
+  text-decoration: none;
+}
+
+.export-brand a:hover {
+  color: var(--editor-accent);
+}
+
+/* ===== Mermaid 亮/暗双版本 ===== */
+
+.mermaid-pair {
+  width: 100%;
+}
+
+.mermaid-pair svg {
+  max-width: 100% !important;
+  height: auto !important;
+}
+
+.mermaid-dark {
+  display: none;
+}
+
+html.dark .mermaid-light {
+  display: none;
+}
+
+html.dark .mermaid-dark {
+  display: block;
+}
+
+/* ===== 目录抽屉遮罩 ===== */
+
+.export-toc-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  background: rgba(0, 0, 0, 0.42);
+}
+
+.export-toc-backdrop[hidden] {
+  display: none;
+}
+
+/* ===== 字号控制 ===== */
+
+.editor-content.export-font-adjusted {
+  font-size: var(--export-font-size) !important;
+}
+
+/* ===== 移动端 ===== */
+
+@media (max-width: 900px) {
+  .export-shell {
+    display: block;
+    padding: 0 0 calc(96px + env(safe-area-inset-bottom));
+  }
+
+  .export-main {
+    max-width: 100%;
+  }
+
+  .export-toc {
+    position: fixed;
+    inset: 0 auto 0 0;
+    top: 0;
+    right: auto;
+    bottom: 0;
+    left: 0;
+    width: min(86vw, 320px);
+    max-width: none;
+    max-height: none;
+    margin-top: 0;
+    padding: 0;
+    border-radius: 0;
+    z-index: 60;
+    transform: translateX(-100%);
+    transition: transform 0.2s ease;
+    box-shadow: 12px 0 36px rgba(0, 0, 0, 0.24);
+    overflow-y: auto;
+  }
+
+  .export-toc.open {
+    transform: none;
+  }
+
+  .export-toc-head {
+    padding: calc(16px + env(safe-area-inset-top)) 14px 8px;
+  }
+
+  .export-toc-body {
+    padding: 8px 14px calc(20px + env(safe-area-inset-bottom));
+  }
+
+  .export-toc-close {
+    display: inline-flex;
+  }
+
+  .export-readerbar {
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+  }
+
+  .export-readerbar button {
+    width: 36px;
+    height: 36px;
+  }
+
+  .editor-content {
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 18px 16px 0 !important;
+    font-size: max(17px, var(--preview-font-size, 20px)) !important;
+  }
+
+  .export-search {
+    top: calc(8px + env(safe-area-inset-top));
+    right: 8px;
+    left: 8px;
+    width: auto;
+    transform: none;
+  }
+
+  .export-brand {
+    margin-top: 40px;
+    padding-bottom: 8px;
+  }
+
+  body.export-toc-open {
+    overflow: hidden !important;
+  }
+}
+
+@media (min-width: 901px) {
+  .export-readerbar [data-action='toc'] {
+    display: none;
+  }
+
+  .export-toc-close {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .export-toc,
+  .export-readerbar button {
+    transition: none;
+  }
+}
+
+@media print {
+  .export-readerbar,
+  .export-search,
+  .export-brand,
+  .export-toc-backdrop {
+    display: none !important;
+  }
+
+  .export-shell {
+    display: block !important;
+    padding: 0 !important;
+  }
+
+  .export-main {
+    max-width: none !important;
+  }
+}

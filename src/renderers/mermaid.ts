@@ -188,6 +188,28 @@ function inlineSvgStyles(svg: string): string {
 }
 
 /**
+ * HTML 导出专用：返回 Mermaid 原始 SVG（带自己的 <style> 与唯一 id）。
+ *
+ * HTML 导出会同时渲染亮色 + 暗色两版，用 CSS 在 .dark 下切换，
+ * 这样导出页的明暗按钮不需要重新加载 Mermaid，也能保证图内文字颜色正确。
+ */
+export async function renderMermaidSvgForHtml(
+  code: string,
+  palette: ThemePalette,
+): Promise<string | null> {
+  const ok = await ensureMermaid()
+  if (!ok || !mermaidModule) return null
+  return enqueue(async () => {
+    mermaidModule.initialize(buildMermaidConfig(palette, { htmlLabels: true }))
+    const { svg } = await mermaidModule.render(
+      `mmd-html-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+      code,
+    )
+    return svg as string
+  })
+}
+
+/**
  * 导出专用：htmlLabels=false（Rust resvg 不支持 foreignObject），
  * 主题由调用方按导出目标（DOCX 白底 / PPTX 幻灯片）传入。
  */

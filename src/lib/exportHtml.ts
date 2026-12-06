@@ -1,22 +1,17 @@
 /**
- * 导出文档（独立 HTML / PDF 打印）的组装。
+ * 将当前文档导出为 HTML / PDF 打印版。
  *
- * 为什么要把这段从 App.tsx 里拎出来：
- *   · 导出的「还原度」是这版的主线（见 changelog 0.3.5），而它依赖的输入全是**预览现场的实测值**
- *     —— 正文内联样式、<html> 上的 CSS 变量、主题/用户 CSS、KaTeX 样式；
- *   · 这些输入一旦漏搬，PDF 就退回主题默认字体字号（此前正是如此），而这类缺陷在 UI 上很难看出来，
- *     所以做成纯函数以后可以单元测试（tests/exportHtml.test.ts）逐条钉住。
+ * 为什么要把这块单独拆出来：
+ *   · 导出、预览、PDF 共用同一套排版，但用户看不到导出结果，只能靠测试；
+ *   · 把 CSS / 文档元信息 / 屏幕版 UI 集中在这里，测试可以覆盖。
  *
- * 三条必须遵守的约定：
- *   1. **预览是唯一事实来源**。排版（字体/字号/行高/列宽）在预览里是**内联**在 `.editor-content` 上的，
- *      `innerHTML` 带不走；设置面板写的变量也全在 `<html style>` 上 —— 两者都必须原样搬进导出文档。
- *   2. **PDF 是纸，纸是白的**。打印**不带 `dark` 类**、页面强制白底：暗色主题导出按主题自己的亮色
- *      配色走（与 Word 一致），不会出现「深色纸面」或「白底 + 亮色字」两种极端。独立 HTML 导出
- *      仍然照预览带 `dark`（浏览器里看，就该和预览一个样）。
- *   3. **纸面没有滚动条**：代码块长行要折行，悬浮控件不该印出来，表格/代码/公式不跨页断开。
+ * 屏幕版和打印版是两个不同的东西：
+ *   · HTML（屏幕）：响应式外壳、目录抽屉、页面搜索、阅读工具栏、品牌 footer、OG 元数据；
+ *   · PDF / 打印：纯内容 + 打印分页规则，不出现搜索/工具栏/品牌 footer。
  */
 
-/** 大纲条目：与预览正文同源（同一批带 id 的标题元素） */
+import { EXPORT_SCREEN_SCRIPT } from './exportHtmlScript.ts'
+
 export interface ExportOutlineItem {
   level: number
   id: string
@@ -24,111 +19,237 @@ export interface ExportOutlineItem {
 }
 
 export interface ExportDocInput {
-  /** 全部内联进导出文档的样式表 */
+  /** 完整文档样式（预览同源：同一份 id 的样式元素） */
   css: {
-    /** globals.css（含 Tailwind prose 与编辑器排版） */
+    /** globals.css（含 Tailwind prose / 编辑器排版） */
     base: string
-    /** KaTeX（字体已内联成 data URL，导出文档不依赖外部资源） */
+    /** KaTeX（字体已内联，避免外部资源） */
     math: string
     /** 当前主题 CSS */
     theme: string
     /** 用户自定义 CSS */
     user: string
-    /** 大纲侧栏样式（仅独立 HTML 用得上） */
+    /** 目录卡片样式（仅 HTML 用得上） */
     outline: string
+    /** 屏幕阅读 UI：搜索、工具栏、品牌 footer、移动端（仅 HTML） */
+    reader: string
   }
-  /** 预览正文的 innerHTML（图片在预览里已转成 data URL） */
+  /** 预览的文档 innerHTML；图片已转 data URL */
   bodyHtml: string
-  /** 预览正文元素的 class（含 theme-x / prose / max-w-none） */
+  /** 预览根元素的 class（theme-x / prose / max-w-none） */
   bodyClass: string
-  /** 预览正文元素的**内联**样式：字体、字号、行高、正文列宽 */
+  /** 预览根元素的行内样式（字体、字号、行高、最大宽度） */
   bodyStyle: string
-  /** `<html>` 的内联样式：设置面板写入的 CSS 变量（--font-preview / --preview-font-size …） */
+  /** `<html>` 的行内样式（主题变量 --font-preview / --preview-font-size 等） */
   rootStyle: string
-  /** 主题 id，如 `ink`（不带 theme-/dark 前缀） */
+  /** 文档标题（用于 <title> / OG） */
+  title?: string
+  /** 文档摘要（用于 description / OG） */
+  description?: string
+  /** BCP 47 语言标签，如 zh-CN / en */
+  lang?: string
+  /** 主题 id，不加 theme- 前缀 */
   theme: string
-  /** 应用当前是否暗色主题 */
+  /** 当前是否暗色 */
   isDark: boolean
-  /** 左侧大纲；省略则不出大纲（PDF / 打印没有侧栏） */
+  /** 目录；省略或空数组时不生成 */
   outline?: { title: string; items: ExportOutlineItem[] }
-  /** true = PDF 用的打印样式 */
+  /** true = PDF / 打印版 */
   print?: boolean
-  /** [toc] 边框/背景开关；false 时导出文档沿用 toc-frame-off，强制无框 */
+  /** [toc] 边框/背景开关 */
   tocFrame?: boolean
-  /** 代码块行号开关；true 时导出文档带上 code-block-line-numbers 根类 */
+  /** 代码行号开关 */
   codeBlockLineNumbers?: boolean
 }
 
-/** 属性值转义：内联样式里可能带引号（字体名、url(...)），拼进 style="…" 必须转义 */
 function attr(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
+
 function text(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
 
+const BRAND_URL =
+  'https://md.yizigpt.com/?utm_source=html_export&utm_medium=document&utm_campaign=shared_doc'
+
 /**
- * 打印样式（PDF）。页面尺寸与 Rust 侧 PrintToPdf 的 PrintSettings 保持一致（A4 / 18mm）：
- * CSS @page 与打印参数谁生效都不影响结果，避免出现「双重页边距」或尺寸对不上的两套规则。
+ * 打印版：A4 / 18mm 页边距，与 Rust 侧 PrintToPdf 的 PrintSettings 对齐。
+ * 打印时强制白纸 + 去掉屏幕版外壳，搜索/品牌/工具栏不会进入 PDF。
  */
 const PRINT_CSS = [
   '@page{size:A4;margin:18mm}',
-  // height/overflow 是应用 UI 的锁死规则（globals.css 里 html,body{height:100%;overflow:hidden}），
-  // 不解开的话文档被锁在视口高度里、只出一页。
-  // 纸面**一律白底**（用户要求：不要背景色，亮/暗主题都按亮色纸面导出 —— 与 Word 一致）。
-  // 打印时页面不带 `dark` 类（见 buildExportHtml），主题按它自己的亮色配色走，所以白底上是深色字。
-  // print-color-adjust:exact 保证代码块/表头/引用这类**局部**底色照实印出来。
   'html,body{height:auto!important;overflow:visible!important;background:#fff!important;color:var(--editor-text);-webkit-print-color-adjust:exact;print-color-adjust:exact}',
-  // 正文容器只保留“版心”作用：纸面统一去掉**页面背景与页面边框**。
-  // 有些主题（液态玻璃 Prism、Facebook 等）把 `.editor-content` 做成一张带渐变底、圆角、
-  // 外圈 box-shadow 描边（+ 投影）的“卡片”，屏幕上好看，但纸上就是一块带边框的色块 ——
-  // 用户要求 PDF 统一去掉。注意只清**容器**，代码块/表头/引用的局部底色仍保留（见下一条）。
   '.editor-content{padding:0!important;max-width:none!important;margin:0!important;height:auto!important;background:none!important;border:none!important;box-shadow:none!important;outline:none!important;border-radius:0!important}',
-  // 预览里的悬浮控件（代码块右上角按钮、右下角语言标签）是编辑辅助，不该印到纸上
   '.code-block-actions,.code-block-lang,.code-block-lang-input{display:none!important}',
-  // 纸上没有横向滚动条：代码块长行必须折行，否则右侧被直接裁掉
   '.editor-content pre,.editor-content pre code{overflow:visible!important;white-space:pre-wrap!important;overflow-wrap:anywhere}',
-  // 分页：标题不孤零零落在页尾；表格 / 代码 / 引用 / 图片 / 块级公式不跨页断开
   '.editor-content h1,.editor-content h2,.editor-content h3,.editor-content h4,.editor-content h5,.editor-content h6{break-after:avoid;page-break-after:avoid;break-inside:avoid}',
   '.editor-content pre,.editor-content table,.editor-content blockquote,.editor-content figure,.editor-content img,.editor-content .katex-display{break-inside:avoid;page-break-inside:avoid}',
   '.editor-content tr,.editor-content li{break-inside:avoid}',
   '.editor-content p{orphans:3;widows:3}',
-  // 长表格跨页时表头在每页重复
   '.editor-content thead{display:table-header-group}',
 ].join('')
 
-/** 独立 HTML 的额外样式：只解开应用 UI 的视口锁定，其余排版照预览。
-    目录右上角的边框/背景开关是编辑辅助，静态导出里没有可用的点击处理器，必须隐藏。 */
-const SCREEN_CSS = 'html,body{height:auto!important;overflow:visible!important}.toc-frame-actions{display:none!important}'
+const SCREEN_CSS = [
+  'html,body{height:auto!important;overflow:visible!important}',
+  '.toc-frame-actions{display:none!important}',
+  // 目录当前章节：把关键样式再放进最后的 SCREEN_CSS，避免 ?inline CSS 在 dev HMR
+  // 下没有刷新时，脚本已经加了 is-active 类但页面上看不到任何高亮。
+  '.export-toc a.is-active{background:var(--editor-hover)!important;background:color-mix(in srgb,var(--editor-accent) 12%,var(--editor-hover))!important;color:var(--editor-text)!important;font-weight:500!important;box-shadow:inset 2px 0 0 var(--editor-accent)!important}',
+].join('')
+
+const ICON_SEARCH =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>'
+const ICON_TOC =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M4 6h16M4 12h16M4 18h10"/></svg>'
+const ICON_UP =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 15 6-6 6 6"/></svg>'
+const ICON_DOWN =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg>'
+const ICON_CLOSE =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg>'
+const ICON_TOP =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 19V5M5 12l7-7 7 7"/></svg>'
+const ICON_SUN =
+  '<svg class="export-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg>'
+const ICON_MOON =
+  '<svg class="export-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 14.5A7.5 7.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z"/></svg>'
+
+function labelsFor(lang: string) {
+  const isZh = lang.toLowerCase().startsWith('zh')
+  return isZh
+    ? {
+        search: '搜索全文…',
+        toc: '目录',
+        close: '关闭',
+        prev: '上一个',
+        next: '下一个',
+        top: '回到顶部',
+        theme: '切换明暗',
+        fontUp: '增大字号',
+        fontDown: '减小字号',
+        toolbar: '阅读工具',
+      }
+    : {
+        search: 'Search…',
+        toc: 'Contents',
+        close: 'Close',
+        prev: 'Previous',
+        next: 'Next',
+        top: 'Back to top',
+        theme: 'Toggle theme',
+        fontUp: 'Increase font size',
+        fontDown: 'Decrease font size',
+        toolbar: 'Reading tools',
+      }
+}
 
 export function buildExportHtml(input: ExportDocInput): string {
   const { css, print } = input
+  const lang = input.lang?.trim() || 'zh-CN'
+  const ui = labelsFor(lang)
+  const title = input.title?.trim() || 'YiziMarkdown'
+  const description = input.description?.trim() || ''
   const outlineItems = input.outline?.items ?? []
   const wantToc = !print && outlineItems.length > 0 && input.outline !== undefined
+  const tocTitle = input.outline?.title || ui.toc
 
-  // 打印**不带 dark 类**：PDF 一律按亮色纸面导出（与 Word 一致，用户要求「暗色也按亮色导出」）。
-  // 主题 CSS 里亮色变量是 `:root.theme-x`、暗色是 `:root.theme-x.dark`，去掉 dark 就自动落到亮色配色，
-  // 不需要另做一套「白底等效色」换算。独立 HTML 仍按预览原样带 dark。
-  const themeClass = `theme-${input.theme}${input.isDark && !print ? ' dark' : ''}${input.tocFrame === false ? ' toc-frame-off' : ''}${input.codeBlockLineNumbers ? ' code-block-line-numbers' : ''}`
+  // 打印版去掉 dark 类：PDF 统一白纸，避免彩色纸面导出。
+  const themeClass = `theme-${input.theme}${input.isDark && !print ? ' dark' : ''}${
+    input.tocFrame === false ? ' toc-frame-off' : ''
+  }${input.codeBlockLineNumbers ? ' code-block-line-numbers' : ''}`
+
+  const tocLinks = outlineItems
+    .map((it) => `<a href="#${attr(it.id)}" style="--lv:${it.level}">${text(it.text)}</a>`)
+    .join('')
 
   const tocHtml = wantToc
-    ? `<nav class="export-toc"><div class="export-toc-title">${text(input.outline!.title)}</div>${
-        outlineItems.map((it) => `<a href="#${attr(it.id)}" style="--lv:${it.level}">${text(it.text)}</a>`).join('')
-      }</nav>`
+    ? `<nav class="export-toc" id="export-toc" aria-label="${attr(tocTitle)}"><div class="export-toc-head"><div class="export-toc-title">${text(
+        tocTitle,
+      )}</div><button type="button" class="export-toc-close" data-action="toc-close" aria-label="${attr(
+        ui.close,
+      )}">×</button></div><div class="export-toc-body">${tocLinks}<div class="export-toc-brand"><a href="${BRAND_URL}" target="_blank" rel="noopener noreferrer">YiziMarkdown</a></div></div></nav><div class="export-toc-backdrop" id="export-toc-backdrop" hidden></div>`
     : ''
 
-  // 大纲卡片与正文第一个标题的**底部**对齐。各主题的留白/字号不同，写死数值换主题就偏，
-  // 所以在文档解析后实测一次；取不到标题时保留 CSS 里的 96px 回退。
-  const tocScript = wantToc
-    ? '<script>(function(){var h=document.querySelector(".editor-content h1,.editor-content h2,.editor-content h3,.editor-content h4");if(!h)return;document.documentElement.style.setProperty("--toc-top",Math.round(h.getBoundingClientRect().bottom+16)+"px")})()</script>'
-    : ''
+  const brandHtml = print
+    ? ''
+    : `<footer class="export-brand"><a href="${BRAND_URL}" target="_blank" rel="noopener noreferrer">YiziMarkdown</a></footer>`
 
-  const extraCss = print ? PRINT_CSS : SCREEN_CSS
-  const tocCss = wantToc ? `<style>${css.outline}</style>` : ''
-  // 正文元素的 class / 内联样式原样搬过来：预览的字体、字号、行高、列宽都挂在这上面
+  const readerbarHtml = print
+    ? ''
+    : `<div class="export-readerbar" role="toolbar" aria-label="${attr(
+        ui.toolbar,
+      )}"><button type="button" data-action="search" aria-label="${attr(ui.search)}" title="${attr(
+        ui.search,
+      )}">${ICON_SEARCH}</button>${
+        wantToc
+          ? `<button type="button" data-action="toc" aria-label="${attr(ui.toc)}" title="${attr(
+              ui.toc,
+            )}">${ICON_TOC}</button>`
+          : ''
+      }<button type="button" data-action="font-dec" aria-label="${attr(
+        ui.fontDown,
+      )}" title="${attr(ui.fontDown)}">A-</button><button type="button" data-action="font-inc" aria-label="${attr(
+        ui.fontUp,
+      )}" title="${attr(ui.fontUp)}">A+</button><button type="button" data-action="theme" aria-label="${attr(
+        ui.theme,
+      )}" title="${attr(ui.theme)}">${ICON_MOON}${ICON_SUN}</button><button type="button" data-action="top" aria-label="${attr(
+        ui.top,
+      )}" title="${attr(ui.top)}">${ICON_TOP}</button></div>`
+
+  const searchHtml = print
+    ? ''
+    : `<div class="export-search" id="export-search" hidden><div class="export-search-box"><input id="export-search-input" type="search" autocomplete="off" spellcheck="false" placeholder="${attr(
+        ui.search,
+      )}" aria-label="${attr(ui.search)}"><span class="export-search-count" aria-live="polite"></span><button type="button" data-action="search-prev" aria-label="${attr(
+        ui.prev,
+      )}" title="${attr(ui.prev)}">${ICON_UP}</button><button type="button" data-action="search-next" aria-label="${attr(
+        ui.next,
+      )}" title="${attr(ui.next)}">${ICON_DOWN}</button><button type="button" data-action="search-close" aria-label="${attr(
+        ui.close,
+      )}" title="${attr(ui.close)}">${ICON_CLOSE}</button></div></div>`
+
+  // 目录卡片从正文第一个标题底部开始：不同主题标题行高不同，用脚本测量后写入 --toc-top。
+  const tocScript =
+    wantToc && !print
+      ? '<script>(function(){var h=document.querySelector(".editor-content h1,.editor-content h2,.editor-content h3,.editor-content h4");if(!h)return;document.documentElement.style.setProperty("--toc-top",Math.round(h.getBoundingClientRect().bottom+16)+"px")})()</script>'
+      : ''
+
+  const viewport = print
+    ? ''
+    : '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'
+  const metaDescription = description ? `<meta name="description" content="${attr(description)}">` : ''
+  const social = print
+    ? ''
+    : `<meta property="og:title" content="${attr(title)}">${
+        description ? `<meta property="og:description" content="${attr(description)}">` : ''
+      }<meta property="og:site_name" content="YiziMarkdown"><meta property="og:type" content="article"><meta name="twitter:card" content="summary">`
+
+  const styles = `<style>${css.base}</style><style>${css.math}</style><style>${css.theme}</style><style>${css.user}</style>${
+    print
+      ? ''
+      : `${wantToc ? `<style>${css.outline}</style>` : ''}<style>${css.reader}</style>`
+  }<style>${print ? PRINT_CSS : SCREEN_CSS}</style>`
+
+  const pageTitle = title === 'YiziMarkdown' ? title : `${title} · YiziMarkdown`
+  const head = `<head><meta charset="utf-8">${viewport}<meta name="generator" content="YiziMarkdown"><meta name="yizimarkdown-export-version" content="2"><meta name="application-name" content="YiziMarkdown"><meta name="color-scheme" content="light dark"><title>${text(
+    pageTitle,
+  )}</title>${metaDescription}${social}${styles}</head>`
+
+  // 预览根元素的 class / 行内样式原样保留：字体、字号、行高、列宽全部沿用预览。
   const bodyClass = input.bodyClass || 'editor-content prose prose-lg max-w-none'
   const bodyStyle = input.bodyStyle ? ` style="${attr(input.bodyStyle)}"` : ''
   const rootStyle = input.rootStyle ? ` style="${attr(input.rootStyle)}"` : ''
+  const htmlOpen = `<html class="${attr(themeClass)}" lang="${attr(lang)}"${rootStyle}>`
+  const contentHtml = `<div class="${attr(bodyClass)}"${bodyStyle}>${input.bodyHtml}</div>`
 
-  return `<!DOCTYPE html><html class="${attr(themeClass)}"${rootStyle}><head><meta charset="utf-8"><style>${css.base}</style><style>${css.math}</style><style>${css.theme}</style><style>${css.user}</style>${tocCss}<style>${extraCss}</style></head><body class="${attr(themeClass)}">${tocHtml}<div class="${attr(bodyClass)}"${bodyStyle}>${input.bodyHtml}</div>${tocScript}</body></html>`
+  if (print) {
+    return `<!DOCTYPE html>${htmlOpen}${head}<body class="${attr(
+      themeClass,
+    )}">${contentHtml}</body></html>`
+  }
+
+  return `<!DOCTYPE html>${htmlOpen}${head}<body class="${attr(
+    themeClass,
+  )}"><div class="export-shell">${tocHtml}<main class="export-main">${contentHtml}${brandHtml}</main></div>${readerbarHtml}${searchHtml}${tocScript}<script>${EXPORT_SCREEN_SCRIPT}</script></body></html>`
 }
