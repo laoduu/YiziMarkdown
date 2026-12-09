@@ -51,22 +51,27 @@ export default function RevisionRail({ view, tick, t }: RevisionRailProps) {
     for (const edit of edits) {
       if (edit.status !== 'pending' && edit.status !== 'invalid') continue
       const coords = view.coordsAtPos(edit.from, 1)
-      // 在视口外的改动先不画；位置算不出来时退化为右上角顺序堆叠。
-      if (coords && (coords.bottom < hostRect.top || coords.top > hostRect.bottom)) continue
+      // 改动不在可见区域就不画：宁可等它滚进来，也不要把卡片堆在顶部。
+      if (!coords || coords.bottom < hostRect.top || coords.top > hostRect.bottom) continue
 
-      let top = coords ? coords.top - hostRect.top : lastBottom + 8
+      let top = Math.max(0, coords.top - hostRect.top)
       if (top < lastBottom + 6) top = lastBottom + 6
-      const lineLeft = coords
-        ? Math.max(0, Math.min(cardLeft - 8, coords.right - hostRect.left))
-        : 0
+
+      // 连线从这一行的右端出发，而不是改动文字的起点；否则线会横穿正文。
+      const lineEnd = view.state.doc.lineAt(edit.from).to
+      const endCoords = view.coordsAtPos(lineEnd, -1) ?? coords
+      const lineLeft = Math.max(
+        0,
+        Math.min(cardLeft - 8, endCoords.right - hostRect.left),
+      )
       next.push({
         edit,
         top,
-        lineTop: top + 8,
+        lineTop: top + 10,
         lineLeft,
-        lineWidth: coords ? Math.max(8, cardLeft - lineLeft) : 0,
+        lineWidth: Math.max(0, cardLeft - lineLeft),
       })
-      lastBottom = top + 120
+      lastBottom = top + 240
     }
     const key = next
       .map(
@@ -91,12 +96,14 @@ export default function RevisionRail({ view, tick, t }: RevisionRailProps) {
     return () => clearInterval(id)
   }, [view, measure])
 
-  // 有卡片时给正文右侧留出空间；由 rail 自己加类，不依赖父组件状态。
+  // 有提议时给正文右侧留出空间；按 pendingField 的总数算，不按可见卡片算，
+  // 否则滚出视口时 padding 消失，正文会突然变宽、跳一下。
   useEffect(() => {
     const host = railRef.current?.parentElement
     if (!host) return
-    host.classList.toggle('has-revisions', placed.length > 0)
-  }, [placed.length])
+    const count = view ? pendingEdits(view).length : 0
+    host.classList.toggle('has-revisions', count > 0)
+  }, [view, placed.length, tick])
 
   // 编辑器滚动、窗口缩放时只重算位置，不动文档。
   useEffect(() => {
@@ -110,10 +117,13 @@ export default function RevisionRail({ view, tick, t }: RevisionRailProps) {
       })
     }
     view.scrollDOM.addEventListener('scroll', schedule, { passive: true })
+    // 捕获阶段的 window scroll 也能覆盖分栏/预览等其它滚动容器。
+    window.addEventListener('scroll', schedule, true)
     window.addEventListener('resize', schedule)
     return () => {
       if (raf) cancelAnimationFrame(raf)
       view.scrollDOM.removeEventListener('scroll', schedule)
+      window.removeEventListener('scroll', schedule, true)
       window.removeEventListener('resize', schedule)
     }
   }, [view, measure])

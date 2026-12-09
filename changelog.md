@@ -1047,6 +1047,10 @@ edit 1 uses r3y1; edit 2 uses 7e94.2 etc. Not duplicates.
     `pendingField` 变化通过 updateListener 同步给 React。
   - 有修订时正文右侧预留卡片宽度，卡片不压正文。
   - 接受/拒绝/逐句开关仍在卡片上，复用 `actions.ts` 与 `pending-edit`。
+  - 视口外的改动不再堆到右上角：没坐标/不在可见区就等它滚进来；
+    连线从改动所在行的右端出发，不再从改动文字起点横穿正文。
+  - 滚动/缩放时重算位置；右侧留白按 pendingField 总数算，滚出视口时
+    不会因为 padding 消失而让正文跳一下。
 
 **验证**
 - `agentPendingCard.test.ts` 改为验证正文修订标记：一条提议 = 原文划掉 +
