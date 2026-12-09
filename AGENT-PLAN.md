@@ -725,14 +725,25 @@ transaction」两件副作用。
 `cm-inline-diff.ts` 保持原样继续服务划词改写。
 
 
-### 阶段 7 — 流式落位（3-4 天）
+### 阶段 7 — 流式落位（3-4 天）⏸ 重新评估后降级
 
-模型边写边落进文档。
+**已完成了一个低成本版本**
 
-**新建**
+模型写编辑时，界面已经把参数流的字符数报出来：「准备修改… (2,140
+characters)」。数据来自 `startAIStep` 的 `onToolArgs`，只是把它接到了
+面板上。
+
+这解决了原本最大的问题 —— 长编辑时界面像卡住 —— 而没有引入
+`ai-edit-place` / `ai-edit-op` 那一整套事件、Rust 侧的流式参数解析、
+以及前端「边收边画」的状态机。
+
+**真正剩下的（可选打磨）**
+
+让提议的文字**逐句出现在文档里**，而不是等参数收完再一次性出现。
+要做的话：
 
 ```
-src/agent/stream/partial-args.ts   ← 可直接移植 the reference implementation 的 src/ai/chat/partial-tool-args.ts
+src/agent/stream/partial-args.ts   ← 可移植 the reference implementation 的 src/ai/chat/partial-tool-args.ts
 ```
 
 新增事件：
@@ -881,15 +892,21 @@ cd src-tauri && cargo test && cargo clippy
 
 | 阶段 | 状态 | 备注 |
 | --- | --- | --- |
-| 0 类型与循环 | **完成** | `src/agent/types.ts`、`src/agent/loop.ts`、`tests/agentLoop.test.ts`（20 条）；`tsc --noEmit` 通过 |
-| 1 传输层 | **完成** | `src-tauri/src/ai_wire.rs`（20 条 Rust 单测）+ `ai_step` 取代 `ai_chat`；`src/lib/aiTurns.ts`、`aiStream.ts` 重写；854 条前端测试 + 218 条 Rust 测试全过；**实机验证**：mimo 与 longcat 的单工具与并行双工具调用均正确 |
-| 2 文档模型 | **完成** | `src/agent/document/{blocks,units,compose,annotate,edit-actions}.ts`；79 条前端测试（933 全过），含「单位拼接逐字节等于原文」性质测试 |
-| 3 工具 | **完成** | `src/agent/tools/{context,document,edit,index}.ts`；47 条测试（980 全过）；**实机**：MiMo 自己完成「搜索 → 读段落 → 提议 → 回复」四步 |
-| 4 提议管线 | **完成** | `src/agent/review/{pending-edit,decorations,actions,extension}.ts` + `pending.css`；28 条测试（1008 全过）；浏览器里实机确认卡片渲染与样式 |
-| 5 提示词 | **完成** | `src/agent/{prompt,chat,panel-helpers,locale}.ts`；`AIChatPanel` 接 `runChat`；15 条测试（1023 全过） |
-| 6 逐句审阅 | **完成** | 逐句开关在阶段 4 已做；这一阶段补三处漏（全拒绝空操作、文档变时兜底无效、切文档提议乱飘）+ `decideAccept` 纯函数；13 条测试（1047 全过） |
-| 7 流式落位 | 未开始 | |
-| 8 稳健性 | 未开始 | |
+| 0 类型与循环 | **完成** | `src/agent/types.ts`、`src/agent/loop.ts`、`tests/agentLoop.test.ts`（20 条） |
+| 1 传输层 | **完成** | `src-tauri/src/ai_wire.rs`（20 条 Rust 单测）、`ai_step` 取代 `ai_chat`；`src/lib/aiTurns.ts`、`aiStream.ts` 重写；**实机**：mimo 与 longcat 的单工具与并行双工具调用均正确 |
+| 2 文档模型 | **完成** | `src/agent/document/{blocks,units,compose,annotate,edit-actions}.ts`；79 条测试，含「单位拼接逐字节等于原文」性质测试 |
+| 3 工具 | **完成** | `src/agent/tools/{context,document,edit,index}.ts`；47 条测试；**实机**：MiMo 自己完成「搜索 → 读段落 → 提议 → 回复」四步 |
+| 4 提议管线 | **完成** | `src/agent/review/{pending-edit,decorations,actions,extension}.ts` + `pending.css`；28 条测试；浏览器实机确认卡片渲染与样式 |
+| 5 提示词与模式 | **完成** | `src/agent/{prompt,chat,panel-helpers,locale}.ts`；`AIChatPanel` 接 `runChat`；15 条测试 |
+| 6 逐句审阅 | **完成** | 逐句开关在阶段 4 已做；这一阶段补三处漏（全拒绝空操作、文档变时兜底无效、切文档提议乱飘）+ `decideAccept` 纯函数；13 条测试 |
+| — 上下文预算 | **完成**（计划外，见下） | `src/agent/room.ts`；18 条测试；20 万字文档从约 24 万 token 压到约 3.1 万，且以光标为中心取窗口 |
+| — 两处体感缺口 | **完成**（计划外，见下） | 预览模式提示切过去看（16 语言）；长改写显示字符数进度 |
+| 7 流式落位 | 未开始 | 现在改为「有进度提示」的低成本版本已上线，见阶段 7 的重新评估 |
+| 8 稳健性 | 未开始 | 会话持久化、中途插话、死循环保护 |
+
+**真机里程碑**：v0.5.0 的完整闭环已在 `npm run tauri:dev` 里跑通 ——
+用户说「这段写得更简洁」→ 模型搜索并读段落 → 提议 → 卡片出现在文档里 →
+Accept 后文档被改 → `Ctrl+Z` 退回，无报错。
 
 ---
 
