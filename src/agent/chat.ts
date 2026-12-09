@@ -65,13 +65,13 @@ export type ChatEvent =
   /** 模型的思考片段。 */
   | { type: 'thinking'; text: string }
   /** 模型开始调某个工具 —— 界面上显示「正在查阅」。 */
-  | { type: 'toolStart'; name: string }
+  | { type: 'toolStart'; index: number; name: string }
   /** 走到第几步了（一共几步）。界面据此说「还在跑，第 2 步」。 */
   | { type: 'step'; index: number; max: number }
   /** 某个工具被拒绝了：界面把原因说出来，别让人以为卡住。 */
-  | { type: 'refused'; text: string }
+  | { type: 'refused'; name: string; text: string }
   /** 正在写的那次工具调用又长了一些：给界面一个进度，别让人觉得卡住。 */
-  | { type: 'toolProgress'; name: string; characters: number }
+  | { type: 'toolProgress'; index: number; name: string; characters: number }
   /** 工具跑完了。 */
   | { type: 'toolResult'; name: string; text: string; refused: boolean }
   /** 有了一条可以给用户看的提议（已定位到文档里）。 */
@@ -163,7 +163,7 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
         refused: output.refused === true,
       })
       // 被拒绝时把原因说给用户听：否则他看到的是「跑了很久、什么也没有」。
-      if (output.refused === true) onEvent({ type: 'refused', text: output.text })
+      if (output.refused === true) onEvent({ type: 'refused', name: call.name, text: output.text })
       // 这次调用新产出的提议：定位到文档里，交给界面画卡片。
       if (env.proposals.length > before) {
         const fresh = env.proposals.slice(before)
@@ -175,9 +175,9 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
     },
     howToRun,
     onEvent: (event: LoopEvent) => {
-      if (event.type === 'turn' && event.turn.kind === 'toolCall') {
-        onEvent({ type: 'toolStart', name: event.turn.name })
-      }
+      // 工具调用在流式阶段就报过了（见 oneStep 的 onToolStart），
+      // 这里再报一次会让轨迹里出现两个同样的工具。
+      void event
     },
     cancelled: () => cancelled,
   })
@@ -241,7 +241,7 @@ function oneStep(
       onToolStart: (index, name) => {
         if (isCancelled()) return
         names.set(index, name)
-        onEvent({ type: 'toolStart', name })
+        onEvent({ type: 'toolStart', index, name })
       },
       onToolArgs: (index, delta) => {
         if (isCancelled()) return
@@ -249,11 +249,22 @@ function oneStep(
         lengths.set(index, total)
         const name = names.get(index)
         // 只报会写内容的工具：读文档的参数就几个字，报进度反而吵。
-        if (name === 'propose_edit') onEvent({ type: 'toolProgress', name, characters: total })
+        if (name === 'propose_edit')
+          onEvent({ type: 'toolProgress', index, name, characters: total })
       },
       onStep: (step) => {
         if (done) return
         done = true
+        // 供应商整块发工具调用时不走流式（测试里的假传输也是）——
+        // 从完整结果补报一次，轨迹里才不会缺这一步。
+        if (step.kind === 'toolCalls' && lengths.size === 0) {
+          let at = 0
+          for (const turn of step.turns) {
+            if (turn.kind !== 'toolCall') continue
+            onEvent({ type: 'toolStart', index: at, name: turn.name })
+            at++
+          }
+        }
         resolve(step)
       },
       onError: (message) => {

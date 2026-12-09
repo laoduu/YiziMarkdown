@@ -654,6 +654,42 @@ step → thinking×N → toolStart: propose_edit → toolProgress … → toolRe
 - `npm test`：1074 条全过；`tsc` / `check-i18n --strict` / `build` 全通过。
 - 实机脚本复跑，事件序列与预期一致。
 
+### 执行轨迹改成通用 agent 的样子（2026-12-09）
+
+**用户的要求**
+- 之前是「一大块深度思考 + 一行状态」。通用 agent 不是这样：每一步交代
+  自己在干什么，点开才是思考与工具细节。
+
+**实现**
+- `src/agent/panel-steps.ts`：一条回复的轨迹状态机
+  - `ChatStep` = 第几步、思考、工具列表、是否已提议
+  - `applyChatEvent(messages, event)` 是**唯一入口**：之前十几个 setState
+    散在 switch 里，现在一个纯函数，能单测
+  - `stepActivity(step)` 给出「此刻在做什么」：起始 / 思考 / 用工具 /
+    重试 / 已提议
+- `src/components/AgentTrace.tsx`：一行一歩，`<details>` 点开展开
+  - 标题：`{第 2 步} {读取文档}`；跑着的最后一步默认展开、带呼吸点
+  - 展开后：思考（可滚动）+ 每个工具的参数长度与结果（等宽小字）
+  - 被拒绝的工具标红并显示原因 —— 这正是「12 步没落盘」要看到的东西
+- 面板不再有 `toolNote` / `stepNote` / `m.thinking`，全部走轨迹。
+
+**过程中修掉的两个真 bug**
+1. **工具结果绑错了工具。** `bindResult` 原来一律绑「最后一个还没结果的」，
+   同一步两个工具时第一个的结果会绑到第二个上。改成按名字配对、取第一个
+   还没有结果的（同名并行调用按顺序）。
+2. **整块发工具调用的供应商轨迹里没有工具。** 原来只靠流式 `onToolStart`；
+   改成：一步结束时如果一个工具都没流式报过，就从完整结果补报。
+
+**i18n**
+- 12 个新键（步数、五种状态、工具名四个、字符数、被拒绝），16 个语言；
+  删掉被取代的 `stepProgress` / `retrying`。
+
+**验证**
+- `node --test tests/agentTrace.test.ts`：16 条通过（状态机、工具绑定、
+  提议归属、标题）。
+- `npm test`：1090 条全过。
+- `npx tsc --noEmit` / `check-i18n --strict` / `npm run build`：全部通过。
+
 ## v0.4.7
 
 > **2026-12-06 发布**。用户向说明见 `docs/changelog/CHANGELOG-V0.4.7.md`。

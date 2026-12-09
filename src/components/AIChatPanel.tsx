@@ -13,13 +13,12 @@ import { runTextCompletion, splitMessages } from '../lib/aiStream'
 import { runChat } from '../agent/chat.ts'
 import { currentLocale } from '../agent/locale.ts'
 import {
-  appendThinking,
-  appendToReply,
   finishError,
   finishReply,
-  toolLabel,
   type ChatMessage,
 } from '../agent/panel-helpers.ts'
+import { applyChatEvent } from '../agent/panel-steps.ts'
+import AgentTrace from './AgentTrace'
 
 
 
@@ -50,10 +49,6 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
   const [streamingId, setStreamingId] = useState<string | null>(null)
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null)
   const [fromSelection, setFromSelection] = useState(false)
-  /** 模型正在用哪个工具：显示为一行提示，用完就清掉。 */
-  const [toolNote, setToolNote] = useState<string | null>(null)
-  /** 走到第几步了：多步请求时和工具提示并排显示。 */
-  const [stepNote, setStepNote] = useState<string | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   /** 当前这条流：取消与卸载时用它释放监听。 */
   const streamHandleRef = useRef<{ cancel: () => void; dispose: () => void } | null>(null)
@@ -331,7 +326,6 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
     streamHandleRef.current?.dispose()
     streamHandleRef.current = null
     setStreamingId(null)
-    setToolNote(null)
     setMessages([])
     setCopiedIndex(null)
     setFromSelection(false)
@@ -470,7 +464,7 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
       userContent = userContent ? `${skillInfo}\n${userContent}` : `${skillInfo}\n${t('ai.skillAutoRun')}`
     }
     const userMsg: ChatMessage = { role: 'user', content: userContent }
-    setMessages((prev) => [...prev, userMsg, { role: 'assistant', content: '' }])
+    setMessages((prev) => [...prev, userMsg, { role: 'assistant', content: '', steps: [] }])
     setStreamingId(requestId)
 
     // 每次请求只留一个流：上一轮如果还在（用户连点），先放掉它的监听。
@@ -478,8 +472,6 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
     const finish = (setFn: (prev: ChatMessage[]) => ChatMessage[]) => {
       setMessages(setFn)
       setStreamingId(null)
-      setToolNote(null)
-      setStepNote(null)
       streamHandleRef.current = null
     }
 
@@ -516,8 +508,9 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
       const handle = await runTextCompletion(
         { ...providerFields, turns, system },
         {
-          onChunk: (chunk) => appendToReply(setMessages, chunk),
-          onThinking: (chunk) => appendThinking(setMessages, chunk),
+          onChunk: (chunk) => setMessages((prev) => applyChatEvent(prev, { type: 'text', text: chunk })),
+          onThinking: (chunk) =>
+            setMessages((prev) => applyChatEvent(prev, { type: 'thinking', text: chunk })),
           onDone: (fullText) => finishReply(finish, fullText),
           onError: (message) => finishError(finish, setMessages, message, t),
         },
@@ -555,42 +548,13 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
         instructions: [aiSystemPrompt.trim(), skillPrompt].filter(Boolean).join('\n\n'),
       },
       (event) => {
+        // 所有流式事件都落到「最后一条助手消息的执行轨迹」上。
+        setMessages((prev) => applyChatEvent(prev, event))
         switch (event.type) {
-          case 'text':
-            appendToReply(setMessages, event.text)
-            break
-          case 'thinking':
-            appendThinking(setMessages, event.text)
-            break
-          case 'toolStart':
-            setToolNote(toolLabel(event.name))
-            break
-          case 'step':
-            // 多步请求：第二歩起显示「第 2/3 步」，让人知道它还在走。
-            setStepNote(event.index > 1 ? t('ai.stepProgress', { index: String(event.index), max: String(event.max) }) : null)
-            break
-          case 'refused':
-            // 一次修改没通过校验，模型正在改：说出来，别让人以为卡住。
-            setToolNote(t('ai.retrying'))
-            break
-          case 'toolProgress':
-            // 长编辑时给个真实进度：只写「准备修改…」会让人觉得卡住了。
-            setToolNote(
-              `${toolLabel(event.name).replace(/…$/, '')}… (${event.characters.toLocaleString()} characters)`,
-            )
-            break
-          case 'toolResult':
-            setToolNote(null)
-            break
-          case 'forgot':
-            // 早期对话被裁掉了：界面上提一句，别让人以为模型还记得。
-            setToolNote(null)
-            break
           case 'proposal':
             onPropose?.([event.edit])
             break
           case 'done': {
-            setToolNote(null)
             const lastAssistant = [...event.turns]
               .reverse()
               .find((turn) => turn.kind === 'assistant')
@@ -601,7 +565,6 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
             break
           }
           case 'error':
-            setToolNote(null)
             finishError(finish, setMessages, event.message, t)
             break
         }
@@ -661,28 +624,13 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
         )}
         {messages.map((m, i) => (
           <div key={i} className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'}`}>
-            {/* 模型正在用哪个工具：一行提示，用完就消失。 */}
-            {m.role === 'assistant' && (toolNote || stepNote) && i === messages.length - 1 && (
-              <div className="mb-1.5 flex max-w-[85%] items-center gap-1.5 rounded-lg border border-[var(--editor-border)] bg-[var(--editor-surface)] px-3 py-1 text-[0.6875rem] text-[var(--sidebar-text)]">
-                <span className="inline-block h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-[var(--editor-accent)]" />
-                <span>
-                  {[stepNote, toolNote].filter(Boolean).join(' · ')}
-                </span>
-              </div>
-            )}
-            {/* 思考内容：有思考内容时显示；流式传输中无正文内容时也显示（思考阶段） */}
-            {m.role === 'assistant' && (m.thinking || (streamingId && i === messages.length - 1 && !m.content)) && (
-              <details open={!!streamingId && i === messages.length - 1 && !m.content} className="max-w-[85%] w-fit mb-1.5 rounded-lg border border-[var(--editor-border)] bg-[var(--editor-surface)] px-3 py-1.5">
-                <summary className="text-[0.6875rem] text-[var(--sidebar-text)] cursor-pointer select-none">
-                  {t('ai.thinkingSection')}
-                </summary>
-                <div className={`mt-1.5 text-[0.6875rem] leading-relaxed text-[var(--sidebar-text)] whitespace-pre-wrap break-all ${!(streamingId && i === messages.length - 1 && !m.content) ? 'max-h-48 overflow-y-auto' : ''}`}>
-                  {m.thinking}
-                  {streamingId && i === messages.length - 1 && !m.content && (
-                    <span className="inline-block w-1.5 h-3 ml-0.5 align-middle animate-pulse bg-[var(--editor-accent)]" />
-                  )}
-                </div>
-              </details>
+            {/* 执行轨迹：第几步、在做什么、想与工具细节都点开展开。 */}
+            {m.role === 'assistant' && m.steps && m.steps.length > 0 && (
+              <AgentTrace
+                steps={m.steps}
+                streaming={!!streamingId && i === messages.length - 1}
+                t={t}
+              />
             )}
             {/* 正文气泡 */}
             {m.role === 'user' && (
@@ -690,7 +638,7 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
                 {m.content}
               </div>
             )}
-            {m.role === 'assistant' && (m.content || (!m.thinking && !(streamingId && i === messages.length - 1))) && (
+            {m.role === 'assistant' && (m.content || m.error) && (
               <div
                 className={`max-w-[85%] px-3 py-2 rounded-lg text-[0.8125rem] leading-relaxed whitespace-pre-wrap break-words ${
                   m.error

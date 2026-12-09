@@ -9,8 +9,8 @@
 export interface ChatMessage {
   role: 'user' | 'assistant'
   content: string
-  /** 思考内容（reasoning / thinking），无则为空。 */
-  thinking?: string
+  /** 这条回复的执行轨迹（谁在什么时候查了什么、提议了什么）。 */
+  steps?: import('./panel-steps.ts').ChatStep[]
   error?: boolean
 }
 
@@ -26,17 +26,6 @@ export function appendToReply(setMessages: SetMessages, chunk: string): void {
     if (!last || last.role !== 'assistant') return previous
     const next = [...previous]
     next[next.length - 1] = { ...last, content: last.content + chunk }
-    return next
-  })
-}
-
-/** 把一段思考追加到当前回复。 */
-export function appendThinking(setMessages: SetMessages, chunk: string): void {
-  setMessages((previous) => {
-    const last = previous[previous.length - 1]
-    if (!last || last.role !== 'assistant') return previous
-    const next = [...previous]
-    next[next.length - 1] = { ...last, thinking: (last.thinking ?? '') + chunk }
     return next
   })
 }

@@ -8,7 +8,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  appendThinking,
   appendToReply,
   finishError,
   finishReply,
@@ -16,6 +15,7 @@ import {
   type ChatMessage,
 } from '../src/agent/panel-helpers.ts'
 import { buildSystemPrompt, MODES } from '../src/agent/prompt.ts'
+import { applyChatEvent, stepActivity } from '../src/agent/panel-steps.ts'
 import { documentOfMarkdown } from '../src/agent/tools/document.ts'
 
 /** 造一个 setMessages，按 React 的方式串起来。 */
@@ -49,18 +49,19 @@ test('用户消息不会被追加污染', () => {
   assert.equal(s.get()[0].content, '只这一条')
 })
 
-test('思考片段单独累积，不混进正文', () => {
+test('思考片段落在当前这一步里，不混进正文', () => {
   const s = store(withReply('正文'))
-  appendThinking(s.set, '想一想。')
-  appendThinking(s.set, '再想。')
+  s.set((prev) => applyChatEvent(prev, { type: 'thinking', text: '想一想。' }))
+  s.set((prev) => applyChatEvent(prev, { type: 'thinking', text: '再想。' }))
   assert.equal(s.get()[1].content, '正文')
-  assert.equal(s.get()[1].thinking, '想一想。再想。')
+  assert.equal(s.get()[1].steps?.[0].thinking, '想一想。再想。')
 })
 
-test('没有思考时从头开始累积', () => {
+test('没有步时思考会开第一步', () => {
   const s = store(withReply('正文'))
-  appendThinking(s.set, '第一段思考。')
-  assert.equal(s.get()[1].thinking, '第一段思考。')
+  s.set((prev) => applyChatEvent(prev, { type: 'thinking', text: '第一段思考。' }))
+  assert.equal(s.get()[1].steps?.length, 1)
+  assert.equal(s.get()[1].steps?.[0].thinking, '第一段思考。')
 })
 
 // ------------------------------------------------------------------ 收尾
@@ -115,7 +116,7 @@ test('面板被清空后收尾不崩、也不复活旧消息', () => {
 test('面板被清空后追加片段不崩', () => {
   const s = store([])
   appendToReply(s.set, '迟到的片段')
-  appendThinking(s.set, '迟到的思考')
+  s.set((prev) => applyChatEvent(prev, { type: 'thinking', text: '迟到的思考' }))
   assert.deepEqual(s.get(), [])
 })
 
