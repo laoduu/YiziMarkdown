@@ -740,6 +740,55 @@ this passage, and overlapping proposals can't both be applied.
 - `npm test`：1093 条全过。
 - `npx tsc --noEmit` / `check-i18n --strict` / `npm run build`：全部通过。
 
+### 频繁被拒的根因：句子 ID 与「改到哪一句」的范围（2026-12-09）
+
+**用户的问题**
+> 为什么会频繁的被拒绝呢？
+
+截图里模型在解释：
+
+```
+edit 1 uses r3y1; edit 2 uses 7e94.2 etc. Not duplicates.
+```
+
+模型是对的。查下来有两处系统性问题，都是我的定位逻辑，不是模型笨。
+
+**问题一：第一句的块 ID 被当成整块**
+
+- 文档标注里，段落的**第一句用块 ID**（`[#k3f9] 第一句。`），第二句起才用
+  `k3f9.2`。模型在 `sentences` 里照抄 `k3f9` 指第一句。
+- `locateInRun` 对无后缀的 ID 返回**整块**，于是同一批里的
+  `{id: "k3f9"}` 与 `{id: "k3f9.2"}` 范围重叠，`compose` 报
+  「two items name the same sentence」，整批被拒。
+- 也就是说：**任何「把一段里的第一句和后面的句子一起改」的请求，几乎必被拒。**
+- 修复：新增 `locateSentence`，句子上下文里的无后缀 ID = 这块的第一句。
+  同一句列两次不再整批报错，取后一条（模型偶尔会重复列，为这一点重跑
+  一次请求不值得）。
+
+**问题二：提议范围用了整段，拆开的两条被当成互相覆盖**
+
+- `resolveTarget` 返回的 `range` 是 `runRange(first, last)` —— 整段/整块，
+  不管实际改的是哪几句。两条提议只要落在同一段，第二条就被判成
+  「covers a passage an earlier edit already changes」。
+- 模型的真实意图是「edit 1 改 r3y1，edit 2 改 7e94.2」，两条本可共存。
+- 修复：提议只覆盖**真正被改到的单位**（ops 的并集）：
+  - `expected`、`hunks`、`range` 都缩到这个范围；
+  - 两条改同一段不同句子的提议互不重叠，都能落地；
+  - 先接受一条后，`remap` 会把另一条的位置移过去，`expected` 仍是它
+    自己那句，不会失效。
+- `insert_after` 等插入动作也随之只覆盖相邻的那一句/块，语义不变。
+
+**验证**
+- `node --test tests/agentTools.test.ts`：54 条通过。新增 4 条回归：
+  - 块 ID 在 `sentences` 里指第一句；
+  - 同一句列两次取后一条；
+  - 同一段两句拆成两条 edits 都落地；
+  - 跨块提议只改第一块时，不挡住第二块的提议。
+- `npm test`：1097 条全过。
+- `npx tsc --noEmit` / `check-i18n --strict` / `npm run build`：全部通过。
+- 真机（mimo，两段逐句精简）：**1 步、3 条提议、0 次拒绝、30 秒**结束；
+  其中两条提议落在同一块上，全部正常给出。
+
 ## v0.4.7
 
 > **2026-12-06 发布**。用户向说明见 `docs/changelog/CHANGELOG-V0.4.7.md`。

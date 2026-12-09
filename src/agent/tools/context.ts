@@ -129,6 +129,28 @@ export function locateInRun(
   return { from: inBlock[unit - 1], to: inBlock[unit - 1] + 1 }
 }
 
+/** 一个句子 ID 在这段里的**那一个**单位。
+ *
+ *  和 `locateInRun` 的区别：无后缀的块 ID 在这里算「这块的第一句」，
+ *  不算整块。文档里段落的第一句就是这么标的 —— `[#k3f9] 第一句。` ——
+ *  模型在 `sentences` 里照抄 `k3f9` 指的是第一句；若按整块解释，它会和
+ *  同一批里的 `k3f9.2` 重叠，整批被拒。 */
+export function locateSentence(
+  document: DocContext,
+  units: readonly RunUnit[],
+  id: string,
+): { from: number; to: number } | null {
+  const { block, unit } = parseLocator(id)
+  const inBlock: number[] = []
+  for (const [position, item] of units.entries()) {
+    if (document.blocks[item.blockIndex].id === block) inBlock.push(position)
+  }
+  if (inBlock.length === 0) return null
+  const at = unit === null ? inBlock[0] : inBlock[unit - 1]
+  if (at === undefined) return null
+  return { from: at, to: at + 1 }
+}
+
 /** 把 ID 拆成块 ID 与句子序号（1 起）。 */
 function parseLocator(id: string): { block: string; unit: number | null } {
   const cleaned = id

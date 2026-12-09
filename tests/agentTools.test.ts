@@ -248,8 +248,9 @@ test('句子级替换只改那一句，其余原样', () => {
   assert.equal(output.settled, true)
   assert.equal(env.proposals.length, 1)
   const proposal = env.proposals[0]
-  assert.equal(composedText(proposal.hunks), '第一句。换掉的第二句。第三句。')
-  assert.equal(proposal.expected, '第一句。第二句。第三句。')
+  // 提议只覆盖改到的句子：这样同一段里另一句的提议不会和它互斥。
+  assert.equal(composedText(proposal.hunks), '换掉的第二句。')
+  assert.equal(proposal.expected, '第二句。')
   assert.equal(proposal.reason, '收紧措辞')
   assert.equal(proposal.action, 'replace')
 })
@@ -314,7 +315,8 @@ test('insert_after 用块 ID 时另起一块', () => {
     ],
   })
   // 「在这块之后」= 在这块末尾另起一段，不是拼进最后一句。
-  assert.equal(composedText(env.proposals[0].hunks), '第一句。第二句。第三句。\n\n补充一句。')
+  // 提议只覆盖末句：接受时把末句换成「末句 + 新段」。
+  assert.equal(composedText(env.proposals[0].hunks), '第三句。\n\n补充一句。')
 })
 
 test('insert_after 用句子 ID 时接在那句后面', () => {
@@ -329,7 +331,7 @@ test('insert_after 用句子 ID 时接在那句后面', () => {
       },
     ],
   })
-  assert.equal(composedText(env.proposals[0].hunks), '第一句。补充一句。第二句。第三句。')
+  assert.equal(composedText(env.proposals[0].hunks), '第一句。补充一句。')
 })
 
 test('一次提交多条编辑', () => {
@@ -462,6 +464,109 @@ test('同一段第二次提议被拒绝（整批只剩它时）', () => {
   })
   assert.equal(second.refused, true)
   assert.match(second.text, /covers a passage|overlapping/)
+})
+
+// ------------------------------------------------------------------ 句子 ID 的语义
+//
+// 文档里段落的第一句就用块 ID 标（`[#k3f9] 第一句。`），模型照抄会在
+// `sentences` 里写 `k3f9`。它必须指「第一句」，不能指整块 —— 否则会和
+// 同一批里的 `k3f9.2` 重叠，整批被拒。这是「频繁被拒」最主要的来源。
+
+test('sentences 里的块 ID 指第一句，不指整块', () => {
+  const document = documentOfMarkdown(DOC)
+  const paragraph = paragraphOf(document)
+  const { output, env } = run(DOC, 'propose_edit', {
+    edits: [
+      {
+        action: 'replace',
+        block: paragraph.id,
+        sentences: [
+          { id: paragraph.id, text: '新的第一句。' },
+          { id: `${paragraph.id}.2`, text: '新的第二句。' },
+        ],
+      },
+    ],
+  })
+
+  assert.ok(!output.refused, output.text)
+  assert.equal(env.proposals.length, 1)
+  assert.equal(env.proposals[0].expected, '第一句。第二句。')
+  assert.equal(composedText(env.proposals[0].hunks), '新的第一句。新的第二句。')
+})
+
+test('同一句列了两次时取后一条，不整批拒绝', () => {
+  const document = documentOfMarkdown(DOC)
+  const paragraph = paragraphOf(document)
+  const { output, env } = run(DOC, 'propose_edit', {
+    edits: [
+      {
+        action: 'replace',
+        block: paragraph.id,
+        sentences: [
+          { id: `${paragraph.id}.2`, text: '第一次写的第二句。' },
+          { id: `${paragraph.id}.2`, text: '改主意后的第二句。' },
+        ],
+      },
+    ],
+  })
+
+  assert.ok(!output.refused, output.text)
+  assert.equal(composedText(env.proposals[0].hunks), '改主意后的第二句。')
+})
+
+test('同一段的两句拆成两条 edits 时两条都落地', () => {
+  const document = documentOfMarkdown(DOC)
+  const paragraph = paragraphOf(document)
+  const { output, env } = run(DOC, 'propose_edit', {
+    edits: [
+      {
+        action: 'replace',
+        block: paragraph.id,
+        sentences: [{ id: paragraph.id, text: '新的第一句。' }],
+      },
+      {
+        action: 'replace',
+        block: paragraph.id,
+        sentences: [{ id: `${paragraph.id}.2`, text: '新的第二句。' }],
+      },
+    ],
+  })
+
+  assert.ok(!output.refused, output.text)
+  assert.equal(env.proposals.length, 2, '两句各是一条提议，不该互相顶掉')
+  assert.deepEqual(
+    env.proposals.map((proposal) => proposal.expected),
+    ['第一句。', '第二句。'],
+  )
+})
+
+test('跨块提议只改第一块时，不挡住第二块的提议', () => {
+  // 实机里模型常见的一种写法：`block` 到 `last_block` 是一个大范围，
+  // 但 `sentences` 只改其中一块的句子；另一条提议改后面那块。
+  const document = documentOfMarkdown(DOC)
+  const paragraphs = document.blocks.filter((block) => block.kind === 'paragraph')
+  const first = paragraphs[0]
+  const second = paragraphs[1]
+  const { output, env } = run(DOC, 'propose_edit', {
+    edits: [
+      {
+        action: 'replace',
+        block: first.id,
+        last_block: second.id,
+        sentences: [{ id: first.id, text: '新的第一句。' }],
+      },
+      {
+        action: 'replace',
+        block: second.id,
+        sentences: [{ id: `${second.id}.2`, text: '新的然后配置。' }],
+      },
+    ],
+  })
+
+  assert.ok(!output.refused, output.text)
+  assert.equal(env.proposals.length, 2)
+  assert.equal(env.proposals[0].expected, '第一句。')
+  assert.equal(env.proposals[1].expected, '然后配置。')
 })
 
 // ------------------------------------------------------------------ 批内重叠与账本回滚

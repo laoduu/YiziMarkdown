@@ -14,7 +14,7 @@ import type { Hunk } from '../document/compose.ts'
 import { ComposeError, changesAnything, compose } from '../document/compose.ts'
 import { editActionNames, editRule, needsText } from '../document/edit-actions.ts'
 import type { DocContext } from './context.ts'
-import { locateInRun, runText, runUnitTexts, runUnits } from './context.ts'
+import { locateInRun, locateSentence, runUnitTexts, runUnits } from './context.ts'
 
 /** 一个提议，已经过校验、可以交给审阅层。 */
 export interface Proposal {
@@ -189,11 +189,28 @@ function proposeOne(
   const units = runUnitTexts(document, first, last)
   const target = resolveTarget(document, first, last, block, args, units, action)
   if ('error' in target) return target
-  const { ops, range } = target
+  const { ops } = target
+
+  // 提议只覆盖「真正被改到的单位」，而不是整段。
+  //
+  // 模型一次处理一段时，可能把同一段的几处改动拆成几条提议（`edits`
+  // 里两条，或两次 propose_edit）。若每条都拿整段当范围，第二条就会被
+  // 判成「和第一条重叠」而拒绝 —— 模型说「edit 1 用 r3y1、edit 2 用
+  // 7e94.2，不是重复」，它是对的。缩到改到的单位后两条互不重叠，
+  // 先接受一条也不会让另一条失效（`remap` 会把位置移过去）。
+  const touchedFrom = Math.min(...ops.map((op) => op.from))
+  const touchedTo = Math.max(...ops.map((op) => op.to))
+  const spans = runUnits(document, first, last)
+  const slice = units.slice(touchedFrom, touchedTo)
+  const localOps = ops.map((op) => ({
+    ...op,
+    from: op.from - touchedFrom,
+    to: op.to - touchedFrom,
+  }))
 
   let hunks: Hunk[]
   try {
-    hunks = compose(units, ops)
+    hunks = compose(slice, localOps)
   } catch (error) {
     if (error instanceof ComposeError) return { error: `Not applied: ${error.message}` }
     throw error
@@ -205,7 +222,7 @@ function proposeOne(
     }
   }
 
-  const passage = { start: range.start, end: range.end }
+  const passage = { start: spans[touchedFrom].start, end: spans[touchedTo - 1].end }
   if (ledger.passages.some((kept) => overlaps(kept, passage))) {
     // 重叠的跳过、不整批失败：一次发五条时，第五条撞上第一条就废掉整批，
     // 模型只好重发，而重发时账本里的前四条还在 —— 会永远撞下去。
@@ -222,7 +239,7 @@ function proposeOne(
       action,
       block: document.blocks[first].id,
       ...(last > first ? { lastBlock: document.blocks[last].id } : {}),
-      expected: runText(document, first, last),
+      expected: slice.join(''),
       hunks,
       text: composedTextOf(hunks),
       ...(typeof args.reason === 'string' && args.reason.trim() !== ''
@@ -324,7 +341,7 @@ function resolveTarget(
   args: EditArgs,
   units: readonly string[],
   action: string,
-): { ops: { from: number; to: number; text: string }[]; range: { start: number; end: number } } | { error: string } {
+): { ops: { from: number; to: number; text: string }[] } | { error: string } {
   const unitList = runUnits(document, first, last)
   // 块 ID 指的是「这一块的起点」；跨块时范围要一直延续到 `last_block` 的末尾。
   const start = locateInRun(document, unitList, block)
@@ -356,7 +373,10 @@ function resolveTarget(
           'Not applied: `sentences` is empty — list each sentence that changes, by its id, with its new text.',
       }
     }
-    const ops: { from: number; to: number; text: string }[] = []
+    // 同一句出现两次时取后一条，不整批拒绝：模型偶尔会把同一句列两遍，
+    // 为这一点重跑一次请求不值得。句子 ID 里的块 ID（`k3f9`）就是第一句 ——
+    // 文档就是这么标的 —— 所以 `k3f9` 与 `k3f9.1` 也算同一句。
+    const byUnit = new Map<number, { from: number; to: number; text: string }>()
     for (const item of items) {
       const id = typeof item.id === 'string' ? item.id : ''
       if (typeof item.text !== 'string') {
@@ -364,15 +384,16 @@ function resolveTarget(
           error: `Not applied: the sentence \`${id}\` has no \`text\` — its new text, or "" to take it out.`,
         }
       }
-      const span = locateInRun(document, unitList, id)
+      const span = locateSentence(document, unitList, id)
       if (!span) {
         return {
           error: `Not applied: \`${id}\` names no sentence of the passage. Use the ids the document shows before its sentences (\`${document.blocks[first].id}.2\`).`,
         }
       }
-      ops.push({ from: span.from, to: span.to, text: item.text })
+      byUnit.set(span.from, { from: span.from, to: span.to, text: item.text })
     }
-    return { ops, range: runRange(document, first, last) }
+    const ops = [...byUnit.values()].sort((a, b) => a.from - b.from)
+    return { ops }
   }
 
   const text = typeof args.text === 'string' ? args.text : ''
@@ -391,7 +412,6 @@ function resolveTarget(
         text: nextText(action, text, units, touched, namesAUnit),
       },
     ],
-    range: runRange(document, first, last),
   }
 }
 
@@ -429,11 +449,6 @@ function nextText(
 /** 两段文字之间该不该加空格：中日文不加，其余加。 */
 function joiner(text: string): string {
   return /[\u3400-\u9fff\u3040-\u30ff\uac00-\ud7af]/.test(text) ? '' : ' '
-}
-
-/** 这段连续块在整篇文本里的范围。 */
-function runRange(document: DocContext, first: number, last: number) {
-  return { start: document.blocks[first].start, end: document.blocks[last].end }
 }
 
 /** 正文里是否带着文档的 ID 标记。 */

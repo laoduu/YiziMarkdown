@@ -340,7 +340,7 @@ test('多步请求会报「第几步」，第一步不报', async () => {
   let call = 0
   const scripted: StepTransport = (_payload, callbacks) => {
     if (call++ === 0) {
-      // 第一次提议故意不合法：两条 sentences 指同一句。
+      // 第一次提议故意不合法：句子序号越界。
       queueMicrotask(() =>
         callbacks.onStep({
           kind: 'toolCalls',
@@ -354,10 +354,7 @@ test('多步请求会报「第几步」，第一步不报', async () => {
                   {
                     action: 'replace',
                     block: blockId,
-                    sentences: [
-                      { id: `${blockId}.1`, text: '甲。' },
-                      { id: `${blockId}.1`, text: '乙。' },
-                    ],
+                    sentences: [{ id: `${blockId}.99`, text: '甲。' }],
                   },
                 ],
               }),
@@ -420,10 +417,7 @@ test('工具被拒绝时报 refused，且拒绝理由不重复前缀', async () 
                   {
                     action: 'replace',
                     block: blockId,
-                    sentences: [
-                      { id: `${blockId}.1`, text: '甲。' },
-                      { id: `${blockId}.1`, text: '乙。' },
-                    ],
+                    sentences: [{ id: `${blockId}.99`, text: '甲。' }],
                   },
                 ],
               }),
@@ -445,7 +439,7 @@ test('工具被拒绝时报 refused，且拒绝理由不重复前缀', async () 
   const refused = events.find((event) => event.type === 'refused')
   assert.ok(refused, '被拒绝时该报 refused')
   if (refused?.type === 'refused') {
-    assert.match(refused.text, /two items name the same sentence/)
+    assert.match(refused.text, /names no sentence/)
     assert.ok(
       !refused.text.includes('Not applied: Not applied:'),
       `拒绝理由不该有重复前缀：${refused.text}`,
