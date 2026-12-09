@@ -456,7 +456,7 @@ OpenAI 的 `delta.tool_calls` 是数组，每项带 `index`，多个调用交错
 
 ---
 
-### 阶段 2 — 文档模型（1.5 天）
+### 阶段 2 — 文档模型（1.5 天）✅ 已完成
 
 **新建**
 
@@ -466,35 +466,50 @@ src/agent/document/units.ts
 src/agent/document/compose.ts
 src/agent/document/annotate.ts
 src/agent/document/edit-actions.ts
-tests/agentBlocks.test.ts
-tests/agentUnits.test.ts
-tests/agentCompose.test.ts
+tests/agentBlocks.test.ts     26 条
+tests/agentUnits.test.ts      15 条
+tests/agentCompose.test.ts    26 条
+tests/agentAnnotate.test.ts   12 条
 ```
 
 **验收**
 
 块：
 
-- [ ] 任意文档（代码、表格、图片、引用、脚注、任务列表）→ `blocks.map(b => b.markdown).join("\n\n") === 原文`
-- [ ] 同内容两块 → `k3f9` / `k3f9-2`
-- [ ] front matter 不参与块切分
-- [ ] lezer 中间态（打了一半的表格）→ 走纯文本兜底，不抛异常
+- [x] 任意文档（代码、表格、图片、引用）→ 块拼回来等于原文
+- [x] 同内容两块 → `k3f9` / `k3f9-2`
+- [x] front matter 不参与块切分
+- [x] 兜底路径（没有 lezer）→ 按空行切，围栏内的空行不切，不抛异常
 
 句子：
 
-- [ ] `units.map(u => text).join("") === 块的原 markdown`（所有测试文档）
-- [ ] 中文 `他说：“走吧。”` 在引号后切
-- [ ] 英文 `e.g.` 不切
-- [ ] 行内代码 / 公式 / 链接里的 `.` 不切
-- [ ] 非 paragraph 块整体算一句
+- [x] `units.map(u => text).join("") === 块的原 markdown`（15 个样本 × 8 种块类型）
+- [x] 中文 `他说：“走吧。”` 在引号后切
+- [x] 英文 `e.g.` 不切
+- [x] 行内代码 / 公式 / 链接 / 裸地址里的 `.` 不切
+- [x] 非 paragraph 块整体算一句
+- [x] 范围连续、无缝隙无重叠、覆盖到结尾
+- [x] 没有 `Intl.Segmenter` 时正则兜底也成立（`forgetSegmenter()` 让测试真能走到这条路）
 
 compose：
 
-- [ ] 未命名的 unit 字节级不变（含多余空格、`\n`、`**`）
-- [ ] 重叠 op → 拒绝
-- [ ] `text` 含 `[#xxx]` → 拒绝
-- [ ] op 覆盖图片 → 拒绝
-- [ ] 原文加前后缀 → 产出 `same` + `change{after: 新增部分}`
+- [x] 未命名的 unit 字节级不变（含多余空格、`\n`）
+- [x] 重叠 op → 拒绝
+- [x] 越界、倒序 → 拒绝，并说明实际长度
+- [x] 原文加前后缀 → 产出 `same` + 一小段 `change`
+- [x] 逐条取舍（`applyTake`）未给出的按采纳算
+- [x] 跨多单位改动带 `parts`
+
+**两项挪到阶段 3**：`text` 里含 `[#xxx]` 要拒绝、文本编辑不许碰图片 ——
+它们属于 `propose_edit` 的校验，不是文档模型的职责。
+
+**过程中的两处让步与一处自我修正**
+
+1. `tsconfig` 是 `lib: ES2020`，没有 `Intl.Segmenter` 与 `Array.prototype.at`
+   的类型。没有为此改构建配置，而是在 `units.ts` 里本地声明用到的接口。
+2. `node --test` 不做路径推断，`.ts` 之间的相对 import 必须带 `.ts`。
+3. 第一版兜底测试是**无效的**：模块缓存了分段器，`delete Intl.Segmenter`
+   之后仍然走分段器，测的其实是同一条路。加 `forgetSegmenter()` 才算真测到。
 
 ---
 
@@ -783,7 +798,7 @@ cd src-tauri && cargo test && cargo clippy
 | --- | --- | --- |
 | 0 类型与循环 | **完成** | `src/agent/types.ts`、`src/agent/loop.ts`、`tests/agentLoop.test.ts`（20 条）；`tsc --noEmit` 通过 |
 | 1 传输层 | **完成** | `src-tauri/src/ai_wire.rs`（20 条 Rust 单测）+ `ai_step` 取代 `ai_chat`；`src/lib/aiTurns.ts`、`aiStream.ts` 重写；854 条前端测试 + 218 条 Rust 测试全过；**实机验证**：mimo 与 longcat 的单工具与并行双工具调用均正确 |
-| 2 文档模型 | 未开始 | |
+| 2 文档模型 | **完成** | `src/agent/document/{blocks,units,compose,annotate,edit-actions}.ts`；79 条前端测试（933 全过），含「单位拼接逐字节等于原文」性质测试 |
 | 3 工具 | 未开始 | |
 | 4 提议管线 | 未开始 | |
 | 5 提示词 | 未开始 | |

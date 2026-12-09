@@ -163,6 +163,67 @@
 - `cargo check` / `cargo check --tests`：无警告。
 - 实机：`YIZI_LIVE_PROVIDERS=mimo,longcat cargo test ai_live_tests -- --ignored --nocapture --test-threads=1`
 
+### 阶段 2：块模型与句子切分（2026-12-09）
+
+**问题**
+- 模型改文档只能「给一段话让你复制」，因为它拿到的是一整段纯文本，没有
+  任何可引用的位置。要让它精确改一句话，先得给文档一个稳定的坐标系。
+- 用文本搜索定位不安全：同一句话可能出现多次，改到哪一处无法预知。
+- 用行号或偏移同样不行：用户一打字就全错位。
+
+**实现**
+- `src/agent/document/blocks.ts`：块与 ID
+  - ID 是块 Markdown 的 FNV-1a 哈希，4 位 base-36；同样内容第二次起加
+    `-2`、`-3`。**内容哈希而非位置**：用户改过这段，旧 ID 就找不到块，
+    模型会收到明确错误，而不是静默改到别处。
+  - `frontMatterEnd()` 认出开头的 front matter（`---` 或 `...` 收尾），
+    切块时排除 —— 它是配置不是正文。
+  - `blocksFromMarkdown()` 兜底：按空行切段，围栏代码块里的空行不切。
+    lezer 在用户打字到一半时可能给不出完整树，这条路必须存在且永不抛异常。
+  - `parseUnitId()` 认模型可能写的几种形状（`k3f9` / `#k3f9` / `[#k3f9]` / `k3f9.2`）。
+  - `runOf()` 给连续块范围，拒绝倒序与不存在的块。
+- `src/agent/document/units.ts`：句子切分
+  - 只有 `paragraph` 切句子；标题、列表、表格、代码、图片整体算一个单位。
+  - 用 `Intl.Segmenter`（UAX #29，与 the reference implementation 的 `unicode-segmentation` 同标准），
+    没有时退化为正则（老 WebKitGTK）。
+  - `INLINE` 正则保护行内 Markdown：代码片段、公式、链接目标、自动链接、
+    裸地址里的句点不算句号。
+  - 纯空白的片段归前一句，切点落在行内 Markdown 里的也归前一句。
+- `src/agent/document/compose.ts`：句子级编辑的核心
+  - **没被任何操作命名的单位，一个字节都不动** —— 这是整个设计的立身之本。
+  - 两条操作命中同一单位、越界、倒序，都抛 `ComposeError` 并给出可读原因。
+  - 识别「只加了前缀 / 只加了后缀」：产出 `same` + 一小段 `change`，
+    用户看到「多了半句」而不是「整句被换掉」。
+  - 跨多单位的改动带上 `parts`，供前端逐个定位，不必再切一次句子。
+  - `applyTake()` 逐条取舍；`changeCount()` 给审阅 UI 数行数。
+- `src/agent/document/annotate.ts`：发给模型的文本
+  - 块的**第一句用块 ID**，第二句起用 `块ID.n`。做法是「在每句起点插入
+    标记，其余字节原样流过」，不切片不拼接，所以不可能吃掉正文。
+  - `documentForModel()` 说明这是全文还是第几块到第几块 —— 不说明的话，
+    模型会以为文档就到这里。
+- `src/agent/document/edit-actions.ts`：动作表（`replace` / `insert_before` /
+  `insert_after` / `delete` / `append` / `insert_at_cursor`），
+  每条标注是否需要位置、是否需要新内容。
+
+**两处为兼容现有构建做的让步**
+- `tsconfig` 是 `lib: ES2020`，没有 `Intl.Segmenter` 与 `Array.prototype.at`
+  的类型。没有为此改构建配置，而是在 `units.ts` 里本地声明了用到的接口。
+- `node --test` 不做路径推断，`.ts` 之间的相对 import 必须带 `.ts` 扩展名。
+
+**验证**
+- `node --test tests/agentBlocks.test.ts`：26 条通过。
+- `node --test tests/agentUnits.test.ts`：15 条通过，含两条最关键的性质：
+  各单位拼起来**逐字节等于原文**（覆盖 15 个真实 Markdown 样本、8 种块类型）；
+  范围连续、无缝隙无重叠、覆盖到结尾。
+- `node --test tests/agentCompose.test.ts`：26 条通过。
+- `node --test tests/agentAnnotate.test.ts`：12 条通过，含「去掉 ID 标记后
+  等于原文」。
+- `npm test`：933 条全过（854 + 79 新增）。
+- `npx tsc --noEmit`：无错误。
+- 兜底路径真的被测到：`forgetSegmenter()` 让测试能模拟「老引擎没有
+  `Intl.Segmenter`」，否则模块缓存会让兜底形同虚设却测不出来 —— 这是写测试
+  时发现并修掉的一个测试有效性缺陷。
+
 ## v0.4.7
 
 > **2026-12-06 发布**。用户向说明见 `docs/changelog/CHANGELOG-V0.4.7.md`。
