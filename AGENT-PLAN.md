@@ -901,7 +901,7 @@ cd src-tauri && cargo test && cargo clippy
 | 6 逐句审阅 | **完成** | 逐句开关在阶段 4 已做；这一阶段补三处漏（全拒绝空操作、文档变时兜底无效、切文档提议乱飘）+ `decideAccept` 纯函数；13 条测试 |
 | — 上下文预算 | **完成**（计划外，见下） | `src/agent/room.ts`；18 条测试；20 万字文档从约 24 万 token 压到约 3.1 万，且以光标为中心取窗口 |
 | — 两处体感缺口 | **完成**（计划外，见下） | 预览模式提示切过去看（16 语言）；长改写显示字符数进度 |
-| — 计划与分步 | **完成**（本轮） | `src/agent/tools/plan.ts` + `update_plan`；`src/agent/planning.ts` 的 `needsPlan`；计划门（计划出来前挡回别的工具、文字答案被拒、一步一条 `propose_edit`）；界面逐项打勾；**实机**：MiMo 先出 2 步计划，再逐段读/改并更新计划 |
+| — 计划与分步 | **完成**（本轮） | `src/agent/tools/plan.ts` + `update_plan`；`src/agent/planning.ts` 的 `needsPlan`；计划门（计划出来前挡回别的工具、文字答案被拒、一步一条 `propose_edit`）；计划步短提示 + 关思考；`stepText` 让每一步的思考与输出分开；**实机**：MiMo 2 问 68 秒完成，第一步直接出计划 |
 | — 联网 | **完成**（本轮） | `src/lib/webSearch.ts` + Rust `openai_body_with`；MiMo / DeepSeek / Qwen / 火山 / OpenAI 搜索模型按各自形状接入；MiMo 实机验证（9.8 秒，返回引用）；Anthropic 因历史回传暂不接，见「联网：按 provider 接原生搜索」 |
 | 7 流式落位 | 未开始 | 现在改为「有进度提示」的低成本版本已上线，见阶段 7 的重新评估 |
 | 8 稳健性 | 未开始 | 会话持久化、中途插话、死循环保护 |

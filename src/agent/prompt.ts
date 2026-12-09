@@ -57,6 +57,22 @@ function intentRules(canEdit: boolean): string {
  *  在上下文里」。 */
 const WEB_RULES = `Web results: this request may include results from the provider's web search, provided automatically on the provider's side. If they are present, use them when they answer the question and cite the source links in your reply. The search is not one of your function tools — never say you cannot search or that you have no web tool, and never claim you called one. If no results are included and the answer needs current facts, say the information may be out of date.`
 
+/** 这一步只做计划：短提示 + 文档提纲，避免带着全文和全部工具想很久。
+ *
+ *  执行阶段仍然用完整提示词；这里只让模型看清「要做哪几件事」。 */
+export function buildPlanningPrompt(document: DocContext): string {
+  const outline = document.blocks
+    .slice(0, 60)
+    .map((block, index) => {
+      const first = block.markdown.split('\n')[0].replace(/^#+\s*/, '').slice(0, 80)
+      return `${index + 1}. ${block.kind}: ${first}`
+    })
+    .join('\n')
+  return `You are a writing assistant. The user's request has several parts. Your only job in this step is to call update_plan with 3-6 concrete steps, one per part, in order. Do not read or edit the document, and do not write an answer in this step. Write the step titles in the language of the user's message.
+
+${outline ? `Document outline:\n${outline}\n\n` : ''}Call update_plan now.`
+}
+
 /** 这次请求的模式。 */
 export type AgentMode = 'ask' | 'edit'
 

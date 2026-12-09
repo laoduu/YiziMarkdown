@@ -943,6 +943,38 @@ edit 1 uses r3y1; edit 2 uses 7e94.2 etc. Not duplicates.
 - 真机 MiMo 两个问题：135 秒完成，无 stream error。
 - `npm test` / `tsc` / `cargo test ai_wire` 全部通过。
 
+### 计划步提速与逐步输出（2026-12-10）
+
+**用户的问题**
+> 最开始的思考过程还是太长，没有尽快进入分解计划的状态；正式输出的内容
+> 被作为一整条，叠加、追加更新。通用 agent 是每执行一步，思考+输出，
+> 然后执行下一步。
+
+**实现**
+- **计划步只做计划，而且不思考**：
+  - 新增 `buildPlanningPrompt`：只给一段文档提纲 + 「你的唯一任务是调用
+    `update_plan`」，不塞全文、不塞完整工具规则。
+  - 计划步的工具表只保留 `update_plan`，模型想顺手做事也没有工具。
+  - 新增 `src/lib/providerBody.ts::noThinkingFor`：MiMo / DeepSeek 的计划步
+    请求带 `thinking: { type: "disabled" }`；执行步恢复默认。真机上这一步
+    从几十个思考片段变成**没有思考片段**，计划几乎立刻出现。
+- **每一步的正文独立**：
+  - `ChatEvent` 新增 `stepText`（agent 专用），`text` 只留给普通补全。
+  - `ChatStep` 新增 `output`，`stepText` 累加到**当前这一步**，不再并进
+    `message.content`。
+  - `AgentTrace` 在每一步里渲染「思考 → 输出 → 工具」；最终回复仍由
+    `done` 一次性写进主气泡，作为整体结论。
+  - 被计划门拒掉的答案继续不转发，避免先闪一段再消失。
+
+**验证**
+- `node --test tests/agentPlanning.test.ts`：10 条通过（计划步只发
+  update_plan 与短提示、MiMo 计划步关思考而执行步恢复、一步一条提议、
+  直接回答被拒且正文不显示、单段改写不被拦）。
+- `tests/agentTrace.test.ts` 新增「中间输出归到那一步，不混进最终正文」。
+- 真机 MiMo 两个问题：**第一轮没有思考片段，直接出计划**；总时长从
+  123.6 秒降到 **68.0 秒**；中间输出按步出现，最后给整体结论。
+- `npm test`：1128 条全过；`tsc` / `check-i18n --strict` 通过。
+
 ## v0.4.7
 
 > **2026-12-06 发布**。用户向说明见 `docs/changelog/CHANGELOG-V0.4.7.md`。

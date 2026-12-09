@@ -111,6 +111,11 @@ function Trace({
                 live={streaming && at === steps.length - 1}
               />
             )}
+            {step.output && (
+              <div className="border-l-2 border-[var(--editor-accent)] pl-1.5 whitespace-pre-wrap break-words text-[0.6875rem] leading-relaxed text-[var(--editor-text)]">
+                {step.output}
+              </div>
+            )}
             {step.tools.map((tool) => (
               <ToolRow key={`${step.index}:${tool.index ?? tool.name}`} tool={tool} t={t} />
             ))}

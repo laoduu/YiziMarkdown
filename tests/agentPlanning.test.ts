@@ -206,8 +206,8 @@ test('还没计划就直接回答，会被挡回并要求先出计划', async ()
   const done = events.find((event) => event.type === 'done')
   assert.equal(done?.type === 'done' ? done.reply : '', '最终回答。')
   const streamed = events
-    .filter((event) => event.type === 'text')
-    .map((event) => (event.type === 'text' ? event.text : ''))
+    .filter((event) => event.type === 'stepText')
+    .map((event) => (event.type === 'stepText' ? event.text : ''))
     .join('')
   assert.ok(!streamed.includes('直接回答'), '被拒掉的答案不该先显示出来')
   assert.ok(streamed.includes('最终回答'))
@@ -218,6 +218,87 @@ test('还没计划就直接回答，会被挡回并要求先出计划', async ()
     /call update_plan first/,
     '第二次请求要明确要求先出计划',
   )
+})
+
+test('计划步只发 update_plan 和短提纲，不带完整系统提示', async () => {
+  const payloads: Parameters<StepTransport>[0][] = []
+  const transport: StepTransport = (payload, callbacks) => {
+    payloads.push(payload)
+    const step: StepResult =
+      payloads.length === 1
+        ? {
+            kind: 'toolCalls',
+            turns: [
+              {
+                kind: 'toolCall',
+                callId: 'u1',
+                name: 'update_plan',
+                arguments: JSON.stringify({
+                  steps: [{ title: '回答两个问题', status: 'done' }],
+                }),
+              },
+            ],
+          }
+        : { kind: 'done', text: '回答。' }
+    queueMicrotask(() => callbacks.onStep(step))
+    return { requestId: 'x', cancel: () => {}, dispose: () => {} }
+  }
+
+  const events: ChatEvent[] = []
+  runChat(request(transport), (event) => events.push(event))
+  await settled(events)
+
+  assert.deepEqual(
+    payloads[0].tools?.map((tool) => tool.name),
+    ['update_plan'],
+    '计划步只该看到计划工具',
+  )
+  assert.match(payloads[0].system ?? '', /only job/)
+  assert.match(payloads[0].system ?? '', /Document outline/)
+  assert.ok(
+    (payloads[1].tools?.length ?? 0) > 1,
+    '执行步要把全部工具还给模型',
+  )
+  assert.match(payloads[1].system ?? '', /Using the tools/)
+})
+
+test('MiMo 的计划步关掉思考，执行步恢复默认', async () => {
+  const payloads: Parameters<StepTransport>[0][] = []
+  const transport: StepTransport = (payload, callbacks) => {
+    payloads.push(payload)
+    const step: StepResult =
+      payloads.length === 1
+        ? {
+            kind: 'toolCalls',
+            turns: [
+              {
+                kind: 'toolCall',
+                callId: 'u1',
+                name: 'update_plan',
+                arguments: JSON.stringify({
+                  steps: [{ title: '回答', status: 'done' }],
+                }),
+              },
+            ],
+          }
+        : { kind: 'done', text: '好。' }
+    queueMicrotask(() => callbacks.onStep(step))
+    return { requestId: 'x', cancel: () => {}, dispose: () => {} }
+  }
+
+  const events: ChatEvent[] = []
+  runChat(
+    {
+      ...request(transport),
+      provider: 'mimo',
+      model: 'mimo-v2.6-flash',
+    },
+    (event) => events.push(event),
+  )
+  await settled(events)
+
+  assert.deepEqual(payloads[0].extraBody?.thinking, { type: 'disabled' })
+  assert.equal(payloads[1].extraBody?.thinking, undefined, '执行步不该继续关思考')
 })
 
 test('单段改写不会被计划门拦住', async () => {

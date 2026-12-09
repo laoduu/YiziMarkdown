@@ -134,6 +134,17 @@ test('提议标记在它那一歩上', () => {
 
 // ------------------------------------------------------------------ 文本
 
+test('中间输出归到那一步，不混进最终正文', () => {
+  const message = run([
+    { type: 'stepText', text: '第一步结论。' },
+    { type: 'step', index: 2, max: 20 },
+    { type: 'stepText', text: '第二步结论。' },
+  ])
+  assert.equal(message.content, '', '中间输出不该进最终气泡')
+  assert.equal(stepsOf(message)[0].output, '第一步结论。')
+  assert.equal(stepsOf(message)[1].output, '第二步结论。')
+})
+
 test('正文只进 content，不进轨迹', () => {
   const message = run([
     { type: 'thinking', text: '想' },

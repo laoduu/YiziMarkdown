@@ -461,8 +461,8 @@ test('流式文本会按到达顺序报出来', async () => {  const streamy: St
   await settled(events)
 
   const text = events
-    .filter((event) => event.type === 'text')
-    .map((event) => (event.type === 'text' ? event.text : ''))
+    .filter((event) => event.type === 'stepText')
+    .map((event) => (event.type === 'stepText' ? event.text : ''))
     .join('')
   assert.equal(text, '一二三')
 })

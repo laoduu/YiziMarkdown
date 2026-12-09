@@ -8,11 +8,12 @@
 
 import { runAgentLoop } from './loop.ts'
 import type { AgentTurn, LoopEvent, StepResult, ToolOutput } from './types.ts'
-import { buildSystemPrompt, MODES, type AgentMode } from './prompt.ts'
+import { buildPlanningPrompt, buildSystemPrompt, MODES, type AgentMode } from './prompt.ts'
 import { needsPlan } from './planning.ts'
 import type { DocContext } from './tools/context.ts'
 import { executeTool, howToRun, newToolEnv, toolSpecs } from './tools/index.ts'
 import { nextPlanItem, planUnfinished, type PlanItem, type PlanState } from './tools/plan.ts'
+import { noThinkingFor } from '../lib/providerBody.ts'
 import type { Proposal } from './tools/edit.ts'
 import { pendingFrom, type PendingEdit } from './review/pending-edit.ts'
 import { fitHistory, roomOfWindow, windowFor } from './room.ts'
@@ -66,8 +67,10 @@ export type StepTransport = (
 
 /** 请求过程中交给 UI 的事件。 */
 export type ChatEvent =
-  /** 模型的一个文本片段。 */
+  /** 模型的一个文本片段（普通补全）。 */
   | { type: 'text'; text: string }
+  /** agent 一步里写出的正文片段：归到那一步，不并进最终回复。 */
+  | { type: 'stepText'; text: string }
   /** 模型的思考片段。 */
   | { type: 'thinking'; text: string }
   /** 模型开始调某个工具 —— 界面上显示「正在查阅」。 */
@@ -193,10 +196,16 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
       proposedThisStep = 0
       gatedThisStep = planGate
       onEvent({ type: 'step', index: stepIndex, max: MAX_STEPS })
-      const focus = planGate ? PLANNING_GATE : planFocus(env.plan)
+      const planning = planGate
+      const focus = planning ? PLANNING_GATE : planFocus(env.plan)
+      const systemForStep = planning
+        ? buildPlanningPrompt(request.document)
+        : focus
+          ? `${system}\n\n${focus}`
+          : system
       return oneStep(
         request,
-        focus ? `${system}\n\n${focus}` : system,
+        systemForStep,
         turns,
         env.canEdit,
         onEvent,
@@ -204,7 +213,8 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
         (handle) => {
           inflight = handle
         },
-        planGate,
+        planning,
+        planning,
       )
     },
     executeTool: async (call) => {
@@ -296,22 +306,29 @@ function oneStep(
   track: (handle: AIStepHandle) => void,
   /** 计划门那一步：模型写的正文是要被拒掉的答案，别先显示出来。 */
   suppressText = false,
+  /** 计划步只给 update_plan，别的工具连描述都不发。 */
+  planningOnly = false,
 ): Promise<StepResult> {
   return new Promise<StepResult>((resolve, reject) => {
     if (isCancelled()) {
       reject(new Error('cancelled'))
       return
     }
+    const specs = toolSpecs(canEdit)
+    // 计划步关掉思考（支持的厂商）：只选步骤，不需要长篇推理。
+    const extraBody = planningOnly
+      ? { ...(request.extraBody ?? {}), ...(noThinkingFor(request.provider) ?? {}) }
+      : request.extraBody
     const payload: AIStepRequest = {
       provider: request.provider,
       apiFormat: request.apiFormat,
       model: request.model,
       baseUrl: request.baseUrl,
       turns,
-      tools: toolSpecs(canEdit),
+      tools: planningOnly ? specs.filter((spec) => spec.name === 'update_plan') : specs,
       system,
       serverTools: request.serverTools,
-      extraBody: request.extraBody,
+      extraBody,
     }
     const transport = request.transport ?? defaultTransport
     let done = false
@@ -321,7 +338,7 @@ function oneStep(
     const handle = transport(payload, {
       onChunk: (chunk) => {
         if (isCancelled() || suppressText) return
-        onEvent({ type: 'text', text: chunk })
+        onEvent({ type: 'stepText', text: chunk })
       },
       onThinking: (chunk) => {
         if (isCancelled()) return

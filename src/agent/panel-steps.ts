@@ -29,6 +29,8 @@ export interface ChatStep {
   index: number
   /** 这一步的思考内容。 */
   thinking: string
+  /** 这一步写出的正文（中间结论，不是最终回复）。 */
+  output: string
   /** 这一步调了哪些工具，按顺序。 */
   tools: ToolRun[]
   /** 这一步产出了提议。 */
@@ -62,10 +64,14 @@ export function applyTo(message: ChatMessage, event: ChatEvent): ChatMessage {
     case 'thinking':
       return { ...message, steps: withCurrentStep(steps, (step) => ({ ...step, thinking: step.thinking + event.text })) }
 
+    case 'stepText':
+      // 中间输出归到那一步里，不并进最终回复；最终回复由 done 一次性替换。
+      return { ...message, steps: withCurrentStep(steps, (step) => ({ ...step, output: step.output + event.text })) }
+
     case 'step':
       // 第一步由 thinking / 工具自动开；从第二步起新开一步。
       if (event.index <= steps.length) return message
-      return { ...message, steps: [...steps, { index: event.index, thinking: '', tools: [], proposed: false }] }
+      return { ...message, steps: [...steps, { index: event.index, thinking: '', output: '', tools: [], proposed: false }] }
 
     case 'toolStart':
       return {
@@ -134,7 +140,7 @@ function withCurrentStep(
   change: (step: ChatStep) => ChatStep,
 ): ChatStep[] {
   if (steps.length === 0) {
-    return [change({ index: 1, thinking: '', tools: [], proposed: false })]
+    return [change({ index: 1, thinking: '', output: '', tools: [], proposed: false })]
   }
   const next = [...steps]
   next[next.length - 1] = change(next[next.length - 1])
