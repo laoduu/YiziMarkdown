@@ -513,25 +513,43 @@ compose：
 
 ---
 
-### 阶段 3 — 三个工具（3 天）
+### 阶段 3 — 三个工具（3 天）✅ 已完成
 
 **新建**
 
 ```
-src/agent/tools/index.ts
+src/agent/tools/context.ts
 src/agent/tools/document.ts
 src/agent/tools/edit.ts
-tests/agentTools.test.ts
+src/agent/tools/index.ts
+tests/agentTools.test.ts      47 条
+scripts/agent-live.mjs        实机验证脚本（手动跑）
 ```
 
 **验收**
 
-- [ ] 块 ID 不存在 → "没有这个块，请用现在的 ID"
-- [ ] 动作不在表里 → 返回可用动作列表
-- [ ] `sentences` 配非 `replace` → 拒绝
-- [ ] 两个 edit 覆盖同一块 → 拒绝第二个
-- [ ] 一个正确的句子级编辑 → `settled: true` + 一句"改了多少字"
-- [ ] `read_document` 按 heading 读整节（含子节）
+- [x] 块 ID 不存在 → "没有这个块，请用现在的 ID"
+- [x] 动作不在表里 → 返回可用动作列表
+- [x] `sentences` 配非 `replace` → 拒绝
+- [x] 两个 edit 覆盖同一块 → 拒绝第二个
+- [x] 一条坏就整批不落地
+- [x] 一个正确的句子级编辑 → `settled: true` + 一句改了多少字
+- [x] `read_document` 按 heading 读整节（含子节）；标题不存在时列全部标题
+- [x] 正文里带 `[#id]` → 拒绝
+- [x] 文本编辑动到图片 → 拒绝
+- [x] `ask` 模式下调 `propose_edit` → 拒绝并说明原因
+- [x] **实机**：MiMo 自己完成「搜索 → 读段落 → 提议 → 回复」四步
+
+**一处计划外的设计**
+
+`insert_before` / `insert_after` 用句子 ID 时拼进同一句，用块 ID 时
+另起一段。计划里没写这条，但两种写法模型都在用，语义也确实不同。
+
+**实机发现并修掉的一个真 bug**
+
+`propose_edit` 的 schema 里 `required: ['edits']` 因缩进算错落进了
+`properties` 里 —— 真实接口直接 400，**而 47 条单测全绿**。
+修完补了 4 条结构性断言：`required` 不能出现在 `properties` 里。
 
 **第 8 天到这里，已经有可用的 agent：能读、能提议、能接受/拒绝。**
 
@@ -799,7 +817,7 @@ cd src-tauri && cargo test && cargo clippy
 | 0 类型与循环 | **完成** | `src/agent/types.ts`、`src/agent/loop.ts`、`tests/agentLoop.test.ts`（20 条）；`tsc --noEmit` 通过 |
 | 1 传输层 | **完成** | `src-tauri/src/ai_wire.rs`（20 条 Rust 单测）+ `ai_step` 取代 `ai_chat`；`src/lib/aiTurns.ts`、`aiStream.ts` 重写；854 条前端测试 + 218 条 Rust 测试全过；**实机验证**：mimo 与 longcat 的单工具与并行双工具调用均正确 |
 | 2 文档模型 | **完成** | `src/agent/document/{blocks,units,compose,annotate,edit-actions}.ts`；79 条前端测试（933 全过），含「单位拼接逐字节等于原文」性质测试 |
-| 3 工具 | 未开始 | |
+| 3 工具 | **完成** | `src/agent/tools/{context,document,edit,index}.ts`；47 条测试（980 全过）；**实机**：MiMo 自己完成「搜索 → 读段落 → 提议 → 回复」四步 |
 | 4 提议管线 | 未开始 | |
 | 5 提示词 | 未开始 | |
 | 6 逐句审阅 | 未开始 | |

@@ -224,6 +224,70 @@
   `Intl.Segmenter`」，否则模块缓存会让兜底形同虚设却测不出来 —— 这是写测试
   时发现并修掉的一个测试有效性缺陷。
 
+### 阶段 3：三个工具，第一次打通「模型 → 文档」（2026-12-09）
+
+**问题**
+- 前两阶段分别做出了「能调工具的传输层」和「能精确描述的文档模型」，
+  但两者还没接上：模型没有可以调用的工具，`propose_edit` 也只是纸面约定。
+- 工具报错必须对模型是可执行的 —— 它看到「块 ID 不存在」才会重新读文档；
+  看到「出错了」只会重复同一个错误。
+
+**实现**
+- `src/agent/tools/context.ts`：工具工作的那份文档
+  - `placeDocument()` 把块用空行连成一份文本，块记住自己在里面的范围。
+    **模型看到什么、我们校验什么、最后由谁落地，是同一份文本** ——
+    不用去猜编辑器里两个块之间到底是几个空行。
+  - `runUnits()` 给一段连续块的所有单位，非末块的最后一句一直延伸到
+    下一块起点，把空行也包进来，所以单位拼起来等于整段。
+  - `locateInRun()` 把块 ID / 句子 ID 解析成单位下标范围。
+- `src/agent/tools/document.ts`：
+  - `read_document`：按标题（含子节）或行范围读，返回带块 ID 的原文；
+    超过 400 单位就截断并说明。标题不存在时列出全部标题，
+    多个匹配时要求给更多字 —— 都让模型下一步能纠正。
+  - `search_document`：给出 `line:col [#id] 摘录`，句子 ID 也算出来，
+    模型可以搜索完直接改那一句。
+- `src/agent/tools/edit.ts`：`propose_edit`
+  - 句子级：`{block, sentences: [{id, text}]}` —— 只发改了的句子。
+  - 块级：`{block, text}`；跨块用 `last_block`。
+  - `insert_before` / `insert_after`：**用句子 ID 时拼进同一句，
+    用块 ID 时另起一段** —— 两者语义不同，模型也确实这么用。
+  - 提议账本：同一回复里覆盖同一段两次，第二条被拒（只有一条能落地）。
+  - 一条坏就整批不落地：模型是原子地表达一组改动，落一半更糟。
+  - 拒绝项：动作不认识（列出可用动作）、缺 `text`、缺 `block`、
+    正文里带 `[#id]`、句子序号越界（说明这块有几句）、`sentences` 配非
+    `replace`、内容没变、`last_block` 在 `block` 之前、动到图片。
+  - 成功的输出里带改动大小（中文字符数 / 英文词数），并明确要求
+    「这是你的提议，别再发一遍」—— 否则模型会重复提议同一段。
+- `src/agent/tools/index.ts`：注册表
+  - 一张表定三件事：给模型的 schema、执行分发、循环里的并发策略。
+  - `ask` 模式不给 `propose_edit`；调了也拒绝并说明原因。
+
+**实机验证**
+- 新增 `scripts/agent-live.mjs`：真模型 + 真工具 + 真循环，跑一篇周报。
+- MiMo（mimo-v2.6-flash）自己走完了完整链路：
+  1. `search_document("本周进展")` → 定位到块 `ao5q`
+  2. `read_document(heading: "本周进展")` → 读到段落 `ft4v`
+  3. `propose_edit` 把 63 字压成 15 字，`reason` 写「删去『进展顺利』
+     『配合变好』等空话，只保留可核查的事实」
+  4. 回复说明改了什么，没有复述全文
+
+**实机发现并修掉的一个真 bug**
+- `propose_edit` 的 schema 里，`required: ['edits']` 因缩进算错落进了
+  `properties` 里，而不是与它同级。真实的 MiMo 接口直接回 400
+  「Invalid request parameters」，**而 47 条单元测试全绿** ——
+  结构错了也能测过。
+- 修完后补了 4 条结构性断言：`required` 不能出现在 `properties` 里、
+  每个 required 都指向真有的字段、嵌套层的 required 也在自己那层。
+- 把 schema 改成「分段拼装 + 命名变量」而不是一个巨大字面量，缩进不再
+  决定语义。
+
+**验证**
+- `node --test tests/agentTools.test.ts`：47 条通过。
+- `npm test`：980 条全过（933 + 47 新增）。
+- `cargo test`：218 条全过。
+- `npx tsc --noEmit`：无错误。
+- 实机：`YIZI_LIVE_KEY=… node --experimental-transform-types scripts/agent-live.mjs mimo`
+
 ## v0.4.7
 
 > **2026-12-06 发布**。用户向说明见 `docs/changelog/CHANGELOG-V0.4.7.md`。
