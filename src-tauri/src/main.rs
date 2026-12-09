@@ -18,6 +18,18 @@ mod ai_proxy;
 /// v0.5.0：一次 agent 步骤的线格式（纯函数，可单测，不碰网络）。
 mod ai_wire;
 
+/// 实机验证：打真实供应商确认工具调用能被解析（默认 #[ignore]）。
+#[cfg(test)]
+mod ai_live_tests;
+
+/// 本地诊断：看钥匙串里各 provider 槽位的 key 前缀（默认 #[ignore]）。
+#[cfg(test)]
+mod ai_key_slots;
+
+/// 本地诊断：拉模型列表确认模型名（默认 #[ignore]）。
+#[cfg(test)]
+mod ai_model_list;
+
 // 导出 DOCX / PDF
 mod docx_export;
 mod pdf_export;

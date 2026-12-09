@@ -49,10 +49,17 @@ fn is_keyless_provider(provider: &str) -> bool {
     matches!(resolve_provider(provider), "ollama" | "custom")
 }
 
+/// 一次请求实际走的三种线格式之一。
+///
+/// 事实是：只有 Anthropic 与 Ollama 用别家协议，其余所有供应商（含自定义端点、
+/// 各类 OpenAI 兼容云服务、Gemini 的 openai 兼容入口）都是 Chat Completions。
+/// 所以这里只挑出那两家，其余一律 `openai` —— 早先的写法把 provider 名原样
+/// 当格式返回，前端一旦漏传 `api_format` 就会得到 "unknown api_format: deepseek"。
 fn wire_format(format: &str) -> String {
     match resolve_provider(format) {
-        "custom" => "openai".to_string(),
-        other => other.to_string(),
+        "anthropic" => "anthropic".to_string(),
+        "ollama" => "ollama".to_string(),
+        _ => "openai".to_string(),
     }
 }
 
@@ -456,6 +463,19 @@ pub async fn ai_list_models(
     api_format: Option<String>,
     base_url: Option<String>,
 ) -> Result<Vec<String>, String> {
+    list_models_inner(provider, key, api_format.map(|format| (format, base_url))).await
+}
+
+/// `ai_list_models` 的实现，供 Tauri 命令与本地诊断共用。
+async fn list_models_inner(
+    provider: String,
+    key: Option<String>,
+    format_and_base: Option<(String, Option<String>)>,
+) -> Result<Vec<String>, String> {
+    let (api_format, base_url) = match format_and_base {
+        Some((format, base)) => (Some(format), base),
+        None => (None, None),
+    };
     let format = wire_format(&api_format.unwrap_or_else(|| provider.clone()));
     let key_str = match key {
         Some(k) if !k.trim().is_empty() => k.trim().to_string(),
@@ -563,6 +583,60 @@ pub async fn ai_list_models(
 // Streaming entrypoint
 // ---------------------------------------------------------------------------
 
+/// 这次请求走哪种线格式。
+pub(crate) fn format_of(request: &StepRequest) -> String {
+    wire_format(
+        &request
+            .api_format
+            .clone()
+            .unwrap_or_else(|| request.provider.clone()),
+    )
+}
+
+/// 不打 Tauri 命令直接拉模型列表（async 版本）：本地诊断用。
+#[cfg(test)]
+pub(crate) async fn list_models_for_test(provider: &str) -> Result<Vec<String>, String> {
+    list_models_inner(provider.to_string(), None, None).await
+}
+
+/// 请求的前置校验与密钥解析：`ai_step` 与实机测试共用，保证两条路
+/// 用同一套规则（自定义服务必须有 base URL 与模型；ollama 无 key；
+/// custom 可选；其余必须有）。
+pub(crate) fn prepare(request: &StepRequest) -> Result<String, String> {
+    if resolve_provider(&request.provider) == "custom"
+        && (request.model.trim().is_empty()
+            || request
+                .base_url
+                .as_deref()
+                .map(|s| s.trim().is_empty())
+                .unwrap_or(true))
+    {
+        return Err("custom provider requires base_url and model".to_string());
+    }
+    match resolve_provider(&request.provider) {
+        "ollama" => Ok(String::new()),
+        "custom" => Ok(read_key(&request.provider).unwrap_or_default()),
+        _ => read_key(&request.provider),
+    }
+}
+
+/// 不打 Tauri 事件、直接跑一步：实机测试用，与 `ai_step` 走同一条
+/// HTTP、解析与密钥路径。
+#[cfg(test)]
+pub(crate) async fn step_without_app(
+    request: &StepRequest,
+    sink: &dyn StepSink,
+) -> Result<(ai_wire::StepResult, String), String> {
+    let api_key = prepare(request)?;
+    let cancel = Arc::new(AtomicBool::new(false));
+    match format_of(request).as_str() {
+        "openai" => run_openai(sink, request, &api_key, cancel).await,
+        "anthropic" => run_anthropic(sink, request, &api_key, cancel).await,
+        "ollama" => run_ollama(sink, request, cancel).await,
+        other => Err(format!("unknown api_format: {other}")),
+    }
+}
+
 /// 发起一次 agent 步骤（v0.5.0）。返回 request_id；
 /// 回复的文本与思考内容通过 `yizi://ai-chunk` / `yizi://ai-thinking` 推送，
 /// 工具调用的开头与参数片段通过 `yizi://ai-tool-start` / `yizi://ai-tool-args`，
@@ -578,49 +652,26 @@ pub async fn ai_step(app: AppHandle, request: StepRequest) -> Result<String, Str
         .unwrap_or_else(make_request_id);
     let cancel = register_cancel_flag(&request_id);
 
-    // 自定义服务必须显式提供 base URL 和模型 ID，否则无法路由
-    if resolve_provider(&request.provider) == "custom"
-        && (request.model.trim().is_empty()
-            || request
-                .base_url
-                .as_deref()
-                .map(|s| s.trim().is_empty())
-                .unwrap_or(true))
-    {
-        drop_cancel_flag(&request_id);
-        return Err("custom provider requires base_url and model".to_string());
-    }
-
-    let format = wire_format(
-        &request
-            .api_format
-            .clone()
-            .unwrap_or_else(|| request.provider.clone()),
-    );
-
-    // 密钥策略：ollama 本地协议无 key；custom 为可选——keychain 有则用，无则空
-    // （兼容 llama.cpp 等本地端点）；其余 provider 必须已保存密钥。
-    let api_key = match resolve_provider(&request.provider) {
-        "ollama" => String::new(),
-        "custom" => read_key(&request.provider).unwrap_or_default(),
-        _ => match read_key(&request.provider) {
-            Ok(k) => k,
-            Err(e) => {
-                drop_cancel_flag(&request_id);
-                return Err(e);
-            }
-        },
+    let api_key = match prepare(&request) {
+        Ok(key) => key,
+        Err(error) => {
+            drop_cancel_flag(&request_id);
+            return Err(error);
+        }
     };
 
+    let format = format_of(&request);
     let id_for_task = request_id.clone();
     let app_clone = app.clone();
     tauri::async_runtime::spawn(async move {
+        let sink = AppSink {
+            app: &app_clone,
+            request_id: &id_for_task,
+        };
         let result = match format.as_str() {
-            "openai" => run_openai(&app_clone, &id_for_task, &request, &api_key, cancel.clone()).await,
-            "anthropic" => {
-                run_anthropic(&app_clone, &id_for_task, &request, &api_key, cancel.clone()).await
-            }
-            "ollama" => run_ollama(&app_clone, &id_for_task, &request, cancel.clone()).await,
+            "openai" => run_openai(&sink, &request, &api_key, cancel.clone()).await,
+            "anthropic" => run_anthropic(&sink, &request, &api_key, cancel.clone()).await,
+            "ollama" => run_ollama(&sink, &request, cancel.clone()).await,
             other => Err(format!("unknown api_format: {other}")),
         };
 
@@ -701,13 +752,57 @@ fn emit_thinking(app: &AppHandle, request_id: &str, chunk: &str) {
     );
 }
 
-/// 把一个流式片段落到累积器上，并把要显示的推给前端。
-///
-/// 工具调用的开头与参数片段在 `yizi://ai-tool-start` / `yizi://ai-tool-args`，
-/// 回复与思考仍在 `yizi://ai-chunk` / `yizi://ai-thinking`。
+/// 一步的显示事件去哪里。生产环境是 Tauri 事件；实机测试用一个只打印的
+/// 实现，所以 `run_*` 不必绑在 `AppHandle` 上。
+pub(crate) trait StepSink: Sync {
+    fn text(&self, chunk: &str);
+    fn thinking(&self, chunk: &str);
+    fn tool_start(&self, index: u32, call_id: Option<&str>, name: Option<&str>);
+    fn tool_args(&self, index: u32, delta: &str);
+}
+
+/// 发到前端窗口的那个 sink。
+struct AppSink<'a> {
+    app: &'a AppHandle,
+    request_id: &'a str,
+}
+
+impl StepSink for AppSink<'_> {
+    fn text(&self, chunk: &str) {
+        emit_chunk(self.app, self.request_id, chunk);
+    }
+
+    fn thinking(&self, chunk: &str) {
+        emit_thinking(self.app, self.request_id, chunk);
+    }
+
+    fn tool_start(&self, index: u32, call_id: Option<&str>, name: Option<&str>) {
+        let _ = self.app.emit(
+            "yizi://ai-tool-start",
+            ToolStartEvent {
+                request_id: self.request_id.to_string(),
+                index,
+                call_id: call_id.map(str::to_string),
+                name: name.map(str::to_string),
+            },
+        );
+    }
+
+    fn tool_args(&self, index: u32, delta: &str) {
+        let _ = self.app.emit(
+            "yizi://ai-tool-args",
+            ToolArgsEvent {
+                request_id: self.request_id.to_string(),
+                index,
+                delta: delta.to_string(),
+            },
+        );
+    }
+}
+
+/// 把一个流式片段落到累积器上，并把要显示的推给 sink。
 fn forward_delta(
-    app: &AppHandle,
-    request_id: &str,
+    sink: &dyn StepSink,
     delta: &ai_wire::Delta,
     full: &mut String,
     thinking: &mut String,
@@ -717,32 +812,17 @@ fn forward_delta(
     match delta {
         ai_wire::Delta::Text(text) => {
             full.push_str(text);
-            emit_chunk(app, request_id, text);
+            sink.text(text);
         }
         ai_wire::Delta::Thinking(text) => {
             thinking.push_str(text);
-            emit_thinking(app, request_id, text);
+            sink.thinking(text);
         }
         ai_wire::Delta::ToolStart { index, id, name } => {
-            let _ = app.emit(
-                "yizi://ai-tool-start",
-                ToolStartEvent {
-                    request_id: request_id.to_string(),
-                    index: *index,
-                    call_id: id.clone(),
-                    name: name.clone(),
-                },
-            );
+            sink.tool_start(*index, id.as_deref(), name.as_deref());
         }
         ai_wire::Delta::ToolArgs { index, delta } => {
-            let _ = app.emit(
-                "yizi://ai-tool-args",
-                ToolArgsEvent {
-                    request_id: request_id.to_string(),
-                    index: *index,
-                    delta: delta.clone(),
-                },
-            );
+            sink.tool_args(*index, delta);
         }
     }
 }
@@ -783,8 +863,7 @@ fn drain_utf8(pending: &mut Vec<u8>) -> String {
 
 /// --- OpenAI Chat Completions（含 DeepSeek/Qwen/GLM/Kimi/豆包等兼容端点） ---
 async fn run_openai(
-    app: &AppHandle,
-    request_id: &str,
+    sink: &dyn StepSink,
     req: &StepRequest,
     api_key: &str,
     cancel: Arc<AtomicBool>,
@@ -844,7 +923,7 @@ async fn run_openai(
                     Err(_) => continue,
                 };
                 for delta in ai_wire::openai_deltas(&json) {
-                    forward_delta(app, request_id, &delta, &mut full, &mut thinking, &mut calls);
+                    forward_delta(sink, &delta, &mut full, &mut thinking, &mut calls);
                 }
             }
         }
@@ -854,8 +933,7 @@ async fn run_openai(
 
 /// --- Anthropic Messages API ---
 async fn run_anthropic(
-    app: &AppHandle,
-    request_id: &str,
+    sink: &dyn StepSink,
     req: &StepRequest,
     api_key: &str,
     cancel: Arc<AtomicBool>,
@@ -944,7 +1022,7 @@ async fn run_anthropic(
                     return Ok((calls.into_step(full), thinking));
                 }
                 for delta in ai_wire::anthropic_deltas(&json) {
-                    forward_delta(app, request_id, &delta, &mut full, &mut thinking, &mut calls);
+                    forward_delta(sink, &delta, &mut full, &mut thinking, &mut calls);
                 }
             }
         }
@@ -954,8 +1032,7 @@ async fn run_anthropic(
 
 /// --- Ollama（本地，无需密钥） ---
 async fn run_ollama(
-    app: &AppHandle,
-    request_id: &str,
+    sink: &dyn StepSink,
     req: &StepRequest,
     cancel: Arc<AtomicBool>,
 ) -> Result<(ai_wire::StepResult, String), String> {
@@ -1008,7 +1085,7 @@ async fn run_ollama(
                 Err(_) => continue,
             };
             for delta in ai_wire::ollama_deltas(&json) {
-                forward_delta(app, request_id, &delta, &mut full, &mut thinking, &mut calls);
+                forward_delta(sink, &delta, &mut full, &mut thinking, &mut calls);
             }
             if json.get("done").and_then(|d| d.as_bool()).unwrap_or(false) {
                 return Ok((calls.into_step(full), thinking));

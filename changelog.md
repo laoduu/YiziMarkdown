@@ -114,6 +114,55 @@
 - `npm run build`：全部门禁通过，首屏 2983.9 KB / 1087.1 KB gzip，在预算内。
 - 内联 AI 与聊天面板行为未变：两者都传 `tools: []`，后端走同一条普通补全路径。
 
+### 实机验证 ai_step：修掉一个真 bug，确认工具调用与并行归并（2026-12-09）
+
+**问题**
+- 阶段 1 只有单元测试，覆盖的是「给定这样的流，解析出什么」。真实供应商的流
+  是否真如假设（尤其并行 `tool_calls` 的分片方式），单测回答不了。
+- 顺带发现环境里没有 AI 相关的环境变量，但应用钥匙串里存着 key —— 可以真打。
+
+**实现**
+- `ai_proxy.rs` 抽出 `StepSink` trait（`text` / `thinking` / `tool_start` /
+  `tool_args`），`run_*` 不再绑 `AppHandle`：生产环境用 `AppSink` 发 Tauri
+  事件，实机测试用 `PrintSink` 只打印。这也让三个 `run_*` 从
+  「HTTP + 事件 + AppHandle」变成「HTTP + 事件接口」。
+- 抽出 `prepare()`（自定义服务的 base URL/模型校验、密钥策略）与
+  `format_of()`，`ai_step` 与实机测试共用同一套规则。
+- 抽出 `list_models_inner()`，让 `ai_list_models` 与本地诊断共用。
+- 新增三个默认 `#[ignore]` 的测试模块：
+  - `ai_live_tests`：单工具调用、两个并行调用；
+  - `ai_model_list`：拉模型列表确认模型名；
+  - `ai_key_slots`：打印钥匙串各槽位的 key 前缀（判断某个槽位里存的是谁）。
+
+**修掉的 bug**
+- `wire_format` 只把 `custom` 映射成 `openai`，其余 provider 名**原样当格式
+  返回**。前端一旦漏传 `api_format`，就会得到 `unknown api_format: deepseek`。
+  实机测试第一次跑就是 5 家里 4 家都这样失败的。
+  事实是只有 Anthropic 与 Ollama 用别家协议，其余一律 Chat Completions ——
+  改成只挑出那两家。`ai_list_models` 与 `ai_verify_key` 共用它，一处修三处受益。
+
+**实机结果**
+
+环境：钥匙串里有 6 个槽位，其中 `openai` 里存的是 LongCat 的 key（前缀
+`ak_2Ul7Q…`，与 `longcat` 槽位完全相同），`anthropic` / `siliconflow` /
+`glm` / `qwen` / `kimi` 未设置。
+
+| provider | 模型 | 单工具 | 并行两工具 | 备注 |
+| --- | --- | --- | --- | --- |
+| mimo | mimo-v2.6-flash | ✅ | ✅ | 参数 `{"heading": "Introduction"}` 合法 |
+| longcat | LongCat-2.5 | ✅ | ✅ | 同上 |
+| deepseek | deepseek-v4-pro | — | — | 402 Insufficient Balance |
+| openrouter | deepseek/deepseek-v4-pro | — | — | 429 额度校验超时 |
+| volcengine | doubao-seed-2.1-pro | — | — | 401 key 未激活 |
+
+并行调用两家的 `tool-start` 分别落在 `#0` 与 `#1`，参数片段交错到达后
+各自拼成独立合法的 JSON —— 这是 `index` 归并最容易写错的地方，实测通过。
+
+**验证**
+- `cargo test`：218 条全过，10 条 ignored（三条诊断测试 + 原有 7 条）。
+- `cargo check` / `cargo check --tests`：无警告。
+- 实机：`YIZI_LIVE_PROVIDERS=mimo,longcat cargo test ai_live_tests -- --ignored --nocapture --test-threads=1`
+
 ## v0.4.7
 
 > **2026-12-06 发布**。用户向说明见 `docs/changelog/CHANGELOG-V0.4.7.md`。

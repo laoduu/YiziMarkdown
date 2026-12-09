@@ -782,7 +782,7 @@ cd src-tauri && cargo test && cargo clippy
 | 阶段 | 状态 | 备注 |
 | --- | --- | --- |
 | 0 类型与循环 | **完成** | `src/agent/types.ts`、`src/agent/loop.ts`、`tests/agentLoop.test.ts`（20 条）；`tsc --noEmit` 通过 |
-| 1 传输层 | **完成** | `src-tauri/src/ai_wire.rs`（20 条 Rust 单测）+ `ai_step` 取代 `ai_chat`；`src/lib/aiTurns.ts`、`aiStream.ts` 重写；854 条前端测试 + 218 条 Rust 测试全过 |
+| 1 传输层 | **完成** | `src-tauri/src/ai_wire.rs`（20 条 Rust 单测）+ `ai_step` 取代 `ai_chat`；`src/lib/aiTurns.ts`、`aiStream.ts` 重写；854 条前端测试 + 218 条 Rust 测试全过；**实机验证**：mimo 与 longcat 的单工具与并行双工具调用均正确 |
 | 2 文档模型 | 未开始 | |
 | 3 工具 | 未开始 | |
 | 4 提议管线 | 未开始 | |
