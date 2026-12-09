@@ -911,6 +911,38 @@ edit 1 uses r3y1; edit 2 uses 7e94.2 etc. Not duplicates.
   27 秒，两条提议，逐段出现。
 - `npm test`：1125 条全过；`tsc` / `check-i18n --strict` 通过。
 
+### 长思考被 180 秒总超时打断（2026-12-10）
+
+**用户报的错**
+> 一直在思考中罗列，直到：错误: openai stream error: error decoding response body
+
+**根因**
+- `ai_proxy.rs::http_client()` 给整个响应设了 `.timeout(180s)`。这不是
+  「多久没数据」的读超时，而是**整条响应**的总时限。推理模型一步思考
+  超过 3 分钟，`reqwest` 就会在读取 body 时中止，报
+  `error decoding response body`。
+- 前端 `aiStream.ts` 还有一个固定的 200 秒兜底，同样是总时限，会把
+  长思考的步骤掐掉。
+
+**实现**
+- Rust：去掉总 `.timeout(180s)`，改成 `.read_timeout(90s)`（两次读到
+  数据之间的上限，读到数据就重置）+ `connect_timeout(20s)`。只要 token
+  还在流，就不会被杀。
+- `stream_error()`：把 `error decoding response body` / `operation timed
+  out` 翻译成「流在长时间等待后中断，重试或换一个思考更短的模型」，
+  不再把裸错误丢给用户。
+- 前端：`aiStream.ts` 的兜底从「总 200 秒」改成「空闲 120 秒」；每个
+  chunk / thinking / tool 事件都会重置计时。整体 10 分钟时限仍由
+  `runChat` 的 `REQUEST_DEADLINE_MS` 兜底。
+- 诊断脚本 `agent-live-chat.mjs` 的兜底从 90 秒提到 240 秒，才能观察
+  真实的长思考。
+
+**验证**
+- 真机 MiMo 三个问题：**205 秒**完成（1195 字，带引用）。旧的 180 秒
+  总超时会在中途掐断 —— 这一次正好跨过了那条线。
+- 真机 MiMo 两个问题：135 秒完成，无 stream error。
+- `npm test` / `tsc` / `cargo test ai_wire` 全部通过。
+
 ## v0.4.7
 
 > **2026-12-06 发布**。用户向说明见 `docs/changelog/CHANGELOG-V0.4.7.md`。

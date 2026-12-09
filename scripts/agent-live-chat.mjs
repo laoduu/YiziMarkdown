@@ -264,11 +264,11 @@ async function main() {
     },
   )
 
-  // 兜底：90 秒还没结束就当超时。
+  // 兜底：240 秒还没结束就当超时（推理模型一步可能很久）。
   const timeout = setTimeout(() => {
-    console.log('\n\n⚠️  90 秒没有结束，取消')
+    console.log('\n\n⚠️  240 秒没有结束，取消')
     handle.cancel()
-  }, 90_000)
+  }, 240_000)
 
   // 等 done / error。
   await new Promise((resolve) => {
@@ -283,7 +283,7 @@ async function main() {
       clearInterval(tick)
       clearTimeout(timeout)
       resolve()
-    }, 95_000)
+    }, 245_000)
   })
 
   console.log('\n--- 事件序列 ---')

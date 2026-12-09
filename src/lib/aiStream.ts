@@ -23,8 +23,11 @@ const EVT_TOOL_ARGS = 'yizi://ai-tool-args'
 const EVT_STEP_DONE = 'yizi://ai-step-done'
 const EVT_ERROR = 'yizi://ai-error'
 
-/** 略高于 180s HTTP 总超时的兜底，防止事件异常时永远挂起 */
-const STREAM_TIMEOUT_MS = 200000
+/** 流式请求的空闲兜底：这么久没有任何事件才算挂起。
+ *
+ *  不能用「总时长」—— 推理模型一步可能想好几分钟，只要 token 还在流，
+ *  就不该被杀掉。 */
+const STREAM_TIMEOUT_MS = 120_000
 
 interface ChunkPayload {
   request_id: string
@@ -119,20 +122,32 @@ export async function startAIStep(
     fn()
   }
 
+  /** 每来一个事件就重置空闲计时；静默超过阈值才报超时。 */
+  const arm = () => {
+    if (finished) return
+    if (timer) clearTimeout(timer)
+    timer = setTimeout(() => {
+      settle(() => callbacks.onError('timeout'))
+    }, STREAM_TIMEOUT_MS)
+  }
+
   /** 正在拼装的工具调用，按本次步骤内的 index 归并。 */
   const drafts = new Map<number, ToolCallDraft>()
 
   const register = async () => {
     unlisteners.push(await listen<ChunkPayload>(EVT_CHUNK, (e) => {
       if (e.payload.request_id !== requestId) return
+      arm()
       callbacks.onChunk(e.payload.chunk)
     }))
     unlisteners.push(await listen<ChunkPayload>(EVT_THINKING, (e) => {
       if (e.payload.request_id !== requestId || !callbacks.onThinking) return
+      arm()
       callbacks.onThinking(e.payload.chunk)
     }))
     unlisteners.push(await listen<ToolStartPayload>(EVT_TOOL_START, (e) => {
       if (e.payload.request_id !== requestId) return
+      arm()
       const draft = drafts.get(e.payload.index) ?? {
         index: e.payload.index,
         callId: '',
@@ -146,6 +161,7 @@ export async function startAIStep(
     }))
     unlisteners.push(await listen<ToolArgsPayload>(EVT_TOOL_ARGS, (e) => {
       if (e.payload.request_id !== requestId) return
+      arm()
       const draft = drafts.get(e.payload.index) ?? {
         index: e.payload.index,
         callId: '',
@@ -181,10 +197,8 @@ export async function startAIStep(
     return handle
   }
 
-  // 事件系统异常时的兜底，防止超时后监听与计时器常驻
-  timer = setTimeout(() => {
-    settle(() => callbacks.onError('timeout'))
-  }, STREAM_TIMEOUT_MS)
+  // 事件系统异常时的兜底：从发出请求起，静默超过阈值才报超时。
+  arm()
 
   try {
     await invokeTauriOrThrow('ai_step', {

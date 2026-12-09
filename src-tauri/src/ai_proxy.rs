@@ -724,11 +724,27 @@ pub fn ai_cancel(request_id: String) -> Result<(), String> {
 // ---------------------------------------------------------------------------
 
 fn http_client() -> Result<reqwest::Client, String> {
+    // 不要给整条响应设总超时：推理模型一步可能流好几分钟，只要还在出
+    // token 就不该被杀。`read_timeout` 是「两次读到数据之间」的上限，
+    // 连接卡死时才会触发。整体时限由前端 `runChat` 的 10 分钟兜底。
     reqwest::Client::builder()
-        .timeout(Duration::from_secs(180))
         .connect_timeout(Duration::from_secs(20))
+        .read_timeout(Duration::from_secs(90))
         .build()
         .map_err(|e| format!("http client init failed: {e}"))
+}
+
+/// 流中断时给用户一句能行动的话，而不是裸的
+/// `error decoding response body`。
+fn stream_error(provider: &str, error: reqwest::Error) -> String {
+    let text = error.to_string();
+    if text.contains("error decoding response body") || text.contains("operation timed out") {
+        format!(
+            "{provider} stream interrupted after a long wait ({text}). Retry, or switch to a model with shorter reasoning."
+        )
+    } else {
+        format!("{provider} stream error: {text}")
+    }
 }
 
 fn emit_chunk(app: &AppHandle, request_id: &str, chunk: &str) {
@@ -912,7 +928,7 @@ async fn run_openai(
         if cancel.load(Ordering::SeqCst) {
             return Err("cancelled".to_string());
         }
-        let bytes = chunk.map_err(|e| format!("openai stream error: {e}"))?;
+        let bytes = chunk.map_err(|e| stream_error("openai", e))?;
         pending.extend_from_slice(&bytes);
         buf.push_str(&drain_utf8(&mut pending));
         while let Some(idx) = find_event_boundary(&buf) {
@@ -1004,7 +1020,7 @@ async fn run_anthropic(
         if cancel.load(Ordering::SeqCst) {
             return Err("cancelled".to_string());
         }
-        let bytes = chunk.map_err(|e| format!("anthropic stream error: {e}"))?;
+        let bytes = chunk.map_err(|e| stream_error("anthropic", e))?;
         pending.extend_from_slice(&bytes);
         buf.push_str(&drain_utf8(&mut pending));
         while let Some(idx) = find_event_boundary(&buf) {
@@ -1086,7 +1102,7 @@ async fn run_ollama(
         if cancel.load(Ordering::SeqCst) {
             return Err("cancelled".to_string());
         }
-        let bytes = chunk.map_err(|e| format!("ollama stream error: {e}"))?;
+        let bytes = chunk.map_err(|e| stream_error("ollama", e))?;
         pending.extend_from_slice(&bytes);
         buf.push_str(&drain_utf8(&mut pending));
         // Ollama 流式返回逐行 JSON（每行一个完整对象）。
