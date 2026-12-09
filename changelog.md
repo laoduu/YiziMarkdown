@@ -21,7 +21,7 @@
 - 新增 `AGENT-PLAN.md`（30 KB）：目标与现状、5 条关键决策（循环在前端、句子级
   从第一天就在数据模型里、编辑是提议而非写入、只有一份传输实现、提示词只用
   英文）、目标架构图、8 个模块设计、8 个阶段（含逐项验收清单）、YiziMarkdown
-  特有的 10 个坑、从 the reference implementation 借鉴/不借鉴的清单、24 天工期表、进度表。
+  特有的 10 个坑、借鉴/不借鉴的清单、24 天工期表、进度表。
 - 新增 `AGENTS.md`（5.3 KB）：给 AI 助手的常驻约定 —— 命令与门禁、`npm test`
   是显式文件列表、16 语言字符串、`docs/` 与 `src-tauri/docs/` 逐字节一致、
   两份 changelog 的分工、AI 相关文件索引。
@@ -184,7 +184,7 @@
   - `runOf()` 给连续块范围，拒绝倒序与不存在的块。
 - `src/agent/document/units.ts`：句子切分
   - 只有 `paragraph` 切句子；标题、列表、表格、代码、图片整体算一个单位。
-  - 用 `Intl.Segmenter`（UAX #29，与 the reference implementation 的 `unicode-segmentation` 同标准），
+  - 用 `Intl.Segmenter`（UAX #29），
     没有时退化为正则（老 WebKitGTK）。
   - `INLINE` 正则保护行内 Markdown：代码片段、公式、链接目标、自动链接、
     裸地址里的句点不算句号。

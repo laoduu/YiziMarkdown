@@ -2,7 +2,7 @@
 
 > **文档性质**：工程计划的权威版本。进度的唯一依据。
 > **基线**：`v0.4.7`，`src-tauri/src/ai_proxy.rs` 1,102 行，AI 相关代码约 5,900 行。
-> **参考实现**：`E:\mycode\the reference implementation`（MIT，the reference implementation）。本计划大量借鉴其设计结论，但架构不同，见第 2 节。
+> **参考实现**：同类的 MIT 开源 Agent 编辑器。本计划借鉴其设计结论，但架构不同，见第 2 节。
 > **更新规则**：每完成一个阶段，勾掉该阶段的验收项；架构有变就改本文，不要只改代码。
 
 ---
@@ -57,7 +57,7 @@
 
 ### 2.1 循环在前端，不在 Rust
 
-the reference implementation 把 agent 循环放在 Rust（`crates/aicompat/src/agent/run.rs`）。**我们不这样做。**
+有的实现把 agent 循环放在 Rust。**我们不这样做。**
 
 理由：文档编辑只能发生在 webview 里 —— `EditorView.dispatch()` 是前端 API。循环在 Rust 意味着每次 `propose_edit` 都要 Rust → 前端 → 等回话 → 回 Rust，中间还要处理"用户此刻正在打字"的竞态。
 
@@ -200,7 +200,7 @@ export interface LoopOptions {
 }
 ```
 
-五条语义，全部来自 the reference implementation 的实测结论：
+五条语义，全部来自实测结论：
 
 **① 乱码重试只一次。** 有些服务器逐字节解码，把一个多字节字符切开就吐 `U+FFFD`。检测到就整请求重试一次 —— 不是每步都重试，否则每步都白跑。
 
@@ -238,7 +238,7 @@ export interface SentBlock {
 }
 ```
 
-**ID = 块 markdown 的 FNV-1a 哈希**（the reference implementation：`src/editor/markdown/doc-blocks.ts:60`）。
+**ID = 块 markdown 的 FNV-1a 哈希**。
 
 三个约定：
 
@@ -262,7 +262,7 @@ export function unitSpans(markdown: string, kind: BlockKind): Array<[number, num
 规则：
 
 - **只有 `paragraph` 切句子**。标题、列表、表格、代码、图片、引用整体算一句。
-- 用 `Intl.Segmenter`（UAX #29，与 the reference implementation 的 `unicode-segmentation` crate 同标准）。
+- 用 `Intl.Segmenter`（UAX #29）。
 - 纯空白的片段归前一句；切点落在行内 Markdown 内部的也归前一句。
 - **兜底**：`Intl.Segmenter` 不存在时退化为正则 `[.!?。！？…]+["'”’」』）)]*\s*`。
 
@@ -743,7 +743,7 @@ characters)」。数据来自 `startAIStep` 的 `onToolArgs`，只是把它接�
 要做的话：
 
 ```
-src/agent/stream/partial-args.ts   ← 可移植 the reference implementation 的 src/ai/chat/partial-tool-args.ts
+src/agent/stream/partial-args.ts   ← 文本参数增量解析
 ```
 
 新增事件：
@@ -755,7 +755,7 @@ yizi://ai-edit-op     { request_id, call_id, index, from, to, delta, done }
 
 **注意**：有些供应商的 tool call 参数**不流式**（ChatGPT 并行调用、MiniMax 部分模型）。这种情况**不要改协议**，就在 UI 上让骨架多停一会。
 
-> the reference implementation 试过改用 `<the reference implementation-edit>` 标签绕过，实测失败后撤回：DeepSeek 六次里五次不写编辑；MiniMax 用标签要 2-3 分钟，用 tool call 只要 12 秒。（`docs/design/ai-agent.md`）
+> 自定义 XML 标签方案试过，实测失败后撤回：DeepSeek 六次里五次不写编辑；MiniMax 用标签要 2-3 分钟，用 tool call 只要 12 秒。
 
 **验收**
 
@@ -770,7 +770,7 @@ yizi://ai-edit-op     { request_id, call_id, index, from, to, delta, done }
 
 | 项 | 做法 | 出处 |
 | --- | --- | --- |
-| 上下文预算 | 文档 ≤ 1/4 窗口、历史 ≤ 1/2、剩 1/4 给提示+工具+回答。单位"字符，CJK 算 3"。硬上限：文档 12 万、历史 15 万 | the reference implementation `agent/room.rs` |
+| 上下文预算 | 文档 ≤ 1/4 窗口、历史 ≤ 1/2、剩 1/4 给提示+工具+回答。单位"字符，CJK 算 3"。硬上限：文档 12 万、历史 15 万 | 参考实现 |
 | 中途插话 | 每步工具跑完后把新消息作为 user turn 追加 | `ai/steer.rs` |
 | 取消 | 复用 `CANCEL_FLAGS`，循环每步前检查 | 已有 |
 | 模型能力表 | 上下文窗口、是否支持 tools，写成一张表；代码里不问"你是哪家" | `capabilities.rs` |
@@ -822,11 +822,11 @@ UI 字符串全部进 locale 文件；系统提示词与工具描述只写英文
 
 ---
 
-## 7. 从 the reference implementation 抄什么
+## 7. 值得借鉴的部分
 
-### 值得直接搬
+### 值得借鉴
 
-| 东西 | the reference implementation 位置 | 为什么 |
+| 东西 | 参考位置 | 为什么 |
 | --- | --- | --- |
 | 循环骨架 | `crates/aicompat/src/agent/run.rs` | 180 行，五个语义细节全是踩过的坑 |
 | `settled` / `settlesWithOthers` | `crates/aicompat/src/agent.rs:101` | 解决"模型说改好了但没改" |
@@ -846,7 +846,7 @@ UI 字符串全部进 locale 文件；系统提示词与工具描述只写英文
 | 供应商适配层 10,485 行 | 我们已有 1,102 行，只加 `tools` |
 | Agent Client Protocol 外部 agent | 场景不需要 |
 | MCP | 1.5 万行 + 权限体系，后期再说 |
-| `<the reference implementation-edit>` 标签方案 | 实测失败，已回退 |
+| 自定义 XML 标签方案 | 实测失败，已回退 |
 | 逐句动画、`paragraph-align.ts` | 视觉打磨，先不做 |
 
 ---
