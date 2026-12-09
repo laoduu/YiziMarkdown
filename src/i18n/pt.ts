@@ -795,6 +795,8 @@ export const pt = {
     webSearch: 'Web',
     webSearchHint: 'Usar a pesquisa na web integrada do provedor para fatos atuais',
     toolRoute: 'Decidindo a abordagem',
+    accept: 'Aceitar',
+    reject: 'Recusar',
   },
   dialog: {
     insertLink: 'Inserir link',

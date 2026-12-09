@@ -794,6 +794,8 @@ export const ru = {
     webSearch: 'Веб',
     webSearchHint: 'Использовать встроенный веб-поиск провайдера для актуальных данных',
     toolRoute: 'Выбор подхода',
+    accept: 'Принять',
+    reject: 'Отклонить',
   },
   dialog: {
     insertLink: 'Вставить ссылку',

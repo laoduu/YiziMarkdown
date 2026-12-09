@@ -795,6 +795,8 @@ export const tr = {
     webSearch: 'Web',
     webSearchHint: 'Güncel bilgiler için sağlayıcının yerleşik web aramasını kullan',
     toolRoute: 'Yaklaşım belirleniyor',
+    accept: 'Kabul et',
+    reject: 'Reddet',
   },
   dialog: {
     insertLink: 'Bağlantı ekle',

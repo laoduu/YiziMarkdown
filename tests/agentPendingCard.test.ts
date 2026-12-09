@@ -9,7 +9,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { EditorState } from '@codemirror/state'
 import { pendingEffect, pendingField, pendingFrom } from '../src/agent/review/pending-edit.ts'
-import { pendingDecorations, type PendingCardHandlers } from '../src/agent/review/decorations.ts'
+import { pendingDecorations } from '../src/agent/review/decorations.ts'
 import { compose, composedText } from '../src/agent/document/compose.ts'
 import { unitTexts } from '../src/agent/document/units.ts'
 import type { Proposal } from '../src/agent/tools/edit.ts'
@@ -35,13 +35,6 @@ function proposalWith(
   }
 }
 
-const handlers: PendingCardHandlers = {
-  onAccept: () => {},
-  onReject: () => {},
-  onDecide: () => {},
-  onDismiss: () => {},
-}
-
 /** 一个带提议的编辑器状态。 */
 function stateWith(proposal: Proposal, doc = ORIGINAL) {
   const edit = pendingFrom(proposal, doc)
@@ -58,7 +51,7 @@ function stateWith(proposal: Proposal, doc = ORIGINAL) {
  *  终点给 `doc.length + 1`：落在文末的 widget 位置正好是 `doc.length`。 */
 function count(state: EditorState): number {
   let n = 0
-  pendingDecorations(state.field(pendingField), handlers).between(
+  pendingDecorations(state.field(pendingField)).between(
     0,
     state.doc.length + 1,
     () => {
@@ -71,18 +64,18 @@ function count(state: EditorState): number {
 
 // ------------------------------------------------------------------ 装饰位置
 
-test('一条待决定的提议给一个装饰', () => {
+test('一条待决定的提议给两个标记：原文划掉、新文插入', () => {
   const state = stateWith(proposalWith([{ from: 1, to: 2, text: '换掉的。' }]))
-  assert.equal(count(state), 1)
+  assert.equal(count(state), 2)
 })
 
-test('已拒绝的提议不再有装饰', () => {
+test('已拒绝的提议不再有标记', () => {
   const state = stateWith(proposalWith([{ from: 1, to: 2, text: '换掉的。' }]))
   const cleared = state.update({ effects: pendingEffect.of({ type: 'clear' }) }).state
   assert.equal(count(cleared), 0)
 })
 
-test('不同位置的提议各占一个装饰', () => {
+test('不同位置的提议各画各的标记', () => {
   // 两条提议针对不同的段落，位置不同，所以是两张卡。
   const doc = '甲段。\n\n乙段。'
   const edits = ['甲段。', '乙段。'].map((expected, index) => {
@@ -109,11 +102,11 @@ test('不同位置的提议各占一个装饰', () => {
   assert.equal(count(state), 2)
 })
 
-test('文档变了使提议失效时，装饰还在（让用户看见为什么）', () => {
+test('文档变了使提议失效时，正文不再画标记（右侧卡片仍显示原因）', () => {
   const state = stateWith(proposalWith([{ from: 1, to: 2, text: '换掉的。' }]))
   const changed = state.update({ changes: { from: 0, to: 1, insert: '改' } }).state
   assert.equal(changed.field(pendingField)[0].status, 'invalid')
-  assert.equal(count(changed), 1, '失效的提议留一张卡，不静默消失')
+  assert.equal(count(changed), 0, '失效的提议不能按旧位置划掉正文')
 })
 
 // ------------------------------------------------------------------ 卡片内容
@@ -190,10 +183,10 @@ test('装饰位置必须严格递增，多条同时存在也不崩', () => {
     effects: pendingEffect.of({ type: 'add', edits }),
   }).state
   // 不抛异常就算过；数量对得上。
-  assert.equal(count(state, doc.length), 3)
+  assert.equal(count(state, doc.length), 6)
 })
 
-test('同一位置的多条提议合成一张卡，都画出来', () => {
+test('同一位置的多条提议各自画标记，不互相吞掉', () => {
   // 账本在前端已经拒绝「同一段提两次」；装饰层要能扛住，
   // 因为块级 widget 在同一位置只能有一个。
   const edit = pendingFrom(
@@ -216,5 +209,5 @@ test('同一位置的多条提议合成一张卡，都画出来', () => {
     }),
   }).state
   assert.equal(state.field(pendingField).length, 2, '两条提议都在状态里')
-  assert.equal(count(state), 1, '同一位置合成一张卡')
+  assert.equal(count(state), 4, '每条各画原文划掉与新文插入')
 })

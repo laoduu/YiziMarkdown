@@ -795,6 +795,8 @@ export const nl = {
     webSearch: 'Web',
     webSearchHint: 'De ingebouwde webzoekopdracht van de provider gebruiken voor actuele feiten',
     toolRoute: 'Aanpak bepalen',
+    accept: 'Accepteren',
+    reject: 'Weigeren',
   },
   dialog: {
     insertLink: 'Link invoegen',

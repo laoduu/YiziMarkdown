@@ -795,6 +795,8 @@ export const sv = {
     webSearch: 'Webb',
     webSearchHint: 'Använd leverantörens inbyggda webbsökning för aktuella fakta',
     toolRoute: 'Bestämmer tillvägagångssätt',
+    accept: 'Acceptera',
+    reject: 'Avvisa',
   },
   dialog: {
     insertLink: 'Infoga länk',

@@ -795,6 +795,8 @@ export const ja = {
     webSearch: 'Web',
     webSearchHint: 'プロバイダー内蔵のウェブ検索で最新情報を取得します',
     toolRoute: '進め方を判断',
+    accept: '承認',
+    reject: '拒否',
   },
   dialog: {
     insertLink: 'リンクを挿入',

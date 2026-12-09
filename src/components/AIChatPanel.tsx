@@ -9,6 +9,7 @@ import { loadSkills, loadSkillPrompt, type Skill } from '../lib/ai-skills'
 import { SKILLS_CHANGED_EVENT } from '../lib/skillsAdmin'
 import { capsuleLabel } from '../lib/capsuleLabel'
 import SkillIcon from './SkillIcon'
+import PlanDock from './PlanDock'
 import { useI18n } from '../i18n'
 import { runTextCompletion, splitMessages } from '../lib/aiStream'
 import { runChat } from '../agent/chat.ts'
@@ -59,6 +60,13 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null)
   const [fromSelection, setFromSelection] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
+  /** 用户是否停在底部：只有是的时候才自动跟着新内容滚。 */
+  const stickToBottom = useRef(true)
+  /** 当前这条回复的计划：悬浮在输入框上方，一直可见。 */
+  const latestPlan =
+    messages[messages.length - 1]?.role === 'assistant'
+      ? messages[messages.length - 1].plan
+      : undefined
   /** 当前这条流：取消与卸载时用它释放监听。 */
   const streamHandleRef = useRef<{ cancel: () => void; dispose: () => void } | null>(null)
 
@@ -324,10 +332,14 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
   // 卸载时释放监听，避免事件与计时器常驻
   useEffect(() => () => streamHandleRef.current?.dispose(), [])
 
-  // 自动滚动到底部（等待 DOM 渲染完成后再滚，确保内容高度已更新）
+  // 自动滚动到底部：只跟着「本来就在底部」的用户走，用户往上翻时不抢。
   useEffect(() => {
     const el = scrollRef.current
-    if (el) requestAnimationFrame(() => { el.scrollTop = el.scrollHeight })
+    if (el && stickToBottom.current) {
+      requestAnimationFrame(() => {
+        el.scrollTop = el.scrollHeight
+      })
+    }
   }, [messages, streamingId])
 
   // 清空消息：先停掉正在跑的流，否则「停止」按钮会留下来。
@@ -629,7 +641,14 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
       </div>
 
       {/* 消息列表 */}
-      <div ref={scrollRef} className="flex-1 overflow-y-auto px-3 py-3 space-y-3">
+      <div
+        ref={scrollRef}
+        onScroll={(event) => {
+          const el = event.currentTarget
+          stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
+        }}
+        className="flex-1 overflow-y-auto px-3 py-3 space-y-3"
+      >
         {messages.length === 0 && (
           <div className="flex flex-col items-center justify-center h-full text-center text-[var(--sidebar-text)]">
             <Sparkles size={28} className="mb-2 opacity-50" />
@@ -638,11 +657,10 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
         )}
         {messages.map((m, i) => (
           <div key={i} className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'}`}>
-            {/* 计划与执行轨迹：计划逐项打勾，轨迹点开是思考与工具细节。 */}
-            {m.role === 'assistant' && ((m.steps?.length ?? 0) > 0 || (m.plan?.length ?? 0) > 0) && (
+            {/* 执行轨迹：每一步的思考可折叠，跑完只留结果概要。 */}
+            {m.role === 'assistant' && (m.steps?.length ?? 0) > 0 && (
               <AgentTrace
                 steps={m.steps ?? []}
-                plan={m.plan}
                 streaming={!!streamingId && i === messages.length - 1}
                 t={t}
               />
@@ -699,6 +717,9 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
           </div>
         ))}
       </div>
+
+      {/* 计划悬浮在输入框上方：默认展开，可收折。 */}
+      <PlanDock plan={latestPlan} t={t} />
 
       {/* 操作行：技能（闪电）+ 引用文档 */}
       <div className="relative flex items-center gap-3 px-4 py-1.5 border-t border-[var(--editor-border)] shrink-0" ref={skillMenuRef}>
@@ -798,7 +819,7 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
             title={t('ai.webSearchHint')}
             className={`flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[0.6875rem] transition-colors ${
               aiWebSearch
-                ? 'border-[var(--editor-accent)] text-[var(--editor-accent)]'
+                ? 'border-[var(--editor-accent)] bg-[var(--editor-accent)] text-white shadow-sm'
                 : 'border-[var(--editor-border)] text-[var(--sidebar-text)] hover:bg-[var(--editor-hover)]'
             }`}
           >

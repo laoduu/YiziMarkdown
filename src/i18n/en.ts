@@ -813,6 +813,8 @@ export const en = {
     webSearch: 'Web',
     webSearchHint: 'Use the provider’s built-in web search for current facts',
     toolRoute: 'Deciding the approach',
+    accept: 'Accept',
+    reject: 'Reject',
   },
   dialog: {
     insertLink: 'Insert Link',

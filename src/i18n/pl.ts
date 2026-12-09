@@ -795,6 +795,8 @@ export const pl = {
     webSearch: 'Sieć',
     webSearchHint: 'Użyj wbudowanego wyszukiwania w internecie dostawcy dla bieżących informacji',
     toolRoute: 'Wybieranie podejścia',
+    accept: 'Akceptuj',
+    reject: 'Odrzuć',
   },
   dialog: {
     insertLink: 'Wstaw link',

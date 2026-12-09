@@ -795,6 +795,8 @@ export const es = {
     webSearch: 'Web',
     webSearchHint: 'Usar la búsqueda web integrada del proveedor para datos actuales',
     toolRoute: 'Decidiendo el enfoque',
+    accept: 'Aceptar',
+    reject: 'Rechazar',
   },
   cloud: {
     loading: 'Cargando…',

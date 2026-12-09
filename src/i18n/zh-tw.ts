@@ -811,6 +811,8 @@ export const zhTW = {
     webSearch: '聯網',
     webSearchHint: '使用供應商內建的聯網搜尋取得即時資訊',
     toolRoute: '判斷處理方式',
+    accept: '接受',
+    reject: '拒絕',
   },
   dialog: {
     insertLink: '插入連結',

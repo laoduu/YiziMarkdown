@@ -795,6 +795,8 @@ export const uk = {
     webSearch: 'Веб',
     webSearchHint: 'Використовувати вбудований веб-пошук постачальника для актуальних даних',
     toolRoute: 'Вибір підходу',
+    accept: 'Прийняти',
+    reject: 'Відхилити',
   },
   dialog: {
     insertLink: 'Вставити посилання',

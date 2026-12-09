@@ -1,4 +1,55 @@
-/* 模型提议的改动：卡片画在段落之后，正文始终可见。 */
+/* 模型提议的改动：正文里是修订标记，卡片在右侧。 */
+
+/* 正文内的修订标记 */
+.agent-revision-del {
+  text-decoration: line-through;
+  text-decoration-color: rgba(200, 60, 60, 0.6);
+  color: #b33;
+  background: rgba(200, 60, 60, 0.1);
+}
+
+.agent-revision-ins {
+  color: #1f6b3a;
+  background: rgba(40, 150, 80, 0.12);
+  border-bottom: 1px dashed rgba(40, 150, 80, 0.55);
+  padding: 0 1px;
+}
+
+/* 右侧修订栏：不占文档流，卡片按行坐标定位 */
+.agent-revision-rail {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 260px;
+  pointer-events: none;
+  z-index: 5;
+  overflow: hidden;
+}
+
+.agent-revision-card {
+  position: absolute;
+  right: 0;
+  width: 250px;
+  pointer-events: auto;
+}
+
+.agent-revision-card .agent-pending {
+  margin: 0;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.agent-revision-line {
+  position: absolute;
+  height: 1px;
+  background: var(--accent, #4a7dd6);
+  opacity: 0.45;
+}
+
+/* 有修订时给正文右侧留出卡片的位置 */
+.has-revisions .cm-scroller {
+  padding-right: 260px;
+}
 
 .agent-pending {
   margin: 6px 0 10px;

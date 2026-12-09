@@ -35,8 +35,8 @@ import { detectSelectionFormats } from '../lib/selectionFormatState'
 import { isRangeStillValid, type DiffLine } from '../lib/inlineAI'
 import { findUniqueRange, pruneHistory, resolveDocKey, withHistory, type InlineAIHistoryRecord } from '../lib/inlineAIHistory'
 import { inlineDiffField, setInlineDiff } from '../lib/cm-inline-diff'
-import { pendingEditsExtension, trackPendingView } from '../agent/review/extension.ts'
-import { pendingEffect } from '../agent/review/pending-edit.ts'
+import { pendingEditsExtension, trackPendingView, pendingEdits } from '../agent/review/extension.ts'
+import { pendingEffect, type PendingEdit } from '../agent/review/pending-edit.ts'
 import { placeDocumentFromView } from '../agent/tools/document.ts'
 import '../agent/review/pending.css'
 import { frontMatterField, frontMatterLines } from '../lib/cm-frontmatter'
@@ -49,6 +49,7 @@ import { LINE_NUMBERS_ICON, withCodeLineNumbers } from '../lib/codeBlockLines'
 import SlashMenu from './SlashMenu'
 import SelectionToolbar from './SelectionToolbar'
 import InlineAIPanel from './InlineAIPanel'
+import RevisionRail from './RevisionRail'
 import ContentWidthHandles from './ContentWidthHandles'
 import { renderMarkdown } from '../lib/markdownRenderer'
 import { extendMarkdownIt, getMarkdownPluginIds, postRender as pluginPostRender } from '../plugins/registry'
@@ -835,6 +836,20 @@ const Editor = forwardRef<EditorRef, EditorProps>(({ content, onChange, onSearch
 
   const editorRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<EditorView | null>(null)
+  /** 右侧修订卡片的状态：与 CodeMirror 的 pendingField 同步。 */
+  const [revisionEdits, setRevisionEdits] = useState<PendingEdit[]>([])
+  const [revisionTick, setRevisionTick] = useState(0)
+  const revisionRaf = useRef(0)
+
+  /** 把 pendingField 的变化节流到一帧，再交给右侧卡片。 */
+  const syncRevision = useCallback((view: EditorView) => {
+    if (revisionRaf.current) return
+    revisionRaf.current = requestAnimationFrame(() => {
+      revisionRaf.current = 0
+      setRevisionEdits(pendingEdits(view))
+      setRevisionTick((value) => value + 1)
+    })
+  }, [])
   const [internalSearchOpen, setInternalSearchOpen] = useState(false)
   const isSearchOpen = externalSearchOpen !== undefined ? externalSearchOpen : internalSearchOpen
   const [searchTerm, setSearchTerm] = useState('')
@@ -1857,6 +1872,10 @@ const Editor = forwardRef<EditorRef, EditorProps>(({ content, onChange, onSearch
         
       ]),
         EditorView.updateListener.of((update) => {
+          const pendingChanged = update.transactions.some((transaction) =>
+            transaction.effects.some((effect) => effect.is(pendingEffect)),
+          )
+          if (update.docChanged || pendingChanged) syncRevision(update.view)
           if (update.docChanged) {
             // 外部同步（切换Tab/打开文件）触发的dispatch，跳过onChange避免误标为未保存
             if (syncingFromExternalRef.current) return
@@ -1883,6 +1902,7 @@ const Editor = forwardRef<EditorRef, EditorProps>(({ content, onChange, onSearch
 
     viewRef.current = view
     trackPendingView(view)
+    syncRevision(view)
     viewReadyRef.current = true
     lastSyncedFromEditorRef.current = content
     scheduleMarkerNbspFix(view)
@@ -2028,6 +2048,7 @@ const Editor = forwardRef<EditorRef, EditorProps>(({ content, onChange, onSearch
       view.dom.removeEventListener('paste', onPaste, true)
       editorRef.current?.removeEventListener('slash-menu-update', onSlashMenuUpdate)
       editorRef.current?.removeEventListener('slash-menu-close', onSlashMenuClose)
+      if (revisionRaf.current) cancelAnimationFrame(revisionRaf.current)
       view.destroy()
       viewReadyRef.current = false
       viewRef.current = null
@@ -2427,8 +2448,24 @@ const Editor = forwardRef<EditorRef, EditorProps>(({ content, onChange, onSearch
   return (
     <div className="editor-container h-full flex flex-col">
       <div className="flex-1 overflow-hidden flex relative">
-        {/* 编辑器面板：永远挂载，用flex比例控制显隐 */}
-        <div ref={editorRef} data-animation={liveAnimationMode} data-cursor={cursorStyle} data-workspace={livePageFrame && viewMode === 'live' ? 'true' : undefined} className="cm-editor-container" style={{ flex: viewMode === 'split' ? '1 1 0%' : (viewMode === 'edit' || viewMode === 'live') ? '1 1 100%' : '0 0 0%', minHeight: 0, overflow: viewMode === 'preview' ? 'hidden' : 'visible', width: viewMode === 'preview' ? 0 : undefined, pointerEvents: viewMode === 'preview' ? 'none' : 'auto' }} />
+        {/* 编辑器面板：永远挂载，用flex比例控制显隐；右侧叠修订卡片 */}
+        <div
+          className={`relative ${revisionEdits.length > 0 ? 'has-revisions' : ''}`}
+          style={{
+            flex: viewMode === 'split' ? '1 1 0%' : (viewMode === 'edit' || viewMode === 'live') ? '1 1 100%' : '0 0 0%',
+            minWidth: 0,
+            minHeight: 0,
+            height: '100%',
+          }}
+        >
+          <div ref={editorRef} data-animation={liveAnimationMode} data-cursor={cursorStyle} data-workspace={livePageFrame && viewMode === 'live' ? 'true' : undefined} className="cm-editor-container" style={{ height: '100%', width: '100%', overflow: viewMode === 'preview' ? 'hidden' : 'visible', pointerEvents: viewMode === 'preview' ? 'none' : 'auto' }} />
+          <RevisionRail
+            view={viewRef.current}
+            edits={revisionEdits}
+            tick={revisionTick}
+            t={t}
+          />
+        </div>
         {/* 分割线 */}
         {viewMode === 'split' && <div style={{ width: 1, flexShrink: 0, background: 'var(--editor-border)' }} />}
         {/* 斜杠菜单 */}
