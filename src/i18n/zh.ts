@@ -812,6 +812,7 @@ export const zh = {
     planProgress: '{done}/{total}',
     webSearch: '联网',
     webSearchHint: '使用供应商内置的联网搜索获取实时信息',
+    toolRoute: '判断处理方式',
   },
   dialog: {
     insertLink: '插入链接',

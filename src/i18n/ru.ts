@@ -793,6 +793,7 @@ export const ru = {
     planProgress: '{done}/{total}',
     webSearch: 'Веб',
     webSearchHint: 'Использовать встроенный веб-поиск провайдера для актуальных данных',
+    toolRoute: 'Выбор подхода',
   },
   dialog: {
     insertLink: 'Вставить ссылку',

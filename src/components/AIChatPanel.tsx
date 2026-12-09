@@ -553,6 +553,8 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
         // 预览等模式没有编辑器，提议无处可画 —— 那时只能是只读。
         mode: canPropose?.() === false ? 'ask' : aiAgentMode,
         uiLanguage: currentLocale(),
+        // 先做一次轻量路由：直接做 / 计划 / 快速计划。
+        router: true,
         // 供应商原生联网：片段由 provider/model 决定，Rust 负责合并进 body。
         serverTools: searchConfig?.serverTools,
         extraBody: searchConfig?.extraBody,

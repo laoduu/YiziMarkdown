@@ -794,6 +794,7 @@ export const ja = {
     planProgress: '{done}/{total}',
     webSearch: 'Web',
     webSearchHint: 'プロバイダー内蔵のウェブ検索で最新情報を取得します',
+    toolRoute: '進め方を判断',
   },
   dialog: {
     insertLink: 'リンクを挿入',

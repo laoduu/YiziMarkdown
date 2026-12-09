@@ -108,6 +108,14 @@ export function updatePlan(plan: PlanState, argumentsJson: string): ToolOutput {
         refused: true,
       }
     }
+    // 计划项太大，执行时必然又变成一条长思考。要求按节/段命名。
+    if (/(通读全文|全文|整篇|所有|全部|逐一|逐条|逐项|逐句|各章节|每一)/.test(title)) {
+      return {
+        text: `Not applied: step ${index + 1} is too broad ("${title}"). Name ONE section or bounded passage (a heading), not a category across the whole document. One step should be finishable in one pass.`,
+        settled: false,
+        refused: true,
+      }
+    }
     items.push({ title, status: statusOf((entry as { status?: unknown }).status) })
   }
 

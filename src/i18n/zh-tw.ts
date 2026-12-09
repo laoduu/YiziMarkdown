@@ -810,6 +810,7 @@ export const zhTW = {
     planProgress: '{done}/{total}',
     webSearch: '聯網',
     webSearchHint: '使用供應商內建的聯網搜尋取得即時資訊',
+    toolRoute: '判斷處理方式',
   },
   dialog: {
     insertLink: '插入連結',

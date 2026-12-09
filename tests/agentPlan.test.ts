@@ -114,6 +114,27 @@ test('计划为空、过长、缺标题都拒绝，并说清原因', () => {
   assert.match(broken.text, /not valid JSON/)
 })
 
+test('计划项太宽会被拒绝，要求按节命名', () => {
+  const plan = newPlanState()
+  const broad = updatePlan(
+    plan,
+    JSON.stringify({
+      steps: [{ title: '通读全文，梳理所有时间、人物与情节', status: 'pending' }],
+    }),
+  )
+  assert.equal(broad.refused, true)
+  assert.match(broad.text, /too broad/)
+  assert.match(broad.text, /ONE section or bounded passage/)
+
+  const fine = updatePlan(
+    plan,
+    JSON.stringify({
+      steps: [{ title: '第一节：核查日期与人物', status: 'pending' }],
+    }),
+  )
+  assert.ok(!fine.refused, fine.text)
+})
+
 test('未知状态按待做算，不整条失败', () => {
   const plan = newPlanState()
   const output = updatePlan(

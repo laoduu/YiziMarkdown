@@ -794,6 +794,7 @@ export const uk = {
     planProgress: '{done}/{total}',
     webSearch: 'Веб',
     webSearchHint: 'Використовувати вбудований веб-пошук постачальника для актуальних даних',
+    toolRoute: 'Вибір підходу',
   },
   dialog: {
     insertLink: 'Вставити посилання',

@@ -7,9 +7,16 @@
  */
 
 import { runAgentLoop } from './loop.ts'
-import type { AgentTurn, LoopEvent, StepResult, ToolOutput } from './types.ts'
+import type { AgentTurn, LoopEvent, StepResult, ToolOutput, ToolSpec } from './types.ts'
 import { buildPlanningPrompt, buildSystemPrompt, MODES, type AgentMode } from './prompt.ts'
 import { needsPlan } from './planning.ts'
+import {
+  buildRoutingPrompt,
+  parseRouteArguments,
+  ROUTE_TOOL,
+  routeSpec,
+  type RouteMode,
+} from './route.ts'
 import type { DocContext } from './tools/context.ts'
 import { executeTool, howToRun, newToolEnv, toolSpecs } from './tools/index.ts'
 import { nextPlanItem, planUnfinished, type PlanItem, type PlanState } from './tools/plan.ts'
@@ -37,6 +44,8 @@ export interface ChatRequest {
   uiLanguage: string
   /** 用户的系统提示与技能提示：都影响这次请求的写法，一起进 system。 */
   instructions?: string
+  /** 先用一次路由判断再开始（应用里开着；测试默认关）。 */
+  router?: boolean
   /** 供应商原生的服务端工具（联网搜索等），原样并入 `tools`。 */
   serverTools?: unknown[]
   /** 供应商原生的顶层字段（`enable_search` / `web_search_options`）。 */
@@ -85,6 +94,8 @@ export type ChatEvent =
   | { type: 'toolResult'; name: string; text: string; refused: boolean }
   /** 计划变了：界面据此逐项打勾，并知道还有几步没做。 */
   | { type: 'plan'; steps: PlanItem[] }
+  /** 路由步的判断：直接做、要计划、快速计划。 */
+  | { type: 'route'; mode: RouteMode; reason: string }
   /** 有了一条可以给用户看的提议（已定位到文档里）。 */
   | { type: 'proposal'; edit: PendingEdit }
   /** 对话太长，最早的几条没有发给模型：它看不到那部分了。 */
@@ -104,16 +115,12 @@ export interface ChatHandle {
  *  那对用户来说就是「卡死」。到这里就收尾并说清楚。 */
 const REQUEST_DEADLINE_MS = 10 * 60_000
 
-/** 第一次请求多件事时的门：只许出计划，不许顺手做事。 */
-const PLANNING_GATE =
-  '[Planning gate: this request has several parts. Call update_plan first, with one step per part, and call nothing else in this step. The work starts in the next step.]'
-
 /** 当前计划步骤的提示：让模型只做这一项，别把后面的也一起做掉。 */
 function planFocus(plan: PlanState): string {
   if (plan.items.length <= 1) return ''
   const next = nextPlanItem(plan)
   if (!next) return ''
-  return `[Current plan step: "${next.title}". Work on only this step now. Do not start later steps until you call update_plan to mark this one done and the next in progress.]`
+  return `[Current plan step: "${next.title}". Work on only this step's section now. Do not read, verify or edit other sections; they have their own steps. Call update_plan when this step is done and the next one in progress.]`
 }
 
 /** 跑一次。`onEvent` 会被调很多次；返回的句柄用来取消。 */
@@ -178,12 +185,16 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
   const MAX_STEPS = 20
   /** 走到第几步了：界面用它告诉用户「还在跑，第 2 步」。 */
   let stepIndex = 0
-  /** 这句话是不是多件事：多件事必须先出计划，不能边想边做。 */
-  const mustPlan = needsPlan(request.message)
-  /** 还没出计划：这一轮只允许 update_plan，别的工作等下一步。 */
-  let planGate = mustPlan
+  /** 先用一次路由判断，再决定「直接做 / 计划 / 快速计划」。 */
+  const useRouter = request.router === true
+  let routed = !useRouter
+  let routeMode: RouteMode = 'direct'
+  /** 不走路由时退回关键词判断；走路由时等 route 决定。 */
+  let planGate = !useRouter && needsPlan(request.message)
+  /** 计划可以快速出：计划步关掉思考（支持的厂商）。 */
+  let planningFast = false
   /** 当前这一步开始时是否还在「只能计划」的门里。 */
-  let gatedThisStep = planGate
+  let gatedThisStep = false
   /** 当前这一步已经提交了几条 propose_edit：多步计划里一步只做一件事。 */
   let proposedThisStep = 0
 
@@ -196,8 +207,30 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
       proposedThisStep = 0
       gatedThisStep = planGate
       onEvent({ type: 'step', index: stepIndex, max: MAX_STEPS })
+
+      // 第一步只做路由：小提示 + route 工具，不思考，不显示正文。
+      if (!routed) {
+        return oneStep(
+          request,
+          {
+            system: buildRoutingPrompt(request.document),
+            turns,
+            canEdit: false,
+            suppressText: true,
+            tools: [routeSpec()],
+            serverTools: [],
+            extraBody: noThinkingFor(request.provider) ?? undefined,
+          },
+          onEvent,
+          () => cancelled,
+          (handle) => {
+            inflight = handle
+          },
+        )
+      }
+
       const planning = planGate
-      const focus = planning ? PLANNING_GATE : planFocus(env.plan)
+      const focus = planning ? '' : planFocus(env.plan)
       const systemForStep = planning
         ? buildPlanningPrompt(request.document)
         : focus
@@ -205,23 +238,36 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
           : system
       return oneStep(
         request,
-        systemForStep,
-        turns,
-        env.canEdit,
+        {
+          system: systemForStep,
+          turns,
+          canEdit: env.canEdit,
+          suppressText: planning,
+          planningOnly: planning,
+          planningFast: planning && planningFast,
+          serverTools: request.serverTools,
+          extraBody: request.extraBody,
+        },
         onEvent,
         () => cancelled,
         (handle) => {
           inflight = handle
         },
-        planning,
-        planning,
       )
     },
     executeTool: async (call) => {
       const before = env.proposals.length
       const planBefore = env.plan.revision
       let output: ToolOutput
-      if (gatedThisStep && call.name !== 'update_plan') {
+      if (!routed && call.name === ROUTE_TOOL) {
+        const decision = parseRouteArguments(call.arguments)
+        routeMode = decision?.mode ?? (needsPlan(request.message) ? 'plan' : 'direct')
+        routed = true
+        planGate = routeMode !== 'direct'
+        planningFast = routeMode === 'plan_fast'
+        onEvent({ type: 'route', mode: routeMode, reason: decision?.reason ?? '' })
+        output = { text: `Route: ${routeMode}.`, settled: false }
+      } else if (gatedThisStep && call.name !== 'update_plan') {
         output = {
           text:
             'Not run: this request has several parts. Call update_plan first, with one step per part; the work starts in the next step.',
@@ -266,9 +312,9 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
       return output
     },
     howToRun,
-    planRequired: () => mustPlan && env.plan.items.length === 0,
+    planRequired: () => routed && planGate && env.plan.items.length === 0,
     unfinished: () =>
-      planUnfinished(env.plan) || (mustPlan && env.plan.items.length === 0),
+      planUnfinished(env.plan) || (routed && planGate && env.plan.items.length === 0),
     onEvent: (event: LoopEvent) => {
       // 工具调用在流式阶段就报过了（见 oneStep 的 onToolStart），
       // 这里再报一次会让轨迹里出现两个同样的工具。
@@ -295,40 +341,56 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
   return { cancel: cancelAll, dispose: cancelAll }
 }
 
+/** 一步请求要带的东西：路由步、计划步、正常步各给各的。 */
+interface OneStepOptions {
+  system: string
+  turns: AgentTurn[]
+  canEdit: boolean
+  /** 模型写的正文先别显示（计划门 / 路由步）。 */
+  suppressText?: boolean
+  /** 计划步：只给 update_plan，不带联网。 */
+  planningOnly?: boolean
+  /** 计划可以快速出：计划步关掉思考（支持的厂商）。 */
+  planningFast?: boolean
+  /** 直接指定工具表；不给就用 `toolSpecs(canEdit)`。 */
+  tools?: ToolSpec[]
+  serverTools?: unknown[]
+  extraBody?: Record<string, unknown>
+}
+
 /** 一步：一次模型请求，把流翻译成 `StepResult` 交给循环。 */
 function oneStep(
   request: ChatRequest,
-  system: string,
-  turns: AgentTurn[],
-  canEdit: boolean,
+  options: OneStepOptions,
   onEvent: (event: ChatEvent) => void,
   isCancelled: () => boolean,
   track: (handle: AIStepHandle) => void,
-  /** 计划门那一步：模型写的正文是要被拒掉的答案，别先显示出来。 */
-  suppressText = false,
-  /** 计划步只给 update_plan，别的工具连描述都不发。 */
-  planningOnly = false,
 ): Promise<StepResult> {
   return new Promise<StepResult>((resolve, reject) => {
     if (isCancelled()) {
       reject(new Error('cancelled'))
       return
     }
-    const specs = toolSpecs(canEdit)
+    const { system, turns } = options
+    const specs = options.tools ?? toolSpecs(options.canEdit)
     // 计划步只做计划：关掉思考（支持的厂商），也不带联网 —— 先看清要做
     // 哪几件事，别在这一步就去搜资料。
-    const extraBody = planningOnly
-      ? (noThinkingFor(request.provider) ?? undefined)
-      : request.extraBody
+    const extraBody = options.planningOnly
+      ? options.planningFast
+        ? (noThinkingFor(request.provider) ?? undefined)
+        : undefined
+      : options.extraBody
     const payload: AIStepRequest = {
       provider: request.provider,
       apiFormat: request.apiFormat,
       model: request.model,
       baseUrl: request.baseUrl,
       turns,
-      tools: planningOnly ? specs.filter((spec) => spec.name === 'update_plan') : specs,
+      tools: options.planningOnly
+        ? specs.filter((spec) => spec.name === 'update_plan')
+        : specs,
       system,
-      serverTools: planningOnly ? [] : request.serverTools,
+      serverTools: options.planningOnly ? [] : options.serverTools,
       extraBody,
     }
     const transport = request.transport ?? defaultTransport
@@ -338,7 +400,7 @@ function oneStep(
     const lengths = new Map<number, number>()
     const handle = transport(payload, {
       onChunk: (chunk) => {
-        if (isCancelled() || suppressText) return
+        if (isCancelled() || options.suppressText) return
         onEvent({ type: 'stepText', text: chunk })
       },
       onThinking: (chunk) => {

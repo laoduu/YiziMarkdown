@@ -794,6 +794,7 @@ export const nl = {
     planProgress: '{done}/{total}',
     webSearch: 'Web',
     webSearchHint: 'De ingebouwde webzoekopdracht van de provider gebruiken voor actuele feiten',
+    toolRoute: 'Aanpak bepalen',
   },
   dialog: {
     insertLink: 'Link invoegen',

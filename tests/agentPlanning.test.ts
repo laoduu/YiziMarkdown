@@ -269,7 +269,7 @@ test('计划步只发 update_plan 和短提纲，不带完整系统提示', asyn
   assert.match(payloads[1].system ?? '', /Using the tools/)
 })
 
-test('MiMo 的计划步关掉思考，执行步恢复默认', async () => {
+test('不走路由时计划步不强制关思考，但仍不带联网', async () => {
   const payloads: Parameters<StepTransport>[0][] = []
   const transport: StepTransport = (payload, callbacks) => {
     payloads.push(payload)
@@ -306,10 +306,9 @@ test('MiMo 的计划步关掉思考，执行步恢复默认', async () => {
   )
   await settled(events)
 
-  assert.deepEqual(payloads[0].extraBody?.thinking, { type: 'disabled' })
+  assert.equal(payloads[0].extraBody?.thinking, undefined, '没有路由决定就不擅自关思考')
   assert.equal(payloads[0].extraBody?.enable_search, undefined, '计划步不该带联网')
   assert.equal(payloads[0].serverTools?.length, 0, '计划步不该带服务端搜索工具')
-  assert.equal(payloads[1].extraBody?.thinking, undefined, '执行步不该继续关思考')
   assert.equal(payloads[1].extraBody?.enable_search, true, '执行步恢复联网')
   assert.equal(payloads[1].serverTools?.length, 1, '执行步恢复服务端搜索工具')
 })

@@ -127,6 +127,7 @@ export function applyTo(message: ChatMessage, event: ChatEvent): ChatMessage {
     case 'plan':
       return { ...message, plan: event.steps }
 
+    case 'route':
     case 'forgot':
     case 'done':
     case 'error':
@@ -190,6 +191,7 @@ export function toolTextKey(name: string): string {
   if (name === 'search_document') return 'ai.toolSearch'
   if (name === 'propose_edit') return 'ai.toolEdit'
   if (name === 'update_plan') return 'ai.toolPlan'
+  if (name === 'route') return 'ai.toolRoute'
   return 'ai.toolOther'
 }
 

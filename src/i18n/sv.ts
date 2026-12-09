@@ -794,6 +794,7 @@ export const sv = {
     planProgress: '{done}/{total}',
     webSearch: 'Webb',
     webSearchHint: 'Använd leverantörens inbyggda webbsökning för aktuella fakta',
+    toolRoute: 'Bestämmer tillvägagångssätt',
   },
   dialog: {
     insertLink: 'Infoga länk',

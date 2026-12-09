@@ -214,6 +214,7 @@ async function main() {
       message,
       mode: 'edit',
       uiLanguage: 'zh-CN',
+      router: true,
       serverTools: search?.serverTools,
       extraBody: search?.extraBody,
       transport: fetchTransport(provider),
@@ -247,6 +248,9 @@ async function main() {
                 )
                 .join(' | '),
           )
+          break
+        case 'route':
+          console.log(`\n[${at}s] 路由：${event.mode}${event.reason ? ` — ${event.reason}` : ''}`)
           break
         case 'proposal':
           console.log(`[${at}s] ★ 提议：${event.edit.block} ${event.edit.status}`)

@@ -794,6 +794,7 @@ export const pt = {
     planProgress: '{done}/{total}',
     webSearch: 'Web',
     webSearchHint: 'Usar a pesquisa na web integrada do provedor para fatos atuais',
+    toolRoute: 'Decidindo a abordagem',
   },
   dialog: {
     insertLink: 'Inserir link',

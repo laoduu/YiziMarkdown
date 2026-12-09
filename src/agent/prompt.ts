@@ -69,7 +69,13 @@ export function buildPlanningPrompt(document: DocContext): string {
       return `${index + 1}. ${block.kind}: ${first}`
     })
     .join('\n')
-  return `You are a writing assistant. The user's request has several parts. Your only job in this step is to call update_plan with 3-6 concrete steps, one per part, in order. Do not read or edit the document, and do not write an answer in this step. Write the step titles in the language of the user's message.
+  return `You are a writing assistant. The user's request has several parts. Your only job in this step is to call update_plan with 3-6 concrete steps, in order. Do not read or edit the document, and do not write an answer in this step. Write the step titles in the language of the user's message.
+
+How to split:
+- One step per section or bounded passage from the outline — NOT one step per category ("all dates", "all names", "all quotes") across the whole article.
+- Never use "read the whole document" as a step: the outline is already here, and the execution step should read only its own section.
+- Each title must name the section it covers and be finishable in one pass; a step like "verify everything" will be rejected.
+- The last step may be a summary.
 
 ${outline ? `Document outline:\n${outline}\n\n` : ''}Call update_plan now.`
 }

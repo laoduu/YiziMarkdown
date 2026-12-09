@@ -794,6 +794,7 @@ export const es = {
     planProgress: '{done}/{total}',
     webSearch: 'Web',
     webSearchHint: 'Usar la búsqueda web integrada del proveedor para datos actuales',
+    toolRoute: 'Decidiendo el enfoque',
   },
   cloud: {
     loading: 'Cargando…',
