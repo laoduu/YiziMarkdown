@@ -99,6 +99,26 @@ test('用户主动取消不算错误：留空、不标红', () => {
   assert.equal(s.get()[1].error, undefined)
 })
 
+// ------------------------------------------------------------------ 列表被清空
+
+test('面板被清空后收尾不崩、也不复活旧消息', () => {
+  // 用户在请求中途点了「清空」：之后 done/error 仍会到达。
+  const s = store([])
+  const t = (key: string) => key
+  finishReply((update) => s.set(update), '迟到的完整文本')
+  assert.deepEqual(s.get(), [], '清空就是清空，不该被迟到的收尾写回来')
+
+  finishError((update) => s.set(update), s.set, 'network error', t)
+  assert.deepEqual(s.get(), [])
+})
+
+test('面板被清空后追加片段不崩', () => {
+  const s = store([])
+  appendToReply(s.set, '迟到的片段')
+  appendThinking(s.set, '迟到的思考')
+  assert.deepEqual(s.get(), [])
+})
+
 // ------------------------------------------------------------------ 工具名
 
 test('工具在界面上有用户能读的名字', () => {

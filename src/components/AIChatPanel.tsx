@@ -326,8 +326,12 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
     if (el) requestAnimationFrame(() => { el.scrollTop = el.scrollHeight })
   }, [messages, streamingId])
 
-  // 清空消息
+  // 清空消息：先停掉正在跑的流，否则「停止」按钮会留下来。
   const handleClear = () => {
+    streamHandleRef.current?.dispose()
+    streamHandleRef.current = null
+    setStreamingId(null)
+    setToolNote(null)
     setMessages([])
     setCopiedIndex(null)
     setFromSelection(false)

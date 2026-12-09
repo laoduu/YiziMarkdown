@@ -1,0 +1,275 @@
+/**
+ * `runChat` 的接线：工具循环、提议事件、取消。
+ *
+ * 用假的 transport 驱动 —— 不碰网络、不碰 Tauri。这一步要锁住的是：
+ * **取消一定能换来一次收尾事件**（否则面板的「停止」按钮永远下不去）。
+ */
+
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { runChat, type ChatEvent, type ChatRequest, type StepTransport } from '../src/agent/chat.ts'
+import { documentOfMarkdown } from '../src/agent/tools/document.ts'
+import type { StepResult } from '../src/agent/types.ts'
+
+const DOC = documentOfMarkdown('# 标题\n\n第一句。第二句。第三句。')
+
+/** 造一次请求，transport 由测试给。 */
+function request(transport: StepTransport, overrides: Partial<ChatRequest> = {}): ChatRequest {
+  return {
+    provider: 'fake',
+    model: 'fake',
+    document: DOC,
+    history: [],
+    message: '把第二句改短',
+    mode: 'edit',
+    uiLanguage: 'zh',
+    transport,
+    ...overrides,
+  }
+}
+
+/** 一个立刻答复的 transport。 */
+function replying(step: StepResult): StepTransport {
+  return (_payload, callbacks) => {
+    queueMicrotask(() => callbacks.onStep(step))
+    return { requestId: 'x', cancel: () => {}, dispose: () => {} }
+  }
+}
+
+/** 等到事件里出现 `done` 或 `error`，或超时。 */
+function settled(events: ChatEvent[], ms = 2000): Promise<ChatEvent[]> {
+  return new Promise((resolve, reject) => {
+    const started = Date.now()
+    const tick = () => {
+      if (events.some((event) => event.type === 'done' || event.type === 'error')) {
+        resolve(events)
+        return
+      }
+      if (Date.now() - started > ms) {
+        reject(new Error(`no settling event; got ${events.map((e) => e.type).join(',')}`))
+        return
+      }
+      setTimeout(tick, 10)
+    }
+    tick()
+  })
+}
+
+// ------------------------------------------------------------------ 收尾
+
+test('一次答复结束会报 done，带回复文本', async () => {
+  const events: ChatEvent[] = []
+  runChat(request(replying({ kind: 'done', text: '改好了。' })), (event) => events.push(event))
+  await settled(events)
+
+  const done = events.find((event) => event.type === 'done')
+  assert.ok(done && done.type === 'done')
+  assert.equal(done.type === 'done' ? done.reply : '', '改好了。')
+})
+
+test('传输报错时会报 error，循环停下', async () => {
+  const events: ChatEvent[] = []
+  const failing: StepTransport = (_payload, callbacks) => {
+    queueMicrotask(() => callbacks.onError('boom'))
+    return { requestId: 'x', cancel: () => {}, dispose: () => {} }
+  }
+  runChat(request(failing), (event) => events.push(event))
+  await settled(events)
+
+  const error = events.find((event) => event.type === 'error')
+  assert.ok(error && error.type === 'error')
+  assert.equal(error.type === 'error' ? error.message : '', 'boom')
+})
+
+// ------------------------------------------------------------------ 取消
+
+test('取消一定报一次 cancelled，不会让界面永远转圈', async () => {
+  // 这个 transport 永不回应 —— 就像模型卡住了。
+  const hang: StepTransport = () => ({
+    requestId: 'x',
+    cancel: () => {},
+    dispose: () => {},
+  })
+  const events: ChatEvent[] = []
+  const handle = runChat(request(hang), (event) => events.push(event))
+
+  // 让循环跑到「等 transport」这一步再取消。
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  handle.cancel()
+  await settled(events)
+
+  const last = events[events.length - 1]
+  assert.equal(last.type, 'error')
+  assert.equal(last.type === 'error' ? last.message : '', 'cancelled')
+})
+
+test('取消只报一次，重复取消不会重复收尾', async () => {
+  const hang: StepTransport = () => ({
+    requestId: 'x',
+    cancel: () => {},
+    dispose: () => {},
+  })
+  const events: ChatEvent[] = []
+  const handle = runChat(request(hang), (event) => events.push(event))
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  handle.cancel()
+  handle.cancel()
+  handle.dispose()
+  await settled(events)
+  await new Promise((resolve) => setTimeout(resolve, 30))
+
+  assert.equal(
+    events.filter((event) => event.type === 'error' || event.type === 'done').length,
+    1,
+    `收尾事件该只有一个，实际 ${events.filter((e) => e.type === 'done' || e.type === 'error').length}`,
+  )
+})
+
+test('取消会停掉 transport，不只是置个标志', async () => {
+  let stopped = false
+  const hang: StepTransport = () => ({
+    requestId: 'x',
+    cancel: () => {
+      stopped = true
+    },
+    dispose: () => {
+      stopped = true
+    },
+  })
+  const events: ChatEvent[] = []
+  const handle = runChat(request(hang), (event) => events.push(event))
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  handle.cancel()
+  await settled(events)
+
+  assert.ok(stopped, 'transport 该被停掉，否则监听与计时器会留到超时')
+})
+
+test('已经答完之后再取消，不会多报一个 error', async () => {
+  const events: ChatEvent[] = []
+  const handle = runChat(
+    request(replying({ kind: 'done', text: '答完了。' })),
+    (event) => events.push(event),
+  )
+  await settled(events)
+  handle.cancel()
+  await new Promise((resolve) => setTimeout(resolve, 30))
+
+  assert.equal(
+    events.filter((event) => event.type === 'error' || event.type === 'done').length,
+    1,
+  )
+})
+
+// ------------------------------------------------------------------ 工具与提议
+
+test('模型调 propose_edit 时会报 toolStart、toolResult 和 proposal', async () => {
+  const blockId = DOC.blocks[1].id
+  let call = 0
+  // 第一步提议改第二句；第二步什么也不做，直接答复。
+  const scripted: StepTransport = (_payload, callbacks) => {
+    if (call++ === 0) {
+      queueMicrotask(() =>
+        callbacks.onStep({
+          kind: 'toolCalls',
+          turns: [
+            {
+              kind: 'toolCall',
+              callId: 'c1',
+              name: 'propose_edit',
+              arguments: JSON.stringify({
+                edits: [
+                  {
+                    action: 'replace',
+                    block: blockId,
+                    sentences: [{ id: `${blockId}.2`, text: '短的第二句。' }],
+                  },
+                ],
+              }),
+            },
+            { kind: 'assistant', text: '把第二句改短了。' },
+          ],
+        }),
+      )
+    } else {
+      queueMicrotask(() => callbacks.onStep({ kind: 'done', text: '' }))
+    }
+    return { requestId: 'x', cancel: () => {}, dispose: () => {} }
+  }
+
+  const events: ChatEvent[] = []
+  runChat(request(scripted), (event) => events.push(event))
+  await settled(events)
+
+  const kinds = events.map((event) => event.type)
+  assert.ok(kinds.includes('toolStart'), `缺 toolStart：${kinds.join(',')}`)
+  assert.ok(kinds.includes('toolResult'), `缺 toolResult：${kinds.join(',')}`)
+
+  const proposal = events.find((event) => event.type === 'proposal')
+  assert.ok(proposal, `缺 proposal：${kinds.join(',')}`)
+  if (proposal?.type === 'proposal') {
+    assert.equal(proposal.edit.status, 'pending')
+    assert.equal(proposal.edit.reason, undefined)
+    assert.ok(proposal.edit.hunks.some((hunk) => hunk.kind === 'change'))
+  }
+})
+
+test('只读模式下调 propose_edit 会被工具拒绝，不产生提议', async () => {
+  const blockId = DOC.blocks[1].id
+  let call = 0
+  const scripted: StepTransport = (_payload, callbacks) => {
+    if (call++ === 0) {
+      queueMicrotask(() =>
+        callbacks.onStep({
+          kind: 'toolCalls',
+          turns: [
+            {
+              kind: 'toolCall',
+              callId: 'c1',
+              name: 'propose_edit',
+              arguments: JSON.stringify({
+                edits: [{ action: 'replace', block: blockId, text: '新内容。' }],
+              }),
+            },
+            { kind: 'assistant', text: '这里不能改。' },
+          ],
+        }),
+      )
+    } else {
+      queueMicrotask(() => callbacks.onStep({ kind: 'done', text: '' }))
+    }
+    return { requestId: 'x', cancel: () => {}, dispose: () => {} }
+  }
+
+  const events: ChatEvent[] = []
+  runChat(request(scripted, { mode: 'ask' }), (event) => events.push(event))
+  await settled(events)
+
+  assert.ok(
+    !events.some((event) => event.type === 'proposal'),
+    '只读模式不该产出提议',
+  )
+  const result = events.find((event) => event.type === 'toolResult')
+  assert.equal(result?.type === 'toolResult' ? result.refused : undefined, true)
+})
+
+test('流式文本会按到达顺序报出来', async () => {
+  const streamy: StepTransport = (_payload, callbacks) => {
+    queueMicrotask(() => {
+      callbacks.onChunk('一')
+      callbacks.onChunk('二')
+      callbacks.onChunk('三')
+      callbacks.onStep({ kind: 'done', text: '一二三' })
+    })
+    return { requestId: 'x', cancel: () => {}, dispose: () => {} }
+  }
+  const events: ChatEvent[] = []
+  runChat(request(streamy), (event) => events.push(event))
+  await settled(events)
+
+  const text = events
+    .filter((event) => event.type === 'text')
+    .map((event) => (event.type === 'text' ? event.text : ''))
+    .join('')
+  assert.equal(text, '一二三')
+})

@@ -44,14 +44,16 @@ export function appendThinking(setMessages: SetMessages, chunk: string): void {
 /** 收尾函数：清掉流状态并写最终内容。 */
 export type Finish = (update: (previous: ChatMessage[]) => ChatMessage[]) => void
 
-/** 一次请求结束：以最终文本为准，自愈个别片段丢失导致的截断。 */
+/** 一次请求结束：以最终文本为准，自愈个别片段丢失导致的截断。
+ *
+ *  消息列表可能已经被清空（用户在请求中途点了「清空」）——
+ *  那时没有一条助手消息可写，什么都不做。 */
 export function finishReply(finish: Finish, fullText: string): void {
   finish((previous) => {
+    const last = previous[previous.length - 1]
+    if (!last || last.role !== 'assistant') return previous
     const next = [...previous]
-    const last = next[next.length - 1]
-    if (last && last.role === 'assistant') {
-      next[next.length - 1] = { ...last, content: fullText }
-    }
+    next[next.length - 1] = { ...last, content: fullText }
     return next
   })
 }
@@ -67,6 +69,9 @@ export function finishError(
 ): void {
   void setMessages
   finish((previous) => {
+    const last = previous[previous.length - 1]
+    // 列表已被清空：没有可写的地方，保持清空。
+    if (!last || last.role !== 'assistant') return previous
     const next = [...previous]
     next[next.length - 1] = {
       role: 'assistant',

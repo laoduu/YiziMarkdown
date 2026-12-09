@@ -13,7 +13,7 @@ import type { DocContext } from './tools/context.ts'
 import { executeTool, howToRun, newToolEnv, toolSpecs } from './tools/index.ts'
 import type { Proposal } from './tools/edit.ts'
 import { pendingFrom, type PendingEdit } from './review/pending-edit.ts'
-import { startAIStep, type AIStepHandle, type AIStepRequest } from '../lib/aiStream.ts'
+import type { AIStepHandle, AIStepRequest } from '../lib/aiStream.ts'
 
 /** 一次请求要什么。 */
 export interface ChatRequest {
@@ -33,7 +33,25 @@ export interface ChatRequest {
   uiLanguage: string
   /** 用户的系统提示与技能提示：都影响这次请求的写法，一起进 system。 */
   instructions?: string
+  /** 一次模型步骤的传输实现。
+   *
+   *  默认走 `ai_step`（Tauri）。测试里换成一个假的，就能在没有网络、
+   *  没有 Tauri 的环境里验证循环、取消与提议事件。 */
+  transport?: StepTransport
 }
+
+/** 一次模型步骤的传输：给定请求，把流翻译成一个 `StepResult`。
+ *
+ *  `track` 用来把句柄交给调用方，取消时才能把底层流也停掉。 */
+export type StepTransport = (
+  request: AIStepRequest,
+  callbacks: {
+    onChunk: (text: string) => void
+    onThinking: (text: string) => void
+    onStep: (step: StepResult) => void
+    onError: (message: string) => void
+  },
+) => AIStepHandle
 
 /** 请求过程中交给 UI 的事件。 */
 export type ChatEvent =
@@ -65,13 +83,27 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
   const extra = request.instructions?.trim()
   const system = extra ? `${base}\n\n${extra}` : base
   let cancelled = false
+  /** 这次请求是否已经报过收尾（done / error）。 */
+  let settled = false
   /** 当前这一步的流：取消时要把它也放掉，否则监听与计时器会留到超时。 */
   let inflight: AIStepHandle | null = null
 
+  /** 报一次收尾，且只报一次。 */
+  const settle = (event: Extract<ChatEvent, { type: 'done' | 'error' }>) => {
+    if (settled) return
+    settled = true
+    inflight = null
+    onEvent(event)
+  }
+
   const cancelAll = () => {
+    if (cancelled) return
     cancelled = true
     inflight?.dispose()
     inflight = null
+    // **必须**报一次收尾：面板靠 done/error 清掉「停止」按钮。
+    // 之前这里只置了标志，面板永远等不到收尾，按钮一直是「停止」。
+    settle({ type: 'error', message: 'cancelled' })
   }
 
   const loop = runAgentLoop({
@@ -81,8 +113,7 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
     step: (turns) =>
       oneStep(request, system, turns, env.canEdit, onEvent, () => cancelled, (handle) => {
         inflight = handle
-      }),
-    executeTool: async (call) => {
+      }),    executeTool: async (call) => {
       const before = env.proposals.length
       const output = executeTool(env, call)
       onEvent({
@@ -112,9 +143,8 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
   void loop
     .then((turns) => {
       if (cancelled) return
-      inflight = null
       const reply = [...turns].reverse().find((turn) => turn.kind === 'assistant')
-      onEvent({
+      settle({
         type: 'done',
         turns,
         reply: reply?.kind === 'assistant' ? reply.text : '',
@@ -122,14 +152,13 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
     })
     .catch((error: unknown) => {
       if (cancelled) return
-      inflight = null
-      onEvent({ type: 'error', message: error instanceof Error ? error.message : String(error) })
+      settle({ type: 'error', message: error instanceof Error ? error.message : String(error) })
     })
 
   return { cancel: cancelAll, dispose: cancelAll }
 }
 
-/** 一步：一次 HTTP 请求，把流翻译成 `StepResult` 交给循环。 */
+/** 一步：一次模型请求，把流翻译成 `StepResult` 交给循环。 */
 function oneStep(
   request: ChatRequest,
   system: string,
@@ -153,8 +182,9 @@ function oneStep(
       tools: toolSpecs(canEdit),
       system,
     }
+    const transport = request.transport ?? defaultTransport
     let done = false
-    void startAIStep(payload, {
+    const handle = transport(payload, {
       onChunk: (chunk) => {
         if (isCancelled()) return
         onEvent({ type: 'text', text: chunk })
@@ -173,8 +203,68 @@ function oneStep(
         done = true
         reject(new Error(message))
       },
-    }).then(track)
+    })
+    track(handle)
   })
+}
+
+/** 默认的传输：`ai_step`，经 Tauri 事件流式回来。
+ *
+ *  `startAIStep` 是异步的（要先注册事件监听），但它返回的句柄是同步
+ *  就能拿到的一个对象 —— 里面有 `cancel` / `dispose`。所以这里不需要
+ *  再包一层「等句柄到手」的逻辑。 */
+const defaultTransport: StepTransport = (payload, callbacks) =>
+  startAIStepSync(payload, callbacks)
+
+/** 把异步的 `startAIStep` 包成同步返回句柄。
+ *
+ *  返回的句柄先占位：真正的取消在 `startAIStep` 拿到之前发生的话，
+ *  记录下来，拿到之后立刻执行。
+ *
+ *  `aiStream` 是懒加载的：它引 `@tauri-apps/api`，而 `node --test` 加载
+ *  不了。测试注入自己的 transport 时不该被这个 import 拖住。 */
+function startAIStepSync(
+  payload: AIStepRequest,
+  callbacks: Parameters<StepTransport>[1],
+): AIStepHandle {
+  let real: AIStepHandle | null = null
+  let pending: 'cancel' | 'dispose' | null = null
+
+  const flush = () => {
+    if (!real || !pending) return
+    if (pending === 'cancel') real.cancel()
+    else real.dispose()
+    pending = null
+  }
+
+  void import('../lib/aiStream.ts')
+    .then(({ startAIStep }) =>
+      startAIStep(payload, {
+        onChunk: callbacks.onChunk,
+        onThinking: callbacks.onThinking,
+        onStep: callbacks.onStep,
+        onError: callbacks.onError,
+      }),
+    )
+    .then((created) => {
+      real = created
+      flush()
+    })
+    .catch((error: unknown) => {
+      callbacks.onError(error instanceof Error ? error.message : String(error))
+    })
+
+  return {
+    requestId: '',
+    cancel: () => {
+      pending = 'cancel'
+      flush()
+    },
+    dispose: () => {
+      pending = 'dispose'
+      flush()
+    },
+  }
 }
 
 /** 从工具环境里取出这次请求产出的提议，转成待决定项。
