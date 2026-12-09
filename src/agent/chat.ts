@@ -7,11 +7,12 @@
  */
 
 import { runAgentLoop } from './loop.ts'
-import type { AgentTurn, LoopEvent, StepResult } from './types.ts'
+import type { AgentTurn, LoopEvent, StepResult, ToolOutput } from './types.ts'
 import { buildSystemPrompt, MODES, type AgentMode } from './prompt.ts'
+import { needsPlan } from './planning.ts'
 import type { DocContext } from './tools/context.ts'
 import { executeTool, howToRun, newToolEnv, toolSpecs } from './tools/index.ts'
-import { planUnfinished, type PlanItem } from './tools/plan.ts'
+import { nextPlanItem, planUnfinished, type PlanItem, type PlanState } from './tools/plan.ts'
 import type { Proposal } from './tools/edit.ts'
 import { pendingFrom, type PendingEdit } from './review/pending-edit.ts'
 import { fitHistory, roomOfWindow, windowFor } from './room.ts'
@@ -100,6 +101,18 @@ export interface ChatHandle {
  *  那对用户来说就是「卡死」。到这里就收尾并说清楚。 */
 const REQUEST_DEADLINE_MS = 10 * 60_000
 
+/** 第一次请求多件事时的门：只许出计划，不许顺手做事。 */
+const PLANNING_GATE =
+  '[Planning gate: this request has several parts. Call update_plan first, with one step per part, and call nothing else in this step. The work starts in the next step.]'
+
+/** 当前计划步骤的提示：让模型只做这一项，别把后面的也一起做掉。 */
+function planFocus(plan: PlanState): string {
+  if (plan.items.length <= 1) return ''
+  const next = nextPlanItem(plan)
+  if (!next) return ''
+  return `[Current plan step: "${next.title}". Work on only this step now. Do not start later steps until you call update_plan to mark this one done and the next in progress.]`
+}
+
 /** 跑一次。`onEvent` 会被调很多次；返回的句柄用来取消。 */
 export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => void): ChatHandle {
   const env = newToolEnv(request.document, MODES[request.mode].canEdit)
@@ -162,6 +175,14 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
   const MAX_STEPS = 20
   /** 走到第几步了：界面用它告诉用户「还在跑，第 2 步」。 */
   let stepIndex = 0
+  /** 这句话是不是多件事：多件事必须先出计划，不能边想边做。 */
+  const mustPlan = needsPlan(request.message)
+  /** 还没出计划：这一轮只允许 update_plan，别的工作等下一步。 */
+  let planGate = mustPlan
+  /** 当前这一步开始时是否还在「只能计划」的门里。 */
+  let gatedThisStep = planGate
+  /** 当前这一步已经提交了几条 propose_edit：多步计划里一步只做一件事。 */
+  let proposedThisStep = 0
 
   const loop = runAgentLoop({
     history: [...fitted.history],
@@ -169,15 +190,50 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
     maxSteps: MAX_STEPS,
     step: (turns) => {
       stepIndex++
+      proposedThisStep = 0
+      gatedThisStep = planGate
       onEvent({ type: 'step', index: stepIndex, max: MAX_STEPS })
-      return oneStep(request, system, turns, env.canEdit, onEvent, () => cancelled, (handle) => {
-        inflight = handle
-      })
+      const focus = planGate ? PLANNING_GATE : planFocus(env.plan)
+      return oneStep(
+        request,
+        focus ? `${system}\n\n${focus}` : system,
+        turns,
+        env.canEdit,
+        onEvent,
+        () => cancelled,
+        (handle) => {
+          inflight = handle
+        },
+        planGate,
+      )
     },
     executeTool: async (call) => {
       const before = env.proposals.length
       const planBefore = env.plan.revision
-      const output = executeTool(env, call)
+      let output: ToolOutput
+      if (gatedThisStep && call.name !== 'update_plan') {
+        output = {
+          text:
+            'Not run: this request has several parts. Call update_plan first, with one step per part; the work starts in the next step.',
+          settled: false,
+          refused: true,
+        }
+      } else if (
+        call.name === 'propose_edit' &&
+        env.plan.items.length > 1 &&
+        proposedThisStep >= 1
+      ) {
+        output = {
+          text:
+            'Not run: one plan step at a time. Finish the current step, call update_plan, then propose the next passage.',
+          settled: false,
+          refused: true,
+        }
+      } else {
+        output = executeTool(env, call)
+      }
+      if (call.name === 'propose_edit' && output.refused !== true) proposedThisStep++
+      if (call.name === 'update_plan' && env.plan.items.length > 0) planGate = false
       onEvent({
         type: 'toolResult',
         name: call.name,
@@ -200,7 +256,9 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
       return output
     },
     howToRun,
-    unfinished: () => planUnfinished(env.plan),
+    planRequired: () => mustPlan && env.plan.items.length === 0,
+    unfinished: () =>
+      planUnfinished(env.plan) || (mustPlan && env.plan.items.length === 0),
     onEvent: (event: LoopEvent) => {
       // 工具调用在流式阶段就报过了（见 oneStep 的 onToolStart），
       // 这里再报一次会让轨迹里出现两个同样的工具。
@@ -236,6 +294,8 @@ function oneStep(
   onEvent: (event: ChatEvent) => void,
   isCancelled: () => boolean,
   track: (handle: AIStepHandle) => void,
+  /** 计划门那一步：模型写的正文是要被拒掉的答案，别先显示出来。 */
+  suppressText = false,
 ): Promise<StepResult> {
   return new Promise<StepResult>((resolve, reject) => {
     if (isCancelled()) {
@@ -260,7 +320,7 @@ function oneStep(
     const lengths = new Map<number, number>()
     const handle = transport(payload, {
       onChunk: (chunk) => {
-        if (isCancelled()) return
+        if (isCancelled() || suppressText) return
         onEvent({ type: 'text', text: chunk })
       },
       onThinking: (chunk) => {

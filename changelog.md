@@ -875,6 +875,42 @@ edit 1 uses r3y1; edit 2 uses 7e94.2 etc. Not duplicates.
 细节与 Anthropic 的限制写在 `AGENT-PLAN.md` 的「联网：按 provider 接
 原生搜索」。
 
+### 多件事必须先计划：计划门与逐项执行（2026-12-09）
+
+**用户的问题**
+> 需要核实多个问题或者执行多个操作的时候，还是在一整个思维链里，没有分拆
+> 任务、规划任务、一个一个执行。
+
+上一轮只加了 `update_plan` 工具和提示词，**没有强制**。真机复现：问两个
+问题，MiMo 在第一步就把两个答案都写完了，`update_plan` 是第二步才补的，
+计划成了事后记录。
+
+**实现**
+- `src/agent/planning.ts`：`needsPlan(message)` 识别多件事 —— 两个以上问号、
+  两项以上列表、`分别/逐一/每段/先…再`、多个引号标题 + `都/分别`、
+  三个以上操作动词。单段改写不触发。
+- **计划门**（`chat.ts`）：
+  - 多件事的第一轮只允许 `update_plan`，任何别的工具都返回
+    `Not run: ... Call update_plan first`，这一轮不能顺手做事；
+  - 模型直接给出文字答案时，`loop.ts` 的 `planRequired` 会把这一步拒掉
+    （最多两次，防止死循环），并要求先出计划；
+  - 被拒掉的答案**不显示**：`oneStep` 在计划门期间不转发 `text` 事件；
+  - 计划产生后，每一步的系统提示带上
+    `[Current plan step: "…"]`，只做这一项；
+  - 多步计划里一步只允许提交**一条** `propose_edit`，第二条返回
+    `Not run: one plan step at a time`。
+- 思考内容自动滚动：`AgentTrace` 的 `Thinking` 在流式增长时
+  `scrollTop = scrollHeight`，新字不会跑到可视区外。
+
+**验证**
+- `node --test tests/agentPlanning.test.ts`：8 条通过（识别、计划门挡回
+  三个非计划工具、同一歩不能顺手改、一步只一条提议、直接回答被拒且正文
+  不显示、单段改写不被拦）。
+- 真机 MiMo：「分别把两段各改一句，先改第一段再改第二段」→ 第一轮只出
+  2 步计划；第二轮改第一段；第三轮更新计划并改第二段；第四轮收尾。
+  27 秒，两条提议，逐段出现。
+- `npm test`：1125 条全过；`tsc` / `check-i18n --strict` 通过。
+
 ## v0.4.7
 
 > **2026-12-06 发布**。用户向说明见 `docs/changelog/CHANGELOG-V0.4.7.md`。

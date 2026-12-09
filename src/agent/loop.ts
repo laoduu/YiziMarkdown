@@ -44,6 +44,10 @@ export interface LoopOptions {
   onEvent: (event: LoopEvent) => void
   /** Whether the user stopped the request. Checked before each step. */
   cancelled?: () => boolean
+  /** Whether a plan must exist before a final answer. While true, a text-only
+   *  step is rejected: the model is told to plan first, instead of answering
+   *  everything in one long chain. */
+  planRequired?: () => boolean
   /** Whether a visible plan still has open steps. When it does, a step that
    *  would otherwise end the request continues instead — a general agent
    *  finishes the plan, not just its current step. */
@@ -57,7 +61,11 @@ export interface LoopOptions {
  *  open steps. Appended to the last tool result so role alternation stays
  *  valid; a `done` step gets it as a user turn. */
 export const CONTINUE_PLAN =
-  '[The plan still has open steps. Continue now with the next one: do its work (read, search or propose as needed), then call update_plan marking it done and the next one in progress. Do not repeat work already done. Give your final reply only after every step is done.]'
+  '[The request has several parts and the plan still has open steps. If you have not made a plan yet, call update_plan first with one step per part. Otherwise continue now with the current step: do its work (read, search or propose as needed), then call update_plan marking it done and the next one in progress. Do not repeat work already done. Give your final reply only after every step is done.]'
+
+/** Told to the model when it answers before making the required plan. */
+export const PLAN_FIRST =
+  '[Do not answer yet. This request has several parts: call update_plan first, with one step per part, and do no other work in this step. The answer starts after the plan exists.]'
 
 /** Runs the tool-calling loop until the model gives a final answer or
  *  `maxSteps` is hit. Returns the new turns only - what the frontend adds to
@@ -78,6 +86,9 @@ export async function runAgentLoop(options: LoopOptions): Promise<AgentTurn[]> {
   const added: AgentTurn[] = [options.userTurn]
   turns.push(options.userTurn)
   let retried = false
+  /** How many text-only steps were rejected for skipping the plan. Capped so
+   *  a model that refuses to plan cannot loop for the whole budget. */
+  let planRejections = 0
 
   for (let stepIndex = 0; stepIndex < maxSteps; stepIndex++) {
     if (options.cancelled?.()) return added
@@ -94,6 +105,14 @@ export async function runAgentLoop(options: LoopOptions): Promise<AgentTurn[]> {
     }
 
     if (result.kind === 'done') {
+      // A multi-part request must not be answered in one long chain: reject
+      // the text-only step and make the model plan first. The streamed text
+      // is replaced by the final reply when the loop settles.
+      if (options.planRequired?.() && planRejections < 2) {
+        planRejections++
+        appendNudge(turns, PLAN_FIRST)
+        continue
+      }
       const turn: AgentTurn = { kind: 'assistant', text: result.text }
       turns.push(turn)
       added.push(turn)
@@ -259,4 +278,21 @@ export function budgetNote(remaining: number): string | null {
 function withNote(turn: AgentTurn, note: string): AgentTurn {
   if (turn.kind !== 'toolResult') return turn
   return { ...turn, output: `${turn.output}\n\n${note}` }
+}
+
+/** Put a nudge into the history without creating two user turns in a row:
+ *  merge it into the last user turn or tool result, else add one. */
+function appendNudge(turns: AgentTurn[], note: string): void {
+  const last = turns[turns.length - 1]
+  if (last?.kind === 'user') {
+    turns[turns.length - 1] = last.text.includes(note)
+      ? last
+      : { ...last, text: `${last.text}\n\n${note}` }
+    return
+  }
+  if (last?.kind === 'toolResult') {
+    turns[turns.length - 1] = withNote(last, note)
+    return
+  }
+  turns.push({ kind: 'user', text: note })
 }

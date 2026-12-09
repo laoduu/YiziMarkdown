@@ -5,6 +5,7 @@
  * 跑着的时候这行跟着更新，跑完了变成一句小结。
  */
 
+import { useEffect, useRef } from 'react'
 import { Check, ChevronRight, Circle, ListChecks, Loader2 } from 'lucide-react'
 import type { ChatStep, ToolRun } from '../agent/panel-steps.ts'
 import { stepActivity, toolTextKey } from '../agent/panel-steps.ts'
@@ -102,12 +103,13 @@ function Trace({
       </summary>
 
       <div className="space-y-1.5 border-t border-[var(--editor-border)] px-2 py-1.5">
-        {steps.map((step) => (
+        {steps.map((step, at) => (
           <div key={step.index} className="space-y-1">
             {step.thinking && (
-              <div className="max-h-48 overflow-y-auto whitespace-pre-wrap break-words text-[0.6875rem] leading-relaxed text-[var(--sidebar-text)] opacity-80">
-                {step.thinking}
-              </div>
+              <Thinking
+                text={step.thinking}
+                live={streaming && at === steps.length - 1}
+              />
             )}
             {step.tools.map((tool) => (
               <ToolRow key={`${step.index}:${tool.index ?? tool.name}`} tool={tool} t={t} />
@@ -116,6 +118,24 @@ function Trace({
         ))}
       </div>
     </details>
+  )
+}
+
+/** 思考内容：流式增长时自动滚到底部，否则新字会跑到可视区外面。 */
+function Thinking({ text, live }: { text: string; live: boolean }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!live) return
+    const el = ref.current
+    if (el) el.scrollTop = el.scrollHeight
+  }, [text, live])
+  return (
+    <div
+      ref={ref}
+      className="max-h-48 overflow-y-auto whitespace-pre-wrap break-words text-[0.6875rem] leading-relaxed text-[var(--sidebar-text)] opacity-80"
+    >
+      {text}
+    </div>
   )
 }
 
