@@ -600,15 +600,19 @@ tests/agentPendingCard.test.ts       10 条
 
 ---
 
-### 阶段 5 — 提示词与模式（1.5 天）
+### 阶段 5 — 提示词与模式（1.5 天）✅ 已完成
 
 **新建**
 
 ```
-src/agent/prompt.ts
+src/agent/prompt.ts          系统提示词与工具规则
+src/agent/chat.ts            runChat：唯一把循环、工具、传输、提议串起来的地方
+src/agent/panel-helpers.ts   面板要的几个纯函数（追加、收尾、工具名）
+src/agent/locale.ts          从 documentElement.lang 读界面语言
+tests/agentChat.test.ts      15 条
 ```
 
-从 `AIChatPanel.tsx:474` 的 `aiSystemPrompt` 迁移。**关键改写**：
+**关键改写（与所见即所得编辑器的差别）**
 
 ```diff
 - 用户在渲染后的文档里工作，看不到 Markdown：说"项目符号""加粗"，
@@ -617,47 +621,61 @@ src/agent/prompt.ts
 + 写出的 Markdown 要在源码里也读得通；描述改动时可以直接提语法。
 ```
 
-四条工具规则：
+**工具规则四条**
 
 ```
 1. 凡是落到文档里的内容必须走 propose_edit，不能只写在回复里。
-   "继续写" = 提议续写，不是叙述"我续写了"。
-
 2. 一次回复的所有编辑放进同一个 propose_edit 的 edits 数组。
-
-3. 改一个或连续几个块里的句子 → 一次 replace，用 block..last_block，
-   sentences 里只列变了的句子。没提到的句子保持原样，绝不重复。
-
-4. 引用位置只用 ID（[#k3f9]），不要用文本搜索。
+3. 改句子 → 一次 replace，用 block..last_block + sentences。
+4. 引用位置只用 ID，不要用文本搜索。
 ```
 
-**模式**：
+**模式**
 
 | 模式 | 工具集 | 场景 |
 | --- | --- | --- |
 | `ask` | read / search | 只能读；问问题、要反馈 |
 | `edit` | read / search + propose_edit | 可以提议修改 |
 
-内联 AI 固定 `edit`，工具只剩 `propose_edit`（锚定在选区）。
+`intentRules(canEdit)` 按能力生成措辞：**问答模式里不出现 `propose_edit`
+这个名字** —— 提一个它没有的工具，只会让模型去调它。
 
-**状态回写（容易漏，必须做）**：每次新请求，把历史里每个提议的最终状态注回它的 toolResult：
+**`runChat` 的分工**
 
-```
-Status: the user has NOT yet accepted or rejected this proposed edit.
-It is shown as a preview and is NOT in the document - do not assume it
-was applied, and don't anchor new edits to it.
-```
+- 一次请求 = `runAgentLoop` + `startAIStep`，每步一次 HTTP。
+- 工具产出的提议在 `executeTool` 之后**立刻**定位并发 `proposal` 事件 ——
+  不等整个请求结束，用户能看着它陆续出现。
+- 取消同时停掉循环与底层的流，否则监听与计时器留到 200 秒超时。
 
-不注入的话，模型以为上次改成了，然后锚定到不存在的文本上。
+**面板分两条路**
+
+- 有编辑器 → `runChat`，模式 `edit`，用户的系统提示与技能提示一起进 system。
+- 没有编辑器（首页、预览模式）→ 老的纯文本补全，不改文档，只回答。
 
 **验收**
 
-- [ ] "继续写"类指令 → 走 propose_edit，回复里不复述全文
-- [ ] "这段怎么样" 类提问 → 纯文本回复，不提议
-- [ ] 上一轮被拒绝的提议 → 下一轮模型知道它没落地
-- [ ] `ask` 模式下调 `propose_edit` → 工具不存在
+- [x] 编辑模式有 `propose_edit`，问答模式没有
+- [x] 提示词说明用户看得见 Markdown 源码
+- [x] 提示词带文档块 ID 与界面语言
+- [x] 空文档时不硬塞空的标注
+- [x] 工具运行时显示一行可读的提示，不出现下划线标识符
+- [x] 用户取消不算错误（留空、不标红）
+- [x] 收尾以最终文本为准，自愈流式片段丢失
 
----
+**状态回写（挪到阶段 8）**
+
+原计划的「每次新请求把历史里每个提议的最终状态注回它的 toolResult」
+还没做 —— 它要等提议在跨请求之间真的留存下来才有意义。现在提议只在
+当前请求的内存里。阶段 8 做会话持久化时一起处理。
+
+**过程中修掉的三个问题**
+
+1. `AIChatPanel` 被批量替换改坏（行号切片吞掉了 `handleSend` 之后的代码，
+   还多了一个 `}`）。`git checkout` 恢复后改成按括号平衡找结尾。
+2. `ChatHandle` 与 `AIStepHandle` 不兼容；面板 ref 改用一个最小结构类型。
+3. 问答模式里提到了 `propose_edit`：`INTENT_RULES` 是常量、两模式共用。
+   改成按 `canEdit` 生成的 `intentRules()`。
+
 
 ### 阶段 6 — 逐句审阅（4-5 天）
 
@@ -838,7 +856,7 @@ cd src-tauri && cargo test && cargo clippy
 | 2 文档模型 | **完成** | `src/agent/document/{blocks,units,compose,annotate,edit-actions}.ts`；79 条前端测试（933 全过），含「单位拼接逐字节等于原文」性质测试 |
 | 3 工具 | **完成** | `src/agent/tools/{context,document,edit,index}.ts`；47 条测试（980 全过）；**实机**：MiMo 自己完成「搜索 → 读段落 → 提议 → 回复」四步 |
 | 4 提议管线 | **完成** | `src/agent/review/{pending-edit,decorations,actions,extension}.ts` + `pending.css`；28 条测试（1008 全过）；浏览器里实机确认卡片渲染与样式 |
-| 5 提示词 | 未开始 | |
+| 5 提示词 | **完成** | `src/agent/{prompt,chat,panel-helpers,locale}.ts`；`AIChatPanel` 接 `runChat`；15 条测试（1023 全过） |
 | 6 逐句审阅 | 未开始 | |
 | 7 流式落位 | 未开始 | |
 | 8 稳健性 | 未开始 | |

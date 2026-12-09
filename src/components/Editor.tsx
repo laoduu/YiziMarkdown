@@ -36,6 +36,8 @@ import { isRangeStillValid, type DiffLine } from '../lib/inlineAI'
 import { findUniqueRange, pruneHistory, resolveDocKey, withHistory, type InlineAIHistoryRecord } from '../lib/inlineAIHistory'
 import { inlineDiffField, setInlineDiff } from '../lib/cm-inline-diff'
 import { pendingEditsExtension, trackPendingView } from '../agent/review/extension.ts'
+import { pendingEffect } from '../agent/review/pending-edit.ts'
+import { placeDocumentFromView } from '../agent/tools/document.ts'
 import '../agent/review/pending.css'
 import { frontMatterField, frontMatterLines } from '../lib/cm-frontmatter'
 import { headingFoldExtension } from '../lib/cm-heading-fold'
@@ -184,6 +186,10 @@ export interface EditorRef {
   focus: () => void
   /** 在光标处打开文档内 AI 创作浮层（工具栏按钮 / 双击 Ctrl） */
   openAIWrite: () => void
+  /** 当前文档的块与单位，给 AI 助手用（v0.5.0）。 */
+  documentContext: () => import('../agent/tools/context.ts').DocContext | null
+  /** 把待决定的提议画到文档里（v0.5.0）。 */
+  showProposals: (edits: import('../agent/review/pending-edit.ts').PendingEdit[]) => void
 }
 
 interface EditorProps {
@@ -1615,6 +1621,17 @@ const Editor = forwardRef<EditorRef, EditorProps>(({ content, onChange, onSearch
 
 
   useImperativeHandle(ref, () => ({
+    documentContext: () => {
+      const view = viewRef.current
+      if (!view) return null
+      // 用与校验同一套切分：模型看到什么、我们校验什么必须是同一份文本。
+      return placeDocumentFromView(view.state.doc.toString())
+    },
+    showProposals: (edits) => {
+      const view = viewRef.current
+      if (!view || edits.length === 0) return
+      view.dispatch({ effects: pendingEffect.of({ type: 'add', edits }) })
+    },
     replaceContent: (markdown: string) => {
       const view = viewRef.current
       if (!view) return

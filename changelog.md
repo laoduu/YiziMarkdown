@@ -344,6 +344,56 @@
 - `npx tsc --noEmit`：无错误。
 - `npm run build`：全部门禁通过，首屏 2991.0 KB / 1089.1 KB gzip。
 
+### 阶段 5：接进界面，agent 真正能用（2026-12-09）
+
+**问题**
+- 前四阶段把每一块都做好了，但**没有一条路把它们串起来**：
+  `AIChatPanel` 仍然走老的一次性补全，既不调工具，也不产出提议。
+- 系统提示词散在面板的字符串拼接里，没有「哪个模式能改文档」的概念。
+- 模型不知道自己看到的是 Markdown 源码还是渲染结果 —— 而这两件事
+  在提示词里说反了会直接给出错的措辞。
+
+**实现**
+- `src/agent/prompt.ts`：系统提示词
+  - 三段：`ROLE`（是什么、用户看得见 Markdown 源码）、`TOOL_RULES`
+    （怎么用工具，只在编辑模式）、`REPLY_RULES`（怎么说话）。
+  - `intentRules(canEdit)` 按能力改措辞：问答模式里**不出现 `propose_edit`
+    这个名字** —— 提一个它没有的工具，只会让模型去调它。
+  - 文档那一段用 `documentForModel`：带块 ID 的全文，空文档时说它是空的。
+  - 界面语言进提示词：文档用文档的语言写，回复用用户提问的语言。
+- `src/agent/chat.ts`：`runChat` —— 唯一把循环、工具、传输与提议串起来的地方
+  - 一次请求 = `runAgentLoop` + `startAIStep`；每步一次 HTTP。
+  - 工具产出的提议在 `executeTool` 之后**立刻**定位成待决定项并发
+    `proposal` 事件 —— 不等整个请求结束，用户能看着它陆续出现。
+  - 取消要同时停掉循环与底层的流（`inflight` 句柄），否则监听与计时器
+    留到 200 秒超时。
+- `src/agent/panel-helpers.ts`：面板要的几个纯函数
+  - `appendToReply` / `appendThinking`：只动最后一条助手消息。
+  - `finishReply` / `finishError`：收尾；`cancelled` 不算错误（留空、不标红）。
+  - `toolLabel`：`read_document` → 「Reading the document…」——
+    用户不该看到代码里的标识符。
+- `src/agent/locale.ts`：从 `documentElement.lang` 读界面语言。
+- `AIChatPanel`：`handleSend` 分两条路
+  - 有编辑器 → `runChat`，模式 `edit`，用户的系统提示与技能提示一起进 system。
+  - 没有编辑器（首页、预览模式）→ 老的纯文本补全，不改文档，只回答。
+  - 工具运行时显示一行「Reading the document…」，用完消失。
+- `Editor.tsx`：`EditorRef` 加 `documentContext()` 与 `showProposals()`；
+  `EditorRef` 是面板拿到「带块 ID 的文档」的唯一途径。
+
+**过程中修掉的问题**
+1. **`AIChatPanel` 被我的批量替换改坏了。** 用行号切片替换时把 `handleSend`
+   之后的代码也吞了，还多了一个 `}`。`git checkout` 恢复后改用
+   「按括号平衡找到真正的结尾」再替换。
+2. **`ChatHandle` 与 `AIStepHandle` 不兼容。** 面板的 ref 改用一个最小
+   结构类型 `{ cancel, dispose }`，两种句柄都能放。
+3. **问答模式里提到了 `propose_edit`。** `INTENT_RULES` 写成常量，两种模式
+   共用；改成按 `canEdit` 生成措辞的 `intentRules()`。
+
+**验证**
+- `node --test tests/agentChat.test.ts`：15 条通过。
+- `npm test`：1023 条全过（1008 + 15）。
+- `npx tsc --noEmit`：无错误。
+
 ## v0.4.7
 
 > **2026-12-06 发布**。用户向说明见 `docs/changelog/CHANGELOG-V0.4.7.md`。

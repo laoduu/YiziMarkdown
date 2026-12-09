@@ -9,15 +9,19 @@ import { SKILLS_CHANGED_EVENT } from '../lib/skillsAdmin'
 import { capsuleLabel } from '../lib/capsuleLabel'
 import SkillIcon from './SkillIcon'
 import { useI18n } from '../i18n'
-import { runTextCompletion, splitMessages, type AIStepHandle } from '../lib/aiStream'
+import { runTextCompletion, splitMessages } from '../lib/aiStream'
+import { runChat } from '../agent/chat.ts'
+import { currentLocale } from '../agent/locale.ts'
+import {
+  appendThinking,
+  appendToReply,
+  finishError,
+  finishReply,
+  toolLabel,
+  type ChatMessage,
+} from '../agent/panel-helpers.ts'
 
-interface ChatMessage {
-  role: 'user' | 'assistant'
-  content: string
-  /** 思考内容（reasoning / thinking），无则为空 */
-  thinking?: string
-  error?: boolean
-}
+
 
 interface AIChatPanelProps {
   open: boolean
@@ -28,9 +32,13 @@ interface AIChatPanelProps {
   onNewDoc: (text: string) => void
   /** 打开「设置 → Skill 管理」 */
   onManageSkills: () => void
+  /** 当前文档的块与单位（v0.5.0：agent 按块 ID 定位）。 */
+  getDocument?: () => import('../agent/tools/context.ts').DocContext | null
+  /** 把待决定的提议画到文档里。 */
+  onPropose?: (edits: import('../agent/review/pending-edit.ts').PendingEdit[]) => void
 }
 
-export default function AIChatPanel({ open, onClose, docContent, docName, onInsert, onNewDoc, onManageSkills }: AIChatPanelProps) {
+export default function AIChatPanel({ open, onClose, docContent, docName, onInsert, onNewDoc, onManageSkills, getDocument, onPropose }: AIChatPanelProps) {
   const { t } = useI18n()
   const { aiProvider, aiModel, aiBaseUrl, aiApiFormat, aiSystemPrompt, aiDocLimit, aiContextTurns, aiChatWidth, aiPendingAction, updateSettings } = useSettingsStore()
   const provider = providerById(aiProvider)
@@ -41,9 +49,11 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
   const [useDoc, setUseDoc] = useState(false)
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null)
   const [fromSelection, setFromSelection] = useState(false)
+  /** 模型正在用哪个工具：显示为一行提示，用完就清掉。 */
+  const [toolNote, setToolNote] = useState<string | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   /** 当前这条流：取消与卸载时用它释放监听。 */
-  const streamHandleRef = useRef<AIStepHandle | null>(null)
+  const streamHandleRef = useRef<{ cancel: () => void; dispose: () => void } | null>(null)
 
   // 拖拽调节宽度
   const [isDragging, setIsDragging] = useState(false)
@@ -425,7 +435,7 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
     if (!text) el.innerHTML = ''
   }
 
-  // 发送一条消息（含系统提示 + 可选的当前文档上下文）
+  // 发送一条消息：走 agent（有编辑器）或纯补全（没有编辑器）。
   const handleSend = async () => {
     // 先从 DOM 提取文本胶囊内容（📄 图标的是选中文本胶囊）
     const el = editorRef.current
@@ -446,9 +456,8 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
     clearEditorText()
 
     const requestId = `ai-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-    // 选中技能时，将技能名称和摘要注入用户消息，让 AI 明确知道要执行哪个技能
+    // 选中技能时，把技能名与摘要注入用户消息，让 AI 知道要执行哪个技能。
     let userContent = text
-    // 将文本胶囊内容拼入消息
     if (capsuleTexts.length > 0) {
       const capsuleBlock = capsuleTexts.map((t) => `"""\n${t}\n"""`).join('\n\n')
       userContent = userContent ? `${userContent}\n\n${capsuleBlock}` : capsuleBlock
@@ -463,43 +472,6 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
     setMessages((prev) => [...prev, userMsg, { role: 'assistant', content: '' }])
     setStreamingId(requestId)
 
-    const systemPrompt = aiSystemPrompt.trim()
-    // 技能需要文档且当前文档非空时，自动引用当前文档；划词模式不注入全文
-    const skillNeedsDoc = !fromSelection && !!activeSkill?.needsDoc && !!docContent.trim()
-    const docLimit = aiDocLimit > 0 ? aiDocLimit : docContent.length
-    const messagesPayload: Array<{ role: string; content: string }> = []
-    // 1. 基础系统提示词：始终在最前
-    if (systemPrompt) messagesPayload.push({ role: 'system', content: systemPrompt })
-    // 2. 历史对话：保持时间顺序
-    if (aiContextTurns > 0 && messages.length > 0) {
-      const validHistory = messages.filter(m => m.content.trim() && !m.error)
-      const maxMessages = aiContextTurns * 2
-      const recentHistory = validHistory.slice(-maxMessages)
-      recentHistory.forEach(m => {
-        messagesPayload.push({ role: m.role, content: m.content })
-      })
-    }
-    // 3. 技能提示词：在历史之后、当前用户消息之前注入
-    if (activeSkill) {
-      let prompt = skillPromptCache.current[activeSkill.file]
-      if (prompt === undefined) {
-        prompt = await loadSkillPrompt(activeSkill.file)
-        skillPromptCache.current[activeSkill.file] = prompt
-      }
-      if (prompt) {
-        messagesPayload.push({ role: 'system', content: prompt })
-      }
-    }
-    // 4. 文档上下文：在技能之后、当前用户消息之前注入
-    if ((useDoc || skillNeedsDoc) && docContent.trim()) {
-      messagesPayload.push({
-        role: 'system',
-        content: `The user is editing a Markdown document titled "${docName}". Current document content:\n\n"""\n${docContent.slice(0, docLimit)}\n"""\n\nUse this as context to answer.`,
-      })
-    }
-    // 5. 当前用户消息：始终在最后
-    messagesPayload.push({ role: 'user', content: userContent })
-
     // 每次请求只留一个流：上一轮如果还在（用户连点），先放掉它的监听。
     streamHandleRef.current?.dispose()
     const finish = (setFn: (prev: ChatMessage[]) => ChatMessage[]) => {
@@ -508,66 +480,109 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
       streamHandleRef.current = null
     }
 
-    // 一次 agent 步骤：事件监听、超时兜底与取消都在 lib/aiStream 里统一处理。
-    const { system, turns } = splitMessages(messagesPayload)
-    const handle = await runTextCompletion(
+    const providerFields = {
+      provider: aiProvider,
+      apiFormat: provider?.id === 'custom' ? aiApiFormat : provider?.apiFormat,
+      model: aiModel || provider?.defaultModel || '',
+      baseUrl: aiBaseUrl || provider?.defaultBaseUrl || null,
+    }
+
+    // 有编辑器就拿带块 ID 的文档：agent 按 ID 定位，不靠文本搜索。
+    const document = getDocument?.() ?? null
+    if (!document) {
+      // 没有编辑器（首页、预览模式）时退回一次纯文本补全：不改文档，只回答。
+      const messagesPayload: Array<{ role: string; content: string }> = []
+      const systemPrompt = aiSystemPrompt.trim()
+      if (systemPrompt) messagesPayload.push({ role: 'system', content: systemPrompt })
+      if (aiContextTurns > 0 && messages.length > 0) {
+        const validHistory = messages.filter((m) => m.content.trim() && !m.error)
+        validHistory
+          .slice(-(aiContextTurns * 2))
+          .forEach((m) => messagesPayload.push({ role: m.role, content: m.content }))
+      }
+      if ((useDoc || !!activeSkill?.needsDoc) && docContent.trim()) {
+        const docLimit = aiDocLimit > 0 ? aiDocLimit : docContent.length
+        messagesPayload.push({
+          role: 'system',
+          content: `The user is editing a Markdown document titled "${docName}". Current document content:\n\n"""\n${docContent.slice(0, docLimit)}\n"""\n\nUse this as context to answer.`,
+        })
+      }
+      messagesPayload.push({ role: 'user', content: userContent })
+
+      const { system, turns } = splitMessages(messagesPayload)
+      const handle = await runTextCompletion(
+        { ...providerFields, turns, system },
+        {
+          onChunk: (chunk) => appendToReply(setMessages, chunk),
+          onThinking: (chunk) => appendThinking(setMessages, chunk),
+          onDone: (fullText) => finishReply(finish, fullText),
+          onError: (message) => finishError(finish, setMessages, message, t),
+        },
+      )
+      streamHandleRef.current = handle
+      return
+    }
+
+    // 走 agent：模型可以读、查、提议改。
+    const skillPrompt = activeSkill
+      ? skillPromptCache.current[activeSkill.file] ??
+        (await loadSkillPrompt(activeSkill.file))
+      : null
+    if (activeSkill && skillPrompt) skillPromptCache.current[activeSkill.file] = skillPrompt
+
+    const history = messages
+      .filter((m) => m.content.trim() && !m.error)
+      .slice(-(aiContextTurns * 2))
+      .map((m) =>
+        m.role === 'assistant'
+          ? ({ kind: 'assistant', text: m.content } as const)
+          : ({ kind: 'user', text: m.content } as const),
+      )
+
+    const handle = runChat(
       {
-        provider: aiProvider,
-        apiFormat: provider?.id === 'custom' ? aiApiFormat : provider?.apiFormat,
-        model: aiModel || provider?.defaultModel || '',
-        baseUrl: aiBaseUrl || provider?.defaultBaseUrl || null,
-        turns,
-        system,
+        ...providerFields,
+        document,
+        history,
+        message: userContent,
+        mode: 'edit',
+        uiLanguage: currentLocale(),
+        // 技能提示与用户自己的系统提示一起进 system：它们都影响整次请求的写法。
+        instructions: [aiSystemPrompt.trim(), skillPrompt].filter(Boolean).join('\n\n'),
       },
-      {
-        onChunk: (chunk) => {
-          setMessages((prev) => {
-            const last = prev[prev.length - 1]
-            if (!last || last.role !== 'assistant') return prev
-            const updated = [...prev]
-            updated[updated.length - 1] = { role: 'assistant', content: last.content + chunk }
-            return updated
-          })
-        },
-        onThinking: (chunk) => {
-          setMessages((prev) => {
-            const last = prev[prev.length - 1]
-            if (!last || last.role !== 'assistant') return prev
-            const updated = [...prev]
-            updated[updated.length - 1] = {
-              role: 'assistant',
-              content: last.content,
-              thinking: (last.thinking || '') + chunk,
-            }
-            return updated
-          })
-        },
-        onDone: (fullText) => {
-          // 始终以后端累积的完整文本为准，自愈个别 chunk 丢失导致的截断
-          finish((prev) => {
-            const updated = [...prev]
-            const last = updated[updated.length - 1]
-            if (last && last.role === 'assistant') {
-              updated[updated.length - 1] = {
-                role: 'assistant',
-                content: fullText,
-                thinking: last.thinking,
-              }
-            }
-            return updated
-          })
-        },
-        onError: (message) => {
-          finish((prev) => {
-            const updated = [...prev]
-            updated[updated.length - 1] = {
-              role: 'assistant',
-              content: message === 'cancelled' ? '' : t('ai.error', { msg: message }),
-              error: message !== 'cancelled',
-            }
-            return updated
-          })
-        },
+      (event) => {
+        switch (event.type) {
+          case 'text':
+            appendToReply(setMessages, event.text)
+            break
+          case 'thinking':
+            appendThinking(setMessages, event.text)
+            break
+          case 'toolStart':
+            setToolNote(toolLabel(event.name))
+            break
+          case 'toolResult':
+            setToolNote(null)
+            break
+          case 'proposal':
+            onPropose?.([event.edit])
+            break
+          case 'done': {
+            setToolNote(null)
+            const lastAssistant = [...event.turns]
+              .reverse()
+              .find((turn) => turn.kind === 'assistant')
+            finishReply(
+              finish,
+              lastAssistant?.kind === 'assistant' ? lastAssistant.text : event.reply,
+            )
+            break
+          }
+          case 'error':
+            setToolNote(null)
+            finishError(finish, setMessages, event.message, t)
+            break
+        }
       },
     )
     streamHandleRef.current = handle
@@ -624,6 +639,13 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
         )}
         {messages.map((m, i) => (
           <div key={i} className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'}`}>
+            {/* 模型正在用哪个工具：一行提示，用完就消失。 */}
+            {m.role === 'assistant' && toolNote && i === messages.length - 1 && (
+              <div className="mb-1.5 flex max-w-[85%] items-center gap-1.5 rounded-lg border border-[var(--editor-border)] bg-[var(--editor-surface)] px-3 py-1 text-[0.6875rem] text-[var(--sidebar-text)]">
+                <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--editor-accent)]" />
+                {toolNote}
+              </div>
+            )}
             {/* 思考内容：有思考内容时显示；流式传输中无正文内容时也显示（思考阶段） */}
             {m.role === 'assistant' && (m.thinking || (streamingId && i === messages.length - 1 && !m.content)) && (
               <details open={!!streamingId && i === messages.length - 1 && !m.content} className="max-w-[85%] w-fit mb-1.5 rounded-lg border border-[var(--editor-border)] bg-[var(--editor-surface)] px-3 py-1.5">

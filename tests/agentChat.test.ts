@@ -1,0 +1,159 @@
+/**
+ * 面板的几个纯函数，以及系统提示词的形状。
+ *
+ * 提示词不测措辞（那会一直变），只测**结构**：该有的段落都在、
+ * 该模式才有工具规则、文档与界面语言都进去了。
+ */
+
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  appendThinking,
+  appendToReply,
+  finishError,
+  finishReply,
+  toolLabel,
+  type ChatMessage,
+} from '../src/agent/panel-helpers.ts'
+import { buildSystemPrompt, MODES } from '../src/agent/prompt.ts'
+import { documentOfMarkdown } from '../src/agent/tools/document.ts'
+
+/** 造一个 setMessages，按 React 的方式串起来。 */
+function store(initial: ChatMessage[]) {
+  let current = initial
+  return {
+    set: (update: (previous: ChatMessage[]) => ChatMessage[]) => {
+      current = update(current)
+    },
+    get: () => current,
+  }
+}
+
+const withReply = (content = ''): ChatMessage[] => [
+  { role: 'user', content: '改一下' },
+  { role: 'assistant', content },
+]
+
+// ------------------------------------------------------------------ 追加
+
+test('文本片段追加到最后一条助手消息', () => {
+  const s = store(withReply('开头。'))
+  appendToReply(s.set, '又一段。')
+  appendToReply(s.set, '再一段。')
+  assert.equal(s.get()[1].content, '开头。又一段。再一段。')
+})
+
+test('用户消息不会被追加污染', () => {
+  const s = store([{ role: 'user', content: '只这一条' }])
+  appendToReply(s.set, '不该进去')
+  assert.equal(s.get()[0].content, '只这一条')
+})
+
+test('思考片段单独累积，不混进正文', () => {
+  const s = store(withReply('正文'))
+  appendThinking(s.set, '想一想。')
+  appendThinking(s.set, '再想。')
+  assert.equal(s.get()[1].content, '正文')
+  assert.equal(s.get()[1].thinking, '想一想。再想。')
+})
+
+test('没有思考时从头开始累积', () => {
+  const s = store(withReply('正文'))
+  appendThinking(s.set, '第一段思考。')
+  assert.equal(s.get()[1].thinking, '第一段思考。')
+})
+
+// ------------------------------------------------------------------ 收尾
+
+test('收尾以最终文本为准，覆盖掉流式累积的内容', () => {
+  let done = false
+  const s = store(withReply('流式累积的半截'))
+  const finish = (update: (previous: ChatMessage[]) => ChatMessage[]) => {
+    done = true
+    s.set(update)
+  }
+  finishReply(finish, '后端给的完整文本。')
+  assert.ok(done)
+  assert.equal(s.get()[1].content, '后端给的完整文本。')
+})
+
+test('出错时显示错误文案并标红', () => {
+  const s = store(withReply())
+  const t = (key: string, values?: Record<string, string>) =>
+    `${key}:${values?.msg ?? ''}`
+  finishError(
+    (update) => s.set(update),
+    s.set,
+    'network error',
+    t,
+  )
+  assert.equal(s.get()[1].content, 'ai.error:network error')
+  assert.equal(s.get()[1].error, true)
+})
+
+test('用户主动取消不算错误：留空、不标红', () => {
+  const s = store(withReply())
+  const t = (key: string) => key
+  finishError((update) => s.set(update), s.set, 'cancelled', t)
+  assert.equal(s.get()[1].content, '')
+  assert.equal(s.get()[1].error, undefined)
+})
+
+// ------------------------------------------------------------------ 工具名
+
+test('工具在界面上有用户能读的名字', () => {
+  assert.match(toolLabel('read_document'), /Reading/)
+  assert.match(toolLabel('search_document'), /Searching/)
+  assert.match(toolLabel('propose_edit'), /change/i)
+  assert.match(toolLabel('some_future_tool'), /Working/)
+})
+
+test('工具名里不出现下划线标识符', () => {
+  for (const name of ['read_document', 'search_document', 'propose_edit']) {
+    assert.ok(!toolLabel(name).includes('_'), name)
+  }
+})
+
+// ------------------------------------------------------------------ 系统提示词
+
+const DOC = documentOfMarkdown('# 标题\n\n第一句。第二句。\n\n## 节\n\n内容。')
+
+test('编辑模式带上工具规则，问答模式不带', () => {
+  const edit = buildSystemPrompt('edit', DOC, 'zh-CN')
+  const ask = buildSystemPrompt('ask', DOC, 'zh-CN')
+  assert.match(edit, /propose_edit/)
+  assert.ok(!ask.includes('propose_edit'), '问答模式不该提改文档的工具')
+  // 两种模式都要有「什么时候该改、什么时候该答」那段。
+  assert.match(ask, /Judging a request/)
+  assert.match(edit, /Judging a request/)
+})
+
+test('提示词里带着文档与块 ID', () => {
+  const prompt = buildSystemPrompt('edit', DOC, 'zh-CN')
+  assert.ok(prompt.includes('[#'), '文档该带块 ID 一起进去')
+  assert.match(prompt, /第一句/)
+})
+
+test('提示词里带着界面语言', () => {
+  assert.match(buildSystemPrompt('edit', DOC, 'ja'), /ja/)
+})
+
+test('空文档时不硬塞一段空的标注', () => {
+  const empty = documentOfMarkdown('')
+  const prompt = buildSystemPrompt('edit', empty, 'en')
+  assert.match(prompt, /document is empty/i)
+  // 工具规则里本来就有 `[#k3f9]` 这类示例，所以要检查的是「没有文档那一段」——
+  // 空文档时不该出现标注用的引导语。
+  assert.ok(!prompt.includes('The whole document follows'))
+})
+
+test('提示词说明用户直接看 Markdown 源码', () => {
+  // 这条是本项目与所见即所得编辑器的关键差异：用户看得见 `##` 和 `**`。
+  const prompt = buildSystemPrompt('edit', DOC, 'en')
+  assert.match(prompt, /Markdown source/)
+})
+
+test('模式表把编辑能力标对', () => {
+  assert.equal(MODES.edit.canEdit, true)
+  assert.equal(MODES.ask.canEdit, false)
+})

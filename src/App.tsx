@@ -2768,6 +2768,8 @@ function App() {
               onInsert={handleAIInsert}
               onNewDoc={handleAINewDoc}
               onManageSkills={() => { setSettingsDefaultTab('skills'); setIsSettingsOpen(true) }}
+              getDocument={() => editorRef.current?.documentContext() ?? null}
+              onPropose={(edits) => editorRef.current?.showProposals(edits)}
             />
           </Suspense>
         )}

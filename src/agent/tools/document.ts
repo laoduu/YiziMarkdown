@@ -272,3 +272,11 @@ export function documentOfMarkdown(text: string): DocContext {
     text.slice(0, cut),
   )
 }
+
+/** 从编辑器的文档文本建文档。
+ *
+ *  与 `documentOfMarkdown` 是同一件事 —— 分开命名是为了让调用点读出
+ *  「这是编辑器里的那份」，而不是「为测试造的」。 */
+export function placeDocumentFromView(text: string): DocContext {
+  return documentOfMarkdown(text)
+}
