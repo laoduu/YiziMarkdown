@@ -690,6 +690,56 @@ step → thinking×N → toolStart: propose_edit → toolProgress … → toolRe
 - `npm test`：1090 条全过。
 - `npx tsc --noEmit` / `check-i18n --strict` / `npm run build`：全部通过。
 
+### 「12 步全废」的根因：账本没回滚（2026-12-09）
+
+**用户的轨迹暴露了真相**
+```
+Edit 5 of 5: Not applied: an edit you already proposed in this reply covers
+this passage, and overlapping proposals can't both be applied.
+```
+
+**根因是一个真 bug**
+- 模型一次发了 5 条编辑，第 5 条与前 4 条重叠。
+- `proposeEdits` 一边校验一边**就地写账本**：前 4 条已经记进去了，
+  第 5 条失败时整批报错返回 —— **但账本没回滚**。
+- 模型重试时，第一条就撞上自己上一轮留下的「幽灵提议」，
+  于是又整批失败，循环到 12 步耗尽。
+- 这不是模型笨，是我的校验把路堵死了。
+
+**修复**
+1. **账本快照与回滚**：整批失败时把 `passages` / `texts` 原样还回去。
+2. **批内重叠改成「跳过一条」而不是「整批失败」**：一次发五条时，
+   第五条撞上第一条属于常见情况，废掉整批太贵。现在落地其余四条，
+   并在工具结果里写明「Edit 5 was left out: … don't send it again」，
+   模型不会重发、也不会以为五条都落了。
+3. 只有**全部**被跳过时才报错（那就真的没有东西可落地）。
+
+**回归测试三条**
+- 批内重叠只跳过那一条，其余照常落地。
+- 重叠之后模型能正常重试（账本没被污染）。
+- 整批失败时账本回滚，重试不会撞上自己。
+
+### 执行轨迹按用户的要求重做：不数步数（2026-12-09）
+
+**用户的原话**
+> 没有必要把步数列出来、数出来吧？我看到的所有的 agent，都不是这样的。
+> 执行到哪一步，显示哪一步的状态。
+
+**改法**
+- 去掉「第 N 步」。一条回复只有一个可展开块：
+  - **跑着时**：标题就是此刻在做什么（「正在读取文档…」「正在准备修改…（2,140 字符）」）
+    —— 状态变了标题就变，不累积成列表。
+  - **跑完之后**：标题变成一句小结（「完成 · 读取文档 ×2、准备修改 ×1」），
+    自动收起。
+  - **点开**：完整过程 —— 每步的思考、每次工具的参数字数与结果、被拒原因。
+- `stepLabel` 这个键随之删掉；新增 `traceDone` / `traceCount` / `traceJoin` /
+  `traceThinkingOnly`，16 个语言。
+
+**验证**
+- `node --test tests/agentTools.test.ts`：50 条通过（新增 3 条账本回归）。
+- `npm test`：1093 条全过。
+- `npx tsc --noEmit` / `check-i18n --strict` / `npm run build`：全部通过。
+
 ## v0.4.7
 
 > **2026-12-06 发布**。用户向说明见 `docs/changelog/CHANGELOG-V0.4.7.md`。

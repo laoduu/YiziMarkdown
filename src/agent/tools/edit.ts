@@ -64,12 +64,25 @@ export function newLedger(): ProposalLedger {
 /** 校验并解析 `propose_edit` 的参数。
  *
  *  返回 `{ proposals }` 或 `{ error }` —— 后者是给模型看的原话。 */
+export interface ProposalBatch {
+  proposals: Proposal[]
+  /** 跳过的项：重叠之类，不算整批失败，但要让模型知道。 */
+  skipped: { index: number; reason: string }[]
+}
+
+/** 校验并解析 `propose_edit` 的参数。
+ *
+ *  一条真错（动作不认识、块找不到）就整批不落地 —— 模型是原子地想表达
+ *  一组改动。但**落地的账本要一起回滚**：只回滚一半，重试时就会撞上
+ *  自己上一轮留下的记录，永远失败。
+ *
+ *  重叠的项不算错，跳过并告诉模型 —— 见 `proposeOne` 里的说明。 */
 export function proposeEdits(
   document: DocContext,
   argumentsJson: string,
   ledger: ProposalLedger,
   callId: string,
-): { proposals: Proposal[] } | { error: string } {
+): ProposalBatch | { error: string } {
   let args: EditArgs
   try {
     args = JSON.parse(argumentsJson) as EditArgs
@@ -85,25 +98,48 @@ export function proposeEdits(
     }
   }
 
+  // 先记下账本：整批失败要原样还回去。
+  const before = { passages: [...ledger.passages], texts: [...ledger.texts] }
+  const restore = () => {
+    ledger.passages = before.passages
+    ledger.texts = before.texts
+  }
+
   const proposals: Proposal[] = []
+  const skipped: { index: number; reason: string }[] = []
   for (const [index, item] of items.entries()) {
     const result = proposeOne(document, item as EditArgs, ledger, `${callId}#${index}`)
     if ('error' in result) {
-      // 一条坏就整批不落地：模型原子地想表达一组改动，落一半更糟。
+      restore()
       return { error: `Edit ${index + 1} of ${items.length}: ${result.error}` }
+    }
+    if ('skip' in result) {
+      skipped.push({ index: index + 1, reason: result.skip })
+      continue
     }
     proposals.push(result.proposal)
   }
-  return { proposals }
+  // 一条都没成：整批算失败，别留下空账本。
+  if (proposals.length === 0) {
+    restore()
+    const first = skipped[0]
+    return {
+      error: `Not applied: edit ${first.index} ${first.reason}. Send that one change on its own.`,
+    }
+  }
+  return { proposals, skipped }
 }
 
 /** 校验一条提议。 */
+/** 一条提议的结果：成了、跳过（不算失败）、或者整批失败。 */
+type OneResult = { proposal: Proposal } | { skip: string } | { error: string }
+
 function proposeOne(
   document: DocContext,
   args: EditArgs,
   ledger: ProposalLedger,
   callId: string,
-): { proposal: Proposal } | { error: string } {
+): OneResult {
   const action = typeof args.action === 'string' ? args.action.trim() : ''
   const rule = editRule(action)
   if (!rule) {
@@ -171,9 +207,10 @@ function proposeOne(
 
   const passage = { start: range.start, end: range.end }
   if (ledger.passages.some((kept) => overlaps(kept, passage))) {
+    // 重叠的跳过、不整批失败：一次发五条时，第五条撞上第一条就废掉整批，
+    // 模型只好重发，而重发时账本里的前四条还在 —— 会永远撞下去。
     return {
-      error:
-        "Not applied: an edit you already proposed in this reply covers this passage, and overlapping proposals can't both be applied. The first one stands — describe it in your reply.",
+      skip: 'covers a passage an earlier edit of this reply already changes',
     }
   }
   ledger.passages.push(passage)
@@ -433,7 +470,10 @@ function composedTextOf(hunks: readonly Hunk[]): string {
 }
 
 /** 一条提议成功后告诉模型什么。 */
-export function proposedOutput(proposals: readonly Proposal[]): ToolOutput {
+export function proposedOutput(
+  proposals: readonly Proposal[],
+  skipped: readonly { index: number; reason: string }[] = [],
+): ToolOutput {
   const count = proposals.length
   const passages = proposals
     .map((proposal) => {
@@ -443,9 +483,14 @@ export function proposedOutput(proposals: readonly Proposal[]): ToolOutput {
       return `${measure(from, unit)} → ${measure(to, unit)} ${unit}`
     })
     .join('; ')
+  // 跳过的项说清楚：模型才不会以为整批都落了、也不会重发那一条。
+  const left =
+    skipped.length === 0
+      ? ''
+      : ` Edit ${skipped.map((item) => item.index).join(', ')} ${skipped.length === 1 ? 'was' : 'were'} left out: ${skipped[0].reason}. The first edit for a passage stands, so don't send it again — mention it in your reply if it matters.`
   return {
     text:
-      `Edit proposed — the user now sees it in the document. ${count} change${count === 1 ? '' : 's'} (${passages}). ` +
+      `Edit proposed — the user now sees it in the document. ${count} change${count === 1 ? '' : 's'} (${passages}).${left} ` +
       'This is your proposal for that passage in this reply — don\'t send another one for it. ' +
       'In your reply, say in a sentence or two what you proposed and why; don\'t repeat the text.',
     settled: true,

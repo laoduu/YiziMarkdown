@@ -440,7 +440,7 @@ test('内容没变时说「这段已经是了」', () => {
   assert.match(output.text, /nothing would change/)
 })
 
-test('同一回复里覆盖同一段被拒绝', () => {
+test('同一段第二次提议被拒绝（整批只剩它时）', () => {
   const document = documentOfMarkdown(DOC)
   const paragraph = paragraphOf(document)
   const env = newToolEnv(document, true)
@@ -461,7 +461,97 @@ test('同一回复里覆盖同一段被拒绝', () => {
     }),
   })
   assert.equal(second.refused, true)
-  assert.match(second.text, /already proposed/)
+  assert.match(second.text, /covers a passage|overlapping/)
+})
+
+// ------------------------------------------------------------------ 批内重叠与账本回滚
+//
+// 这一组是「12 步全废」那个 bug 的回归测试：一次发五条、第五条与前面重叠，
+// 当时整批失败但账本已经记下了前四条，重试时第一条就撞上幽灵记录，
+// 于是永远失败。
+
+test('批内重叠只跳过那一条，其余照常落地', () => {
+  const document = documentOfMarkdown(DOC)
+  const paragraph = paragraphOf(document)
+  const { output, env } = run(DOC, 'propose_edit', {
+    edits: [
+      { action: 'replace', block: paragraph.id, text: '全新的段落内容。' },
+      // 同一条又写成句子级：与前一条重叠。
+      {
+        action: 'replace',
+        block: paragraph.id,
+        sentences: [{ id: `${paragraph.id}.2`, text: '换掉的第二句。' }],
+      },
+    ],
+  })
+
+  assert.ok(!output.refused, output.text)
+  assert.equal(env.proposals.length, 1, '只有不重叠的那一条落地')
+  assert.match(output.text, /Edit 2 was left out/, '要告诉模型哪条被跳过')
+  assert.match(output.text, /don't send it again/, '也要说清别再发')
+})
+
+test('批内重叠之后，模型能正常重试（账本没被污染）', () => {
+  const document = documentOfMarkdown(DOC)
+  const paragraph = paragraphOf(document)
+  const env = newToolEnv(document, true)
+
+  // 第一次：两条，第二条与第一条重叠 → 只落第一条，但整批算成功。
+  const first = executeTool(env, {
+    callId: 'c1',
+    name: 'propose_edit',
+    arguments: JSON.stringify({
+      edits: [
+        { action: 'replace', block: paragraph.id, text: '全新的段落内容。' },
+        { action: 'replace', block: paragraph.id, text: '又一版。' },
+      ],
+    }),
+  })
+  assert.ok(!first.refused, first.text)
+  assert.equal(env.proposals.length, 1)
+
+  // 第二次换别的块：不该被上一轮的幽灵记录挡住。
+  const other = document.blocks.filter((block) => block.kind === 'paragraph')[1]
+  const second = executeTool(env, {
+    callId: 'c2',
+    name: 'propose_edit',
+    arguments: JSON.stringify({
+      edits: [{ action: 'replace', block: other.id, text: '另一段的新内容。' }],
+    }),
+  })
+  assert.ok(!second.refused, `第二次该成功，实际：${second.text}`)
+  assert.equal(env.proposals.length, 2)
+})
+
+test('整批失败时账本回滚，重试不会撞上自己', () => {
+  const document = documentOfMarkdown(DOC)
+  const paragraph = paragraphOf(document)
+  const env = newToolEnv(document, true)
+
+  // 第一次：好的一条 + 坏的一条（块 ID 不存在）→ 整批失败。
+  const failed = executeTool(env, {
+    callId: 'c1',
+    name: 'propose_edit',
+    arguments: JSON.stringify({
+      edits: [
+        { action: 'replace', block: paragraph.id, text: '第一次想改的内容。' },
+        { action: 'replace', block: 'nosuchblock', text: '坏的。' },
+      ],
+    }),
+  })
+  assert.equal(failed.refused, true)
+  assert.equal(env.proposals.length, 0, '失败的批次不该留下提议')
+
+  // 第二次重试同一条：账本里不该还留着上一轮那半条记录。
+  const retried = executeTool(env, {
+    callId: 'c2',
+    name: 'propose_edit',
+    arguments: JSON.stringify({
+      edits: [{ action: 'replace', block: paragraph.id, text: '第一次想改的内容。' }],
+    }),
+  })
+  assert.ok(!retried.refused, `重试该成功，实际：${retried.text}`)
+  assert.equal(env.proposals.length, 1)
 })
 
 test('一条坏就整批不落地', () => {

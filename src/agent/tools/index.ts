@@ -183,7 +183,7 @@ export function executeTool(
         return { text: result.error, settled: false, refused: true }
       }
       env.proposals.push(...result.proposals)
-      return proposedOutput(result.proposals)
+      return proposedOutput(result.proposals, result.skipped)
     }
     default:
       return {
