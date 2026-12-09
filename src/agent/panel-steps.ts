@@ -118,6 +118,9 @@ export function applyTo(message: ChatMessage, event: ChatEvent): ChatMessage {
     case 'proposal':
       return { ...message, steps: withCurrentStep(steps, (step) => ({ ...step, proposed: true })) }
 
+    case 'plan':
+      return { ...message, plan: event.steps }
+
     case 'forgot':
     case 'done':
     case 'error':
@@ -180,6 +183,7 @@ export function toolTextKey(name: string): string {
   if (name === 'read_document') return 'ai.toolRead'
   if (name === 'search_document') return 'ai.toolSearch'
   if (name === 'propose_edit') return 'ai.toolEdit'
+  if (name === 'update_plan') return 'ai.toolPlan'
   return 'ai.toolOther'
 }
 

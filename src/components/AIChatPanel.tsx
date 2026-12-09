@@ -624,10 +624,11 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
         )}
         {messages.map((m, i) => (
           <div key={i} className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'}`}>
-            {/* 执行轨迹：第几步、在做什么、想与工具细节都点开展开。 */}
-            {m.role === 'assistant' && m.steps && m.steps.length > 0 && (
+            {/* 计划与执行轨迹：计划逐项打勾，轨迹点开是思考与工具细节。 */}
+            {m.role === 'assistant' && ((m.steps?.length ?? 0) > 0 || (m.plan?.length ?? 0) > 0) && (
               <AgentTrace
-                steps={m.steps}
+                steps={m.steps ?? []}
+                plan={m.plan}
                 streaming={!!streamingId && i === messages.length - 1}
                 t={t}
               />

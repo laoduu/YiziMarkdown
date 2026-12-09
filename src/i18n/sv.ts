@@ -789,6 +789,9 @@ export const sv = {
     traceDone: 'Klart',
     traceCount: '{tool} ×{count}',
     traceJoin: ', ',
+    toolPlan: 'Uppdaterar planen',
+    planTitle: 'Plan',
+    planProgress: '{done}/{total}',
   },
   dialog: {
     insertLink: 'Infoga länk',

@@ -5,20 +5,85 @@
  * 跑着的时候这行跟着更新，跑完了变成一句小结。
  */
 
-import { ChevronRight } from 'lucide-react'
+import { Check, ChevronRight, Circle, ListChecks, Loader2 } from 'lucide-react'
 import type { ChatStep, ToolRun } from '../agent/panel-steps.ts'
 import { stepActivity, toolTextKey } from '../agent/panel-steps.ts'
+import type { PlanItem } from '../agent/tools/plan.ts'
 
 interface AgentTraceProps {
   steps: readonly ChatStep[]
+  /** 这次请求的计划：有就画在轨迹上面，逐项打勾。 */
+  plan?: readonly PlanItem[]
   /** 这条回复还在跑：小结行跟着最后一步走，光标也在闪。 */
   streaming: boolean
   t: (key: string, values?: Record<string, string>) => string
 }
 
-export default function AgentTrace({ steps, streaming, t }: AgentTraceProps) {
-  if (steps.length === 0) return null
+export default function AgentTrace({ steps, plan, streaming, t }: AgentTraceProps) {
+  if (steps.length === 0 && (plan?.length ?? 0) === 0) return null
 
+  return (
+    <>
+      {plan && plan.length > 0 && <PlanList plan={plan} t={t} />}
+      {steps.length > 0 && <Trace steps={steps} streaming={streaming} t={t} />}
+    </>
+  )
+}
+
+/** 计划：一条一条列出来，做完的打勾。 */
+function PlanList({
+  plan,
+  t,
+}: {
+  plan: readonly PlanItem[]
+  t: (key: string, values?: Record<string, string>) => string
+}) {
+  const done = plan.filter((item) => item.status === 'done').length
+  return (
+    <div className="mb-1.5 w-full max-w-[85%] rounded-md border border-[var(--editor-border)] bg-[var(--editor-surface)]">
+      <div className="flex items-center gap-1.5 px-2 py-1 text-[0.6875rem] text-[var(--sidebar-text)]">
+        <ListChecks size={11} className="shrink-0" />
+        <span>{t('ai.planTitle')}</span>
+        <span className="ml-auto opacity-60">
+          {t('ai.planProgress', { done: String(done), total: String(plan.length) })}
+        </span>
+      </div>
+      <ol className="space-y-0.5 border-t border-[var(--editor-border)] px-2 py-1.5">
+        {plan.map((item, index) => (
+          <li
+            key={index}
+            className="flex items-start gap-1.5 text-[0.6875rem] leading-relaxed text-[var(--sidebar-text)]"
+          >
+            {item.status === 'done' ? (
+              <Check size={11} className="mt-0.5 shrink-0 text-[var(--editor-accent)]" />
+            ) : item.status === 'in_progress' ? (
+              <Loader2
+                size={11}
+                className="mt-0.5 shrink-0 animate-spin text-[var(--editor-accent)]"
+              />
+            ) : (
+              <Circle size={11} className="mt-0.5 shrink-0 opacity-40" />
+            )}
+            <span className={item.status === 'done' ? 'opacity-60 line-through' : ''}>
+              {item.title}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  )
+}
+
+/** 执行轨迹：跑着时一行跟着更新，跑完变成小结；点开是完整过程。 */
+function Trace({
+  steps,
+  streaming,
+  t,
+}: {
+  steps: readonly ChatStep[]
+  streaming: boolean
+  t: (key: string, values?: Record<string, string>) => string
+}) {
   const last = steps[steps.length - 1]
   const summary = streaming ? liveActivity(last, t) : doneSummary(steps, t)
 

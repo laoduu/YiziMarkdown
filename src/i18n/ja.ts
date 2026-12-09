@@ -789,6 +789,9 @@ export const ja = {
     traceDone: '完了',
     traceCount: '{tool} ×{count}',
     traceJoin: '、',
+    toolPlan: '計画を更新',
+    planTitle: '計画',
+    planProgress: '{done}/{total}',
   },
   dialog: {
     insertLink: 'リンクを挿入',

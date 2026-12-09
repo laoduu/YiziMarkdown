@@ -11,6 +11,7 @@ import type { AgentTurn, LoopEvent, StepResult } from './types.ts'
 import { buildSystemPrompt, MODES, type AgentMode } from './prompt.ts'
 import type { DocContext } from './tools/context.ts'
 import { executeTool, howToRun, newToolEnv, toolSpecs } from './tools/index.ts'
+import { planUnfinished, type PlanItem } from './tools/plan.ts'
 import type { Proposal } from './tools/edit.ts'
 import { pendingFrom, type PendingEdit } from './review/pending-edit.ts'
 import { fitHistory, roomOfWindow, windowFor } from './room.ts'
@@ -74,6 +75,8 @@ export type ChatEvent =
   | { type: 'toolProgress'; index: number; name: string; characters: number }
   /** 工具跑完了。 */
   | { type: 'toolResult'; name: string; text: string; refused: boolean }
+  /** 计划变了：界面据此逐项打勾，并知道还有几步没做。 */
+  | { type: 'plan'; steps: PlanItem[] }
   /** 有了一条可以给用户看的提议（已定位到文档里）。 */
   | { type: 'proposal'; edit: PendingEdit }
   /** 对话太长，最早的几条没有发给模型：它看不到那部分了。 */
@@ -89,7 +92,7 @@ export interface ChatHandle {
   dispose: () => void
 }
 
-/** 一次请求最多跑多久。12 步 × 单步 200 秒的上限加起来是 40 分钟，
+/** 一次请求最多跑多久。20 步 × 单步 200 秒的上限加起来是 66 分钟，
  *  那对用户来说就是「卡死」。到这里就收尾并说清楚。 */
 const REQUEST_DEADLINE_MS = 10 * 60_000
 
@@ -138,7 +141,9 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
   // 历史超预算时丢掉最早的几条：模型看不到那部分了，告诉界面一声。
   if (fitted.dropped > 0) onEvent({ type: 'forgot', dropped: fitted.dropped })
 
-  const MAX_STEPS = 12
+  // 计划可能有多步：每个步骤一次 update_plan + 读/改的往返，12 步不够
+  // 走完 5-6 项。整体时限仍然是 10 分钟，防止真的跑飞。
+  const MAX_STEPS = 20
   /** 走到第几步了：界面用它告诉用户「还在跑，第 2 步」。 */
   let stepIndex = 0
 
@@ -155,6 +160,7 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
     },
     executeTool: async (call) => {
       const before = env.proposals.length
+      const planBefore = env.plan.revision
       const output = executeTool(env, call)
       onEvent({
         type: 'toolResult',
@@ -162,6 +168,10 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
         text: output.text,
         refused: output.refused === true,
       })
+      // 计划变了：把最新的完整列表交给界面。
+      if (env.plan.revision !== planBefore) {
+        onEvent({ type: 'plan', steps: env.plan.items.map((item) => ({ ...item })) })
+      }
       // 被拒绝时把原因说给用户听：否则他看到的是「跑了很久、什么也没有」。
       if (output.refused === true) onEvent({ type: 'refused', name: call.name, text: output.text })
       // 这次调用新产出的提议：定位到文档里，交给界面画卡片。
@@ -174,6 +184,7 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
       return output
     },
     howToRun,
+    unfinished: () => planUnfinished(env.plan),
     onEvent: (event: LoopEvent) => {
       // 工具调用在流式阶段就报过了（见 oneStep 的 onToolStart），
       // 这里再报一次会让轨迹里出现两个同样的工具。

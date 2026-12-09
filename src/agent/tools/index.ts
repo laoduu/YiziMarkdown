@@ -11,6 +11,7 @@ import type { ToolOutput, ToolRun, ToolSpec } from '../types.ts'
 import type { DocContext } from './context.ts'
 import { readDocument, searchDocument } from './document.ts'
 import { newLedger, proposeEdits, proposedOutput, type Proposal, type ProposalLedger } from './edit.ts'
+import { newPlanState, updatePlan, type PlanState } from './plan.ts'
 
 /** 一个请求里工具要用的东西。 */
 export interface ToolEnv {
@@ -19,17 +20,26 @@ export interface ToolEnv {
   ledger: ProposalLedger
   /** 这次请求提出的所有提议，按顺序。 */
   proposals: Proposal[]
+  /** 这次请求的计划：模型列出步骤，循环据此判断是否继续。 */
+  plan: PlanState
   /** 只读（`ask` 模式）：不提供改文档的工具。 */
   canEdit: boolean
 }
 
 export function newToolEnv(document: DocContext, canEdit: boolean): ToolEnv {
-  return { document, ledger: newLedger(), proposals: [], canEdit }
+  return {
+    document,
+    ledger: newLedger(),
+    proposals: [],
+    plan: newPlanState(),
+    canEdit,
+  }
 }
 
 const READ_DOCUMENT = 'read_document'
 const SEARCH_DOCUMENT = 'search_document'
 const PROPOSE_EDIT = 'propose_edit'
+const UPDATE_PLAN = 'update_plan'
 
 /** 给模型的工具清单。 */
 export function toolSpecs(canEdit: boolean): ToolSpec[] {
@@ -65,7 +75,44 @@ export function toolSpecs(canEdit: boolean): ToolSpec[] {
     },
   ]
   if (canEdit) specs.push(proposeEditSpec())
+  specs.push(updatePlanSpec())
   return specs
+}
+
+/** `update_plan` 的 schema：完整步骤列表，每步一个状态。 */
+function updatePlanSpec(): ToolSpec {
+  return {
+    name: UPDATE_PLAN,
+    description:
+      'Set or update the plan for this request. Use it when the task needs more than one action — several sections, or reading before editing — and skip it for a single-passage edit. ' +
+      'Send the FULL list every time, 3-6 concrete steps, one action each. Mark exactly one step `in_progress`; mark a step `done` as soon as its work is finished. ' +
+      'Work on one step at a time: do that step\'s reads and edits, then update the plan. The request does not end while steps remain open.',
+    parameters: {
+      type: 'object',
+      properties: {
+        steps: {
+          type: 'array',
+          description: 'The whole plan, in the order you will do it',
+          items: {
+            type: 'object',
+            properties: {
+              title: {
+                type: 'string',
+                description: 'One short action, in the language of your reply',
+              },
+              status: {
+                type: 'string',
+                enum: ['pending', 'in_progress', 'done'],
+                description: '`pending`, `in_progress`, or `done`',
+              },
+            },
+            required: ['title', 'status'],
+          },
+        },
+      },
+      required: ['steps'],
+    },
+  }
 }
 
 /** `propose_edit` 的 schema。
@@ -170,6 +217,8 @@ export function executeTool(
       return readDocument(env.document, call.arguments)
     case SEARCH_DOCUMENT:
       return searchDocument(env.document, call.arguments)
+    case UPDATE_PLAN:
+      return updatePlan(env.plan, call.arguments)
     case PROPOSE_EDIT: {
       if (!env.canEdit) {
         return {

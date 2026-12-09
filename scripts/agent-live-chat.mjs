@@ -224,6 +224,17 @@ async function main() {
         case 'toolResult':
           console.log(`\n[${at}s] toolResult${event.refused ? '（被拒绝）' : ''}: ${event.text.slice(0, 260)}\n`)
           break
+        case 'plan':
+          console.log(
+            `\n[${at}s] 计划：` +
+              event.steps
+                .map(
+                  (item) =>
+                    `${item.status === 'done' ? '✓' : item.status === 'in_progress' ? '▶' : '·'} ${item.title}`,
+                )
+                .join(' | '),
+          )
+          break
         case 'proposal':
           console.log(`[${at}s] ★ 提议：${event.edit.block} ${event.edit.status}`)
           break

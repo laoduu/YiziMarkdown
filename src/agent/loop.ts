@@ -44,10 +44,20 @@ export interface LoopOptions {
   onEvent: (event: LoopEvent) => void
   /** Whether the user stopped the request. Checked before each step. */
   cancelled?: () => boolean
+  /** Whether a visible plan still has open steps. When it does, a step that
+   *  would otherwise end the request continues instead — a general agent
+   *  finishes the plan, not just its current step. */
+  unfinished?: () => boolean
   /** Messages the user sent into the running request: read after each step's
    *  tool results, and put on as user turns so the next step sees them. */
   steer?: () => AgentTurn[]
 }
+
+/** What the model is told when it tries to finish while the plan still has
+ *  open steps. Appended to the last tool result so role alternation stays
+ *  valid; a `done` step gets it as a user turn. */
+export const CONTINUE_PLAN =
+  '[The plan still has open steps. Continue now with the next one: do its work (read, search or propose as needed), then call update_plan marking it done and the next one in progress. Do not repeat work already done. Give your final reply only after every step is done.]'
 
 /** Runs the tool-calling loop until the model gives a final answer or
  *  `maxSteps` is hit. Returns the new turns only - what the frontend adds to
@@ -87,6 +97,13 @@ export async function runAgentLoop(options: LoopOptions): Promise<AgentTurn[]> {
       const turn: AgentTurn = { kind: 'assistant', text: result.text }
       turns.push(turn)
       added.push(turn)
+      // A reply is not the end while the plan still has open steps: the model
+      // answers one step, then stops. Continue with a nudge the panel does not
+      // show as a user message.
+      if (options.unfinished?.()) {
+        turns.push({ kind: 'user', text: CONTINUE_PLAN })
+        continue
+      }
       return added
     }
 
@@ -140,6 +157,14 @@ export async function runAgentLoop(options: LoopOptions): Promise<AgentTurn[]> {
 
     if (reply && settled) {
       added.push(reply)
+      if (options.unfinished?.()) {
+        // Keep the model's line in this request's history, then ask it to
+        // continue. `reply` is an assistant turn, so the nudge as a user turn
+        // keeps Anthropic's role alternation valid.
+        turns.push(reply)
+        turns.push({ kind: 'user', text: CONTINUE_PLAN })
+        continue
+      }
       return added
     }
 

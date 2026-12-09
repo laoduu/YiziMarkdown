@@ -789,6 +789,9 @@ export const tr = {
     traceDone: 'Bitti',
     traceCount: '{tool} ×{count}',
     traceJoin: ', ',
+    toolPlan: 'Plan güncelleniyor',
+    planTitle: 'Plan',
+    planProgress: '{done}/{total}',
   },
   dialog: {
     insertLink: 'Bağlantı ekle',

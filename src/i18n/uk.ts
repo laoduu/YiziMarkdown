@@ -789,6 +789,9 @@ export const uk = {
     traceDone: 'Готово',
     traceCount: '{tool} ×{count}',
     traceJoin: ', ',
+    toolPlan: 'Оновлення плану',
+    planTitle: 'План',
+    planProgress: '{done}/{total}',
   },
   dialog: {
     insertLink: 'Вставити посилання',

@@ -789,6 +789,65 @@ edit 1 uses r3y1; edit 2 uses 7e94.2 etc. Not duplicates.
 - 真机（mimo，两段逐句精简）：**1 步、3 条提议、0 次拒绝、30 秒**结束；
   其中两条提议落在同一块上，全部正常给出。
 
+### 计划、分步与「计划没完就不结束」（2026-12-09）
+
+**用户的问题**
+> 当前的 loop，是不是没有规划任务、分解任务、逐步执行的意识？每次都是一大段长思考。
+
+对。之前 `loop.ts` 只有「一步一个往返 + 结果回灌」，`maxSteps = 12` 是重试
+预算，不是计划；系统提示还明确要求「这次回复的所有编辑放进同一次
+`propose_edit`」「没有下一条消息来发剩下的」——等于禁止分解。
+
+**实现**
+- 新增 `src/agent/tools/plan.ts` 与 `update_plan` 工具：
+  - `PlanItem { title, status: 'pending' | 'in_progress' | 'done' }`；
+  - 模型每次发**完整**步骤列表，3–6 步，最多 10 步；
+  - 多个 `in_progress` 只留第一个；没有进行中时自动把第一个待做标成进行中；
+  - 输出里报「2/5 done · Current step: …」，模型知道下一步做什么。
+- `loop.ts` 新增 `unfinished`：一步本来可以收尾，但计划还有未完成项时，
+  往历史里加一条续做提示（`CONTINUE_PLAN`）再走一步。提示不作为用户消息
+  显示在界面上；`done` 步用一条 user turn，工具步用 assistant + user，
+  保持 Anthropic 的角色交替合法。
+- `chat.ts` 把 `env.plan` 的变化作为 `plan` 事件送给面板；`MAX_STEPS`
+  从 12 提到 20 —— 5–6 项计划每项至少一次 `update_plan` + 读/改，12 步不够。
+- 提示词拆出 `PLAN_RULES`，两种模式都带：
+  - 多段/多来源/先读后改 → 先 `update_plan`；
+  - 一次做一项，做完更新计划；
+  - 单段编辑不需要计划。
+  `TOOL_RULES` 同时放宽「所有编辑一次调用」：可以分步提议不同段落，
+  同一段不许提议两次。
+- 界面新增计划清单（`AgentTrace` 里的 `PlanList`）：逐项打勾，进行中
+  转圈，完成后划掉；计划事件实时更新。新增 3 个 i18n 键 × 16 语言。
+
+**验证**
+- `node --test tests/agentPlan.test.ts`：11 条通过（计划解析、状态归一、
+  工具 schema、两种模式可用、循环续做两条路径、计划事件到面板）。
+- `npm test`：1108 条全过。
+- 真机（mimo）：「分两步，先精简本周进展，再精简下周计划」→ 模型先调
+  `update_plan` 列 2 步，改完第一段后计划变 1/2，改完第二段变 2/2，最后
+  统一回复；共 4 个模型步骤、2 条提议、0 次拒绝。
+
+### 联网搜索：先查清限制，不接半套（2026-12-09）
+
+**结论**
+「用模型自带的联网」在当前架构里覆盖不了用户实际在用的 provider：
+
+- Anthropic Messages API 支持 `web_search_20250305`，但响应里的
+  `server_tool_use` / `web_search_tool_result` 带 `encrypted_content`，
+  官方要求多轮对话原样回传。当前面板的历史只保留文本，工具回合会被丢，
+  直接接会坏。
+- OpenAI Chat Completions 的普通模型不支持 `web_search`；只有搜索模型
+  （`gpt-5-search-api`）或 Responses API。前者会改掉用户选的模型，后者
+  等于重写一套 wire format。
+- Gemini 在本项目走 openai 兼容入口，grounding 不在这里；DeepSeek / Qwen /
+  GLM / Kimi / 豆包 / MiMo / LongCat 的兼容端点普遍没有内置联网。
+
+**决定**
+不把半套 Anthropic 搜索接进去。要继续只有两条路：只对 Anthropic 开服务端
+搜索并改成保留完整 `AgentTurn[]` 历史（改动大、无 key 实机验收），或在
+Rust 侧加本地 `web_search` / `fetch_url`（任何 provider 可用、无历史约束）。
+细节写在 `AGENT-PLAN.md` 的「联网的硬限制」。
+
 ## v0.4.7
 
 > **2026-12-06 发布**。用户向说明见 `docs/changelog/CHANGELOG-V0.4.7.md`。

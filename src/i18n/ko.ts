@@ -789,6 +789,9 @@ export const ko = {
     traceDone: '완료',
     traceCount: '{tool} ×{count}',
     traceJoin: ', ',
+    toolPlan: '계획 업데이트',
+    planTitle: '계획',
+    planProgress: '{done}/{total}',
   },
   dialog: {
     insertLink: '링크 삽입',

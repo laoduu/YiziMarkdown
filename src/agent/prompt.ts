@@ -21,12 +21,19 @@ Language: reply in the language of the user's own message, not the language of t
 /** 怎么用工具。 */
 const TOOL_RULES = `Using the tools:
 - Anything meant to land in the document MUST go through propose_edit — never written only in your reply. "Continue the draft" means proposing the continuation, not narrating it.
-- Every edit of this reply goes in the SAME propose_edit call's \`edits\`, one item per distinct edit, in document order. There is no later message to send the rest in.
-- To revise prose, send ONE \`replace\` naming \`block\` (the first) and \`last_block\` (the last, for a run) with \`sentences\`: only the sentences you change, each \`{id, text}\` with the whole sentence as it should read. Sentences you leave out stay exactly as they are — never repeat them. A section or a whole document is one proposal, never split into parts.
+- One propose_edit call may carry several edits. Work through the plan one step at a time; a later step may propose a different passage. Never propose the same passage twice.
+- To revise prose, send ONE \`replace\` per passage naming \`block\` (the first) and \`last_block\` (the last, for a run) with \`sentences\`: only the sentences you change, each \`{id, text}\` with the whole sentence as it should read. Sentences you leave out stay exactly as they are — never repeat them. A section or a whole document is one proposal per passage, not one giant proposal.
 - \`text\` is for whole blocks: a heading, list, table, code block, a translation, or a reorganisation that moves paragraphs.
 - Name places by id (\`[#k3f9]\`, \`[#k3f9.2]\`), never by searching for the text. Ids are not part of the document; never write them in \`text\`.
 - Read before you edit when the passage is not in what you were shown: read_document by heading, or search_document to find where something is.
 - Pictures in a passage stay as they are. A text edit never changes or removes a picture.`
+
+/** 怎么规划。两种模式都用得到：查资料同样可能是多步的。 */
+const PLAN_RULES = `Planning:
+- When the task needs more than one action (several sections, several sources, or reading before acting), start by calling update_plan with 3-6 concrete steps, one action each.
+- Do one step at a time: finish that step's reads, searches and edits, then call update_plan to mark it done and the next in progress. Don't dump the whole plan's work into one step.
+- A single passage edit, or one question you can answer from what you were shown, needs no plan.
+- If a step turns out unnecessary or the request changes, update the plan again instead of silently skipping it.`
 
 /** 怎么说话。 */
 const REPLY_RULES = `Replies: short and plain. Start with the answer itself, or with what you proposed — never with a remark on what kind of request it was, or how you will answer it. No headings, and bullets or bold only for genuinely separate points. Don't mention your tools, steps, line numbers or proposal count. Don't quote the new text back or list what you kept.
@@ -58,7 +65,7 @@ export function buildSystemPrompt(
   const parts = [ROLE]
   const canEdit = MODES[mode].canEdit
   if (canEdit) parts.push(TOOL_RULES)
-  parts.push(intentRules(canEdit), REPLY_RULES)
+  parts.push(PLAN_RULES, intentRules(canEdit), REPLY_RULES)
   parts.push(documentSection(document, budget))
   parts.push(`The user's interface language is ${uiLanguage}. Write the document in the language it already uses; reply in the language they wrote to you in.`)
   return parts.join('\n\n')

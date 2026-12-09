@@ -11,6 +11,8 @@ export interface ChatMessage {
   content: string
   /** 这条回复的执行轨迹（谁在什么时候查了什么、提议了什么）。 */
   steps?: import('./panel-steps.ts').ChatStep[]
+  /** 这条回复的任务计划，逐项打勾。 */
+  plan?: import('./tools/plan.ts').PlanItem[]
   error?: boolean
 }
 
@@ -83,6 +85,8 @@ export function toolLabel(name: string): string {
       return 'Searching the document…'
     case 'propose_edit':
       return 'Preparing a change…'
+    case 'update_plan':
+      return 'Updating the plan…'
     default:
       return 'Working…'
   }

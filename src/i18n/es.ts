@@ -789,6 +789,9 @@ export const es = {
     traceDone: 'Listo',
     traceCount: '{tool} ×{count}',
     traceJoin: ', ',
+    toolPlan: 'Actualizando el plan',
+    planTitle: 'Plan',
+    planProgress: '{done}/{total}',
   },
   cloud: {
     loading: 'Cargando…',

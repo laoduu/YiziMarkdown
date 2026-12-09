@@ -805,6 +805,9 @@ export const zhTW = {
     traceDone: '完成',
     traceCount: '{tool} ×{count}',
     traceJoin: '、',
+    toolPlan: '更新計畫',
+    planTitle: '計畫',
+    planProgress: '{done}/{total}',
   },
   dialog: {
     insertLink: '插入連結',

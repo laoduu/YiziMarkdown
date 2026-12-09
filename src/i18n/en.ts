@@ -807,6 +807,9 @@ export const en = {
     traceDone: 'Done',
     traceCount: '{tool} ×{count}',
     traceJoin: ', ',
+    toolPlan: 'Updating the plan',
+    planTitle: 'Plan',
+    planProgress: '{done}/{total}',
   },
   dialog: {
     insertLink: 'Insert Link',

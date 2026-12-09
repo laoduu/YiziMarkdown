@@ -807,6 +807,9 @@ export const zh = {
     traceDone: '完成',
     traceCount: '{tool} ×{count}',
     traceJoin: '、',
+    toolPlan: '更新计划',
+    planTitle: '计划',
+    planProgress: '{done}/{total}',
   },
   dialog: {
     insertLink: '插入链接',

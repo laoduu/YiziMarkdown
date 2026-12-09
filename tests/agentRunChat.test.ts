@@ -396,7 +396,7 @@ test('多步请求会报「第几步」，第一步不报', async () => {
     [1, 2],
     '两步都要报，第一步界面自己决定不显示',
   )
-  assert.equal(steps[0].type === 'step' ? steps[0].max : 0, 12)
+  assert.equal(steps[0].type === 'step' ? steps[0].max : 0, 20)
 })
 
 test('工具被拒绝时报 refused，且拒绝理由不重复前缀', async () => {

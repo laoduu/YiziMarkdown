@@ -42,7 +42,7 @@
 | **结构化对话** | `AgentTurn` 取代 `role + content:string`，历史能带工具调用 |
 | **定位式编辑** | 按块 ID / 句子 ID 改名，不靠文本搜索，不重写未改动的文本 |
 | **提议审阅** | 模型不直接写文档；用户逐句接受或拒绝 |
-| **多步推理** | 12 步预算内读、查、提议，而不是一次输出 |
+| **多步推理** | 20 步预算内读、查、提议，而不是一次输出 |
 
 ### 1.3 不做什么
 
@@ -382,7 +382,7 @@ tests/agentLoop.test.ts        ← 已加进 package.json 的 test 列表
 - [x] 调一个工具 → 3 条 turn，结果回传
 - [x] 两个只读工具 → 并发启动（用 `setTimeout` 验证重叠）
 - [x] 一个写入 + 一个只读 → 顺序执行
-- [x] 12 步仍未结束 → 末尾是 `OUT_OF_STEPS`
+- [x] 20 步仍未结束 → 末尾是 `OUT_OF_STEPS`
 - [x] 乱码步 → 重试一次后成功
 - [x] 连续乱码 → 不再重试
 - [x] `settlesWithOthers` 的单独调用 → 不结束
@@ -901,8 +901,35 @@ cd src-tauri && cargo test && cargo clippy
 | 6 逐句审阅 | **完成** | 逐句开关在阶段 4 已做；这一阶段补三处漏（全拒绝空操作、文档变时兜底无效、切文档提议乱飘）+ `decideAccept` 纯函数；13 条测试 |
 | — 上下文预算 | **完成**（计划外，见下） | `src/agent/room.ts`；18 条测试；20 万字文档从约 24 万 token 压到约 3.1 万，且以光标为中心取窗口 |
 | — 两处体感缺口 | **完成**（计划外，见下） | 预览模式提示切过去看（16 语言）；长改写显示字符数进度 |
+| — 计划与分步 | **完成**（本轮） | `src/agent/tools/plan.ts` + `update_plan` 工具；循环在计划未完成时继续；界面显示逐项打勾的计划；11 条测试；**实机**：MiMo 先列 2 步、逐段读/改、每步更新计划 |
+| — 联网 | **待定**（架构限制，见下） | 模型自带联网只对 Anthropic 的 Messages API 可用；OpenAI 的 Chat Completions 普通模型不支持，Gemini 走的是 openai 兼容入口，国内厂商普遍没有。见「联网的硬限制」 |
 | 7 流式落位 | 未开始 | 现在改为「有进度提示」的低成本版本已上线，见阶段 7 的重新评估 |
 | 8 稳健性 | 未开始 | 会话持久化、中途插话、死循环保护 |
+
+### 联网的硬限制（2026-12-09）
+
+用户希望能联网搜索。查过三家之后，结论是「用模型自带的联网」在当前架构里
+只能覆盖很窄的一部分：
+
+- **Anthropic Messages API** 支持 `web_search_20250305` 服务端工具。但流里
+  会带 `server_tool_use` / `web_search_tool_result`（含 `encrypted_content`），
+  官方要求**多轮对话必须原样回传**这些块。当前面板的历史只保留
+  `{role, text}`，工具回合在用户发下一条消息时就被丢掉了 —— 直接用会坏。
+- **OpenAI Chat Completions** 的普通模型不支持 `web_search` 工具；只有
+  `gpt-5-search-api` 这类搜索模型，或 Responses API。换用搜索模型会改变
+  用户选的模型，换 Responses 等于重写一套 wire format。
+- **Gemini** 在本项目走的是 `openai` 兼容入口，`google_search` grounding
+  不在这里；**DeepSeek / Qwen / GLM / Kimi / 豆包 / MiMo / LongCat** 的
+  OpenAI 兼容端点普遍没有内置联网。
+
+**要继续做，只有两条路**：
+1. 只对 Anthropic 开服务端搜索，并把会话历史改成保留完整 `AgentTurn[]`
+   （含服务端块）。改动大，且没有 Anthropic key 可实机验收。
+2. 在 Rust 侧加本地 `web_search` / `fetch_url` 工具（搜索服务需要选一家，
+   或先用抓取指定 URL 的无 key 版本）。任何 provider 都能用，历史也没有
+   额外约束。
+
+在用户确认之前，不把半套 Anthropic 搜索接进去。
 
 **真机里程碑**：v0.5.0 的完整闭环已在 `npm run tauri:dev` 里跑通 ——
 用户说「这段写得更简洁」→ 模型搜索并读段落 → 提议 → 卡片出现在文档里 →

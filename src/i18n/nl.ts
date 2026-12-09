@@ -789,6 +789,9 @@ export const nl = {
     traceDone: 'Klaar',
     traceCount: '{tool} ×{count}',
     traceJoin: ', ',
+    toolPlan: 'Plan wordt bijgewerkt',
+    planTitle: 'Plan',
+    planProgress: '{done}/{total}',
   },
   dialog: {
     insertLink: 'Link invoegen',
