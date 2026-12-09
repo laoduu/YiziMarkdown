@@ -6,6 +6,54 @@
 >
 > **更新重点**：AI 助手从「prompt 拼接」改造为工具调用 Agent —— 按块／句子定位的结构化编辑、逐句接受或拒绝的提议审阅、多步推理。计划见仓库根目录 `AGENT-PLAN.md`。
 
+### AI 助手改造：计划文档与 agent 循环骨架（2026-12-09）
+
+**问题**
+- 现有 AI 是「一次请求、一次往返」：`AIChatPanel.handleSend` 把系统提示、历史、
+  当前文档全文拼成 `messages` 字符串，`ai_proxy.rs::ai_chat` POST 一次就结束。
+- 模型看不到文档结构（只有一大段文本），不能查、不能改，只能输出一段话让用户
+  手动「插入文档」。改一篇文章要靠用户逐段复制粘贴。
+- 没有工具调用能力：`ChatMessage` 只有 `role + content:String`，请求体只有
+  `{model, stream, messages}`，三家 `run_*` 都不认 `tools` / `tool_calls`。
+- 同时缺少一份稳定的改造依据：每次讨论架构都要重新翻一遍代码。
+
+**实现**
+- 新增 `AGENT-PLAN.md`（30 KB）：目标与现状、5 条关键决策（循环在前端、句子级
+  从第一天就在数据模型里、编辑是提议而非写入、只有一份传输实现、提示词只用
+  英文）、目标架构图、8 个模块设计、8 个阶段（含逐项验收清单）、YiziMarkdown
+  特有的 10 个坑、从 the reference implementation 借鉴/不借鉴的清单、24 天工期表、进度表。
+- 新增 `AGENTS.md`（5.3 KB）：给 AI 助手的常驻约定 —— 命令与门禁、`npm test`
+  是显式文件列表、16 语言字符串、`docs/` 与 `src-tauri/docs/` 逐字节一致、
+  两份 changelog 的分工、AI 相关文件索引。
+- 新增 `src/agent/types.ts`：`AgentTurn`（user / assistant / toolCall /
+  toolResult，`arguments` 保持未解析的 JSON 字符串）、`ToolSpec`、`ToolOutput`
+  （`settled` / `settlesWithOthers` / `callArguments` / `refused`）、
+  `StepResult`、`ToolRun`、`LoopEvent`，外加四个窄化类型。
+- 新增 `src/agent/loop.ts`：循环本体，约 8.8 KB。
+  - 乱码步整请求只重试一次（`\uFFFD` 与 `\\ufffd` 两种形式都认）。
+  - 只读工具同一步内并发（上限 `MAX_CONCURRENT_TOOLS = 4`），写入串行；
+    结果按调用顺序返回，与完成顺序无关。
+  - `amending` 工具修正的参数回写进历史的 `ToolCall.arguments`，下一步模型
+    读到的是修正值。
+  - 结束判定用 `settled` 而不是「没有工具调用」：全部 settled 且模型写了
+    文本才结束；单个调用带 `settlesWithOthers` 时不结束。
+  - 剩 1–2 步时给该步最后一条 toolResult 追加提示，且只加在首次发送的那份，
+    不动历史（保住 prompt cache）。
+  - 中途插话、`cancelled()` 每步前检查、超步数返回 `OUT_OF_STEPS`。
+- 新增 `tests/agentLoop.test.ts`：20 条，用脚本化模型和假工具驱动，不碰 DOM、
+  Tauri 或任何供应商。
+- `package.json` 的 `test` 显式列表加入该文件（78 → 79 个）。
+- 版本号统一升至 0.5.0：`package.json` / `package-lock.json` / `Cargo.toml` /
+  `Cargo.lock` / `tauri.conf.json` 五个来源；v0.4.7 小节保留原样。
+
+**验证**
+- `node --test tests/agentLoop.test.ts`：20 条通过。
+- `npm test`：849 条全过（原 829 + 新 20）。
+- `npx tsc --noEmit`：无错误。
+- `node scripts/check-version.mjs`：三个来源版本一致（0.5.0）。
+- `node scripts/check-docs.mjs`：18 个文件随版分发、根文档副本 3/3 一致。
+- `node scripts/check-i18n.mjs --strict`：缺失 0 个键。
+
 ## v0.4.7
 
 > **2026-12-06 发布**。用户向说明见 `docs/changelog/CHANGELOG-V0.4.7.md`。

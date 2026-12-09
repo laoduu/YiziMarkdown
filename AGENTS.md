@@ -74,6 +74,23 @@ only import modules that need no bundler (no `.css`, no JSX components).
   `src/lib/saveRouter.ts` so the conflict check still happens.
 - **`changelog.md` entries are grouped by version**; a code change gets an
   entry there, not a new file.
+- **Two changelogs, two jobs.** They are not interchangeable:
+  - `changelog.md` at the repository root is the **development log**. Every
+    piece of work adds one `### 标题（日期）` section under the current
+    version with three parts: `**问题**` (what was wrong or missing, and the
+    evidence), `**实现**` (what changed, in the code's own terms),
+    `**验证**` (exact commands and counts — `npm test` 849 条, `tsc` clean,
+    which file's N tests). Write it as the work finishes, then commit.
+    It is never shipped.
+  - `docs/changelog/CHANGELOG-X.Y.Z.md` is the **release note** users read.
+    One file per version, sections `## 新增` / `## 优化` / `## 修复` /
+    `## 其他`, each bullet in what the user can perceive — never file names
+    or function names. Add a bullet as each commit lands; sort by importance
+    just before the release. It ships via `docs/`, but `check-docs.mjs`
+    excludes `docs/changelog/` from the `src-tauri/docs/` mirror, so it is
+    written in one place only.
+  - A version's first line says whether it is `**开发中**` or released with
+    its date (`> **2026-12-06 发布**`).
 
 ## Where things are, for the AI work
 
