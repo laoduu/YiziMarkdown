@@ -854,6 +854,11 @@ edit 1 uses r3y1; edit 2 uses 7e94.2 etc. Not duplicates.
 - 输入框下方新增「联网」开关（`aiWebSearch`，默认开）；provider/model 不
   支持时开关不显示。
 - 系统提示只在真的带上联网配置时才说「可以联网」，避免模型声称搜过。
+- **修正联网提示的措辞**：原先写 `Web search is available`，MiMo 在思考里
+  会数一遍函数工具（read/search/propose/update_plan），发现没有 web 工具，
+  于是说「我无法联网」。服务端搜索本来就不是函数工具，提示改成
+  「结果可能已由供应商自动附在上下文里」，并明确「不要说没有 web 工具、
+  也不要声称调用过」。
 
 **验证**
 - `node --test tests/webSearch.test.ts`：7 条通过（各 provider 的形状、
@@ -862,6 +867,9 @@ edit 1 uses r3y1; edit 2 uses 7e94.2 etc. Not duplicates.
   annotations → citations、按锚点去重、空文本不附来源）。
 - 真机 MiMo v2.6-flash：请求「MiMo 2.6 什么时候发布」→ 9.8 秒返回答案，
   流里带多条 `[引用]`（官方文档、北京科委、新浪等）。
+- 提示词修正后复跑同一问题：思考里**不再**出现「没有 web 工具 / 无法联网」
+  的片段（诊断脚本按 `web search|联网|无法|no web` 检查为空），仍在 9.7 秒
+  返回带引用的答案。
 - `npm test`：1115 条全过；`tsc` / `check-i18n --strict` 通过。
 
 细节与 Anthropic 的限制写在 `AGENT-PLAN.md` 的「联网：按 provider 接

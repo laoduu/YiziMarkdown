@@ -203,6 +203,7 @@ async function main() {
 
   const started = Date.now()
   const events = []
+  let thinkingText = ''
   const search = webSearchFor(provider, PROVIDERS[provider].model)
   const handle = runChat(
     {
@@ -225,6 +226,7 @@ async function main() {
           process.stdout.write(event.text)
           break
         case 'thinking':
+          thinkingText += event.text
           break
         case 'toolStart':
           console.log(`\n[${at}s] toolStart: ${event.name}`)
@@ -286,6 +288,11 @@ async function main() {
 
   console.log('\n--- 事件序列 ---')
   console.log(events.map((e) => e.type).join(' → '))
+  if (/web search|联网|无法|no web/i.test(thinkingText)) {
+    const hit = thinkingText.search(/web search|联网|无法|no web/i)
+    console.log('\n--- 思考里提到联网的片段 ---')
+    console.log(thinkingText.slice(Math.max(0, hit - 120), hit + 260))
+  }
 }
 
 main().catch((error) => {

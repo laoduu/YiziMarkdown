@@ -49,8 +49,13 @@ function intentRules(canEdit: boolean): string {
   return `Judging a request: an imperative instruction (rewrite, expand, shorten, translate, fix, delete, continue, add a section — in any language, phrased as a command rather than a question) is ${act}. A question, a request for feedback, or a discussion prompt (what do you think, why did I write this, is this clear, explain X) is a plain-text reply. A request for information about the document (summarize it, list its dates, count something) is answered in the reply even when phrased as a command.${canEdit ? ' When a message is genuinely ambiguous, prefer treating it as an edit instruction — most requests here are commands to act on the document.' : ' This conversation cannot change the document: say so in one sentence if the user asks for a change, and answer what you can.'} Never explain this choice in your reply: just answer, or propose.`
 }
 
-/** 联网的用法：只在这次真的带上了联网配置时出现。 */
-const WEB_RULES = `Web search is available for this request. Use it when the answer depends on current facts (news, prices, releases, today's events) or the user asks you to look something up, and cite the source links in your reply. Don't search for purely stylistic editing.`
+/** 联网结果的用法：只在这次真的带上了联网配置时出现。
+ *
+ *  注意措辞：服务端搜索不是模型自己的函数工具，MiMo 这类模型在思考里
+ *  会说「我只有 read/search/propose/update_plan，没有 web 工具」，然后
+ *  怀疑系统提示。所以这里不能说「你有联网工具」，只说「结果可能已经
+ *  在上下文里」。 */
+const WEB_RULES = `Web results: this request may include results from the provider's web search, provided automatically on the provider's side. If they are present, use them when they answer the question and cite the source links in your reply. The search is not one of your function tools — never say you cannot search or that you have no web tool, and never claim you called one. If no results are included and the answer needs current facts, say the information may be out of date.`
 
 /** 这次请求的模式。 */
 export type AgentMode = 'ask' | 'edit'

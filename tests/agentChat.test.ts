@@ -152,6 +152,20 @@ test('编辑模式带上工具规则，问答模式不带', () => {
   assert.match(edit, /Judging a request/)
 })
 
+test('联网提示不把服务端搜索说成模型自己的工具', () => {
+  const prompt = buildSystemPrompt('edit', DOC, 'en', ROOM, true)
+  // 服务端搜索不是函数工具；说成「你有联网工具」会让模型在思考里
+  // 发现自己没有 web_search，从而怀疑系统提示。
+  assert.match(prompt, /provider's web search/)
+  assert.ok(!prompt.includes('Web search is available'), '不能声称有一个可调用的联网工具')
+  assert.ok(!prompt.includes('web_search tool'), '不能把服务端搜索描述成函数工具')
+})
+
+test('不联网时不出现联网提示', () => {
+  const prompt = buildSystemPrompt('edit', DOC, 'en', ROOM)
+  assert.ok(!prompt.includes("provider's web search"))
+})
+
 test('提示词里带着文档与块 ID', () => {
   const prompt = buildSystemPrompt('edit', DOC, 'zh-CN', ROOM)
   assert.ok(prompt.includes('[#'), '文档该带块 ID 一起进去')
