@@ -35,8 +35,8 @@ import { detectSelectionFormats } from '../lib/selectionFormatState'
 import { isRangeStillValid, type DiffLine } from '../lib/inlineAI'
 import { findUniqueRange, pruneHistory, resolveDocKey, withHistory, type InlineAIHistoryRecord } from '../lib/inlineAIHistory'
 import { inlineDiffField, setInlineDiff } from '../lib/cm-inline-diff'
-import { pendingEditsExtension, trackPendingView, pendingEdits } from '../agent/review/extension.ts'
-import { pendingEffect, type PendingEdit } from '../agent/review/pending-edit.ts'
+import { pendingEditsExtension, trackPendingView } from '../agent/review/extension.ts'
+import { pendingEffect } from '../agent/review/pending-edit.ts'
 import { placeDocumentFromView } from '../agent/tools/document.ts'
 import '../agent/review/pending.css'
 import { frontMatterField, frontMatterLines } from '../lib/cm-frontmatter'
@@ -836,17 +836,15 @@ const Editor = forwardRef<EditorRef, EditorProps>(({ content, onChange, onSearch
 
   const editorRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<EditorView | null>(null)
-  /** 右侧修订卡片的状态：与 CodeMirror 的 pendingField 同步。 */
-  const [revisionEdits, setRevisionEdits] = useState<PendingEdit[]>([])
+  /** 文档/提议变化时递增，右侧修订卡片据此重算位置。 */
   const [revisionTick, setRevisionTick] = useState(0)
   const revisionRaf = useRef(0)
 
-  /** 把 pendingField 的变化节流到一帧，再交给右侧卡片。 */
-  const syncRevision = useCallback((view: EditorView) => {
+  /** 提议字段的变化节流到一帧，再通知右侧卡片重算。 */
+  const syncRevision = useCallback((_view: EditorView) => {
     if (revisionRaf.current) return
     revisionRaf.current = requestAnimationFrame(() => {
       revisionRaf.current = 0
-      setRevisionEdits(pendingEdits(view))
       setRevisionTick((value) => value + 1)
     })
   }, [])
@@ -2450,7 +2448,7 @@ const Editor = forwardRef<EditorRef, EditorProps>(({ content, onChange, onSearch
       <div className="flex-1 overflow-hidden flex relative">
         {/* 编辑器面板：永远挂载，用flex比例控制显隐；右侧叠修订卡片 */}
         <div
-          className={`relative ${revisionEdits.length > 0 ? 'has-revisions' : ''}`}
+          className="relative"
           style={{
             flex: viewMode === 'split' ? '1 1 0%' : (viewMode === 'edit' || viewMode === 'live') ? '1 1 100%' : '0 0 0%',
             minWidth: 0,
@@ -2461,7 +2459,6 @@ const Editor = forwardRef<EditorRef, EditorProps>(({ content, onChange, onSearch
           <div ref={editorRef} data-animation={liveAnimationMode} data-cursor={cursorStyle} data-workspace={livePageFrame && viewMode === 'live' ? 'true' : undefined} className="cm-editor-container" style={{ height: '100%', width: '100%', overflow: viewMode === 'preview' ? 'hidden' : 'visible', pointerEvents: viewMode === 'preview' ? 'none' : 'auto' }} />
           <RevisionRail
             view={viewRef.current}
-            edits={revisionEdits}
             tick={revisionTick}
             t={t}
           />
