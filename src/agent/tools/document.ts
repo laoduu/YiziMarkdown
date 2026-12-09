@@ -9,7 +9,7 @@ import { annotateBlocksOnly } from '../document/annotate.ts'
 import { blocksFromMarkdown, frontMatterEnd } from '../document/blocks.ts'
 import { unitSpans } from '../document/units.ts'
 import type { DocContext } from './context.ts'
-import { placeDocument } from './context.ts'
+import { blockIndexAt, placeDocument } from './context.ts'
 
 /** 一次最多返回多少单位，防止一句「读全文」把上下文撑爆。 */
 const READ_UNIT_LIMIT = 400
@@ -275,8 +275,11 @@ export function documentOfMarkdown(text: string): DocContext {
 
 /** 从编辑器的文档文本建文档。
  *
- *  与 `documentOfMarkdown` 是同一件事 —— 分开命名是为了让调用点读出
- *  「这是编辑器里的那份」，而不是「为测试造的」。 */
-export function placeDocumentFromView(text: string): DocContext {
-  return documentOfMarkdown(text)
+ *  `cursor` 是光标在全文里的位置：长文档超预算时，以它所在的块为中心
+ *  取窗口。与 `documentOfMarkdown` 是同一件事，只是多记住光标在哪。 */
+export function placeDocumentFromView(text: string, cursor?: number): DocContext {
+  const document = documentOfMarkdown(text)
+  if (cursor === undefined) return document
+  const focus = blockIndexAt(document, cursor)
+  return focus === undefined ? document : { ...document, focusBlock: focus }
 }

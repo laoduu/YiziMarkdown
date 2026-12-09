@@ -13,6 +13,7 @@ import type { DocContext } from './tools/context.ts'
 import { executeTool, howToRun, newToolEnv, toolSpecs } from './tools/index.ts'
 import type { Proposal } from './tools/edit.ts'
 import { pendingFrom, type PendingEdit } from './review/pending-edit.ts'
+import { fitHistory, roomOfWindow, windowFor } from './room.ts'
 import type { AIStepHandle, AIStepRequest } from '../lib/aiStream.ts'
 
 /** 一次请求要什么。 */
@@ -65,6 +66,8 @@ export type ChatEvent =
   | { type: 'toolResult'; name: string; text: string; refused: boolean }
   /** 有了一条可以给用户看的提议（已定位到文档里）。 */
   | { type: 'proposal'; edit: PendingEdit }
+  /** 对话太长，最早的几条没有发给模型：它看不到那部分了。 */
+  | { type: 'forgot'; dropped: number }
   /** 一次请求结束。 */
   | { type: 'done'; turns: AgentTurn[]; reply: string }
   /** 出错了。 */
@@ -79,9 +82,11 @@ export interface ChatHandle {
 /** 跑一次。`onEvent` 会被调很多次；返回的句柄用来取消。 */
 export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => void): ChatHandle {
   const env = newToolEnv(request.document, MODES[request.mode].canEdit)
-  const base = buildSystemPrompt(request.mode, request.document, request.uiLanguage)
+  const room = roomOfWindow(windowFor(request.model))
+  const base = buildSystemPrompt(request.mode, request.document, request.uiLanguage, room.document)
   const extra = request.instructions?.trim()
   const system = extra ? `${base}\n\n${extra}` : base
+  const fitted = fitHistory(request.history, room.history)
   let cancelled = false
   /** 这次请求是否已经报过收尾（done / error）。 */
   let settled = false
@@ -106,8 +111,11 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
     settle({ type: 'error', message: 'cancelled' })
   }
 
+  // 历史超预算时丢掉最早的几条：模型看不到那部分了，告诉界面一声。
+  if (fitted.dropped > 0) onEvent({ type: 'forgot', dropped: fitted.dropped })
+
   const loop = runAgentLoop({
-    history: request.history,
+    history: [...fitted.history],
     userTurn: { kind: 'user', text: request.message },
     maxSteps: 12,
     step: (turns) =>

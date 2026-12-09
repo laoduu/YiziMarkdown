@@ -34,6 +34,9 @@ export interface DocContext {
   text: string
   /** front matter 的原文（不含在 `text` 里，也不可编辑）。 */
   frontMatter: string
+  /** 用户光标落在哪一块（下标）。长文档超预算时以它为中心取窗口 ——
+   *  用户多半正在看某一节，发开头那些块对他没用。 */
+  focusBlock?: number
 }
 
 /** 一组块 → 带位置的文档。 */
@@ -151,4 +154,22 @@ export function unitPosition(
   return units.findIndex(
     (unit) => unit.blockIndex === blockIndex && unit.indexInBlock === indexInBlock,
   )
+}
+
+/** 某个位置落在哪一块。找不到时返回 `undefined`。 */
+export function blockIndexAt(document: DocContext, offset: number): number | undefined {
+  if (document.blocks.length === 0) return undefined
+  let found: number | undefined
+  for (const block of document.blocks) {
+    if (offset >= block.start && offset <= block.end) {
+      found = block.index
+      break
+    }
+    // 落在块之间的空行里：算下一块，因为用户多半在往下写。
+    if (offset < block.start) {
+      found = block.index
+      break
+    }
+  }
+  return found ?? document.blocks.length - 1
 }

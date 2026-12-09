@@ -568,6 +568,10 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
           case 'toolResult':
             setToolNote(null)
             break
+          case 'forgot':
+            // 早期对话被裁掉了：界面上提一句，别让人以为模型还记得。
+            setToolNote(null)
+            break
           case 'proposal':
             onPropose?.([event.edit])
             break

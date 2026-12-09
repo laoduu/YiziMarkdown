@@ -53,17 +53,20 @@ export function annotateRun(blocks: readonly SentBlock[], from: number, to: numb
 
 /** 给模型看的文档，含前言的说明。
  *
+ *  `shownFrom` / `shownTo` 是**要发出去的块范围**（含两端），`total` 是
+ *  整份文档有多少块 —— 只发一段时用它说清「第几块到第几块，总共多少块」。
  *  模型需要知道自己看的是全文还是其中一段，否则会以为文档就到这里。 */
 export function documentForModel(
   blocks: readonly SentBlock[],
-  options: { shownFrom?: number; shownTo?: number } = {},
+  options: { shownFrom?: number; shownTo?: number; total?: number } = {},
 ): string {
   const from = options.shownFrom ?? 0
   const to = options.shownTo ?? blocks.length - 1
-  const whole = from === 0 && to === blocks.length - 1
+  const total = options.total ?? blocks.length
+  const whole = from === 0 && to === total - 1
   const body = whole ? annotateDocument(blocks) : annotateRun(blocks, from, to)
   const note = whole
     ? 'The whole document follows. Every block starts with its id, and each sentence after a paragraph\u2019s first has its own; ids are not part of the text.'
-    : `Blocks ${from + 1}\u2013${to + 1} of ${blocks.length} follow. Read the rest with read_document if you need it.`
+    : `Blocks ${from + 1}\u2013${to + 1} of ${total} follow. Read the rest with read_document if you need it.`
   return `${note}\n\n${body}`
 }

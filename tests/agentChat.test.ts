@@ -138,9 +138,12 @@ test('工具名里不出现下划线标识符', () => {
 
 const DOC = documentOfMarkdown('# 标题\n\n第一句。第二句。\n\n## 节\n\n内容。')
 
+/** 够放下这个小样本的预算（小样本几十个单位，这里给足）。 */
+const ROOM = 120_000
+
 test('编辑模式带上工具规则，问答模式不带', () => {
-  const edit = buildSystemPrompt('edit', DOC, 'zh-CN')
-  const ask = buildSystemPrompt('ask', DOC, 'zh-CN')
+  const edit = buildSystemPrompt('edit', DOC, 'zh-CN', ROOM)
+  const ask = buildSystemPrompt('ask', DOC, 'zh-CN', ROOM)
   assert.match(edit, /propose_edit/)
   assert.ok(!ask.includes('propose_edit'), '问答模式不该提改文档的工具')
   // 两种模式都要有「什么时候该改、什么时候该答」那段。
@@ -149,18 +152,18 @@ test('编辑模式带上工具规则，问答模式不带', () => {
 })
 
 test('提示词里带着文档与块 ID', () => {
-  const prompt = buildSystemPrompt('edit', DOC, 'zh-CN')
+  const prompt = buildSystemPrompt('edit', DOC, 'zh-CN', ROOM)
   assert.ok(prompt.includes('[#'), '文档该带块 ID 一起进去')
   assert.match(prompt, /第一句/)
 })
 
 test('提示词里带着界面语言', () => {
-  assert.match(buildSystemPrompt('edit', DOC, 'ja'), /ja/)
+  assert.match(buildSystemPrompt('edit', DOC, 'ja', ROOM), /ja/)
 })
 
 test('空文档时不硬塞一段空的标注', () => {
   const empty = documentOfMarkdown('')
-  const prompt = buildSystemPrompt('edit', empty, 'en')
+  const prompt = buildSystemPrompt('edit', empty, 'en', ROOM)
   assert.match(prompt, /document is empty/i)
   // 工具规则里本来就有 `[#k3f9]` 这类示例，所以要检查的是「没有文档那一段」——
   // 空文档时不该出现标注用的引导语。
@@ -169,8 +172,41 @@ test('空文档时不硬塞一段空的标注', () => {
 
 test('提示词说明用户直接看 Markdown 源码', () => {
   // 这条是本项目与所见即所得编辑器的关键差异：用户看得见 `##` 和 `**`。
-  const prompt = buildSystemPrompt('edit', DOC, 'en')
+  const prompt = buildSystemPrompt('edit', DOC, 'en', ROOM)
   assert.match(prompt, /Markdown source/)
+})
+
+test('提示词在超预算时给出提纲，并明确让模型去读', () => {
+  // 一份明显超过给定额度的文档：提示词里不该塞全文，
+  // 但要说清切片两侧各有多少块、它们的标题是什么。
+  const big = documentOfMarkdown(
+    Array.from({ length: 40 }, (_, i) => `## 第${i}节\n\n这是第${i}节的正文，写了一些内容。`).join('\n\n'),
+  )
+  const prompt = buildSystemPrompt('edit', big, 'zh-CN', 200)
+  assert.match(prompt, /out of 80 in the whole document/)
+  assert.match(prompt, /read_document/)
+  assert.match(prompt, /Before what is shown|After what is shown/)
+  // 末尾几节不该出现在提示词里。
+  assert.ok(!prompt.includes('这是第39节的正文'), '超预算时不该塞全文')
+})
+
+test('超预算时以光标所在块为中心取窗口', () => {
+  const big = documentOfMarkdown(
+    Array.from({ length: 60 }, (_, i) => `## 第${i}节\n\n这是第${i}节的正文内容。`).join('\n\n'),
+  )
+  // 光标放在最后几块上：窗口该围到那儿，而不是从开头取。
+  const focus = big.blocks.length - 3
+  const prompt = buildSystemPrompt('edit', { ...big, focusBlock: focus }, 'en', 200)
+  assert.ok(
+    prompt.includes('这是第59节的正文内容'),
+    '光标附近的块该被发出去',
+  )
+})
+
+test('小文档在预算内时不加提纲那一段', () => {
+  const prompt = buildSystemPrompt('edit', DOC, 'zh-CN', 120_000)
+  assert.ok(!prompt.includes('more are not shown'))
+  assert.match(prompt, /The whole document follows/)
 })
 
 test('模式表把编辑能力标对', () => {

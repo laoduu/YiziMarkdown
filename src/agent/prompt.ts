@@ -8,6 +8,7 @@
  */
 
 import type { DocContext } from './tools/context.ts'
+import { fitDocument } from './room.ts'
 import { documentForModel } from './document/annotate.ts'
 
 /** 助手是什么。 */
@@ -44,27 +45,44 @@ function intentRules(canEdit: boolean): string {
 /** 这次请求的模式。 */
 export type AgentMode = 'ask' | 'edit'
 
-/** 组装这次请求的完整系统提示词。 */
+/** 组装这次请求的完整系统提示词。
+ *
+ *  `document` 会被裁到 `budget` 个单位内（见 `room.ts`）：超预算时只发
+ *  放得下的那些块 + 剩下部分的提纲，模型据此用 `read_document` 去读。 */
 export function buildSystemPrompt(
   mode: AgentMode,
   document: DocContext,
   uiLanguage: string,
+  budget: number,
 ): string {
   const parts = [ROLE]
   const canEdit = MODES[mode].canEdit
   if (canEdit) parts.push(TOOL_RULES)
   parts.push(intentRules(canEdit), REPLY_RULES)
-  parts.push(documentSection(document))
+  parts.push(documentSection(document, budget))
   parts.push(`The user's interface language is ${uiLanguage}. Write the document in the language it already uses; reply in the language they wrote to you in.`)
   return parts.join('\n\n')
 }
 
-/** 文档那一段：带 ID 的全文，或者一段摘要 + 提示可以按需读。 */
-function documentSection(document: DocContext): string {
+/** 文档那一段：带 ID 的全文，或者光标附近能放下的部分 + 提纲。 */
+function documentSection(document: DocContext, budget: number): string {
   if (document.blocks.length === 0) {
     return 'The document is empty. If the user asks for content, propose it with append.'
   }
-  return documentForModel(document.blocks)
+  const fitted = fitDocument(document, budget, document.focusBlock)
+  if (fitted.before === 0 && fitted.after === 0) {
+    return documentForModel(document.blocks)
+  }
+
+  const shown = documentForModel(document.blocks, {
+    shownFrom: fitted.from,
+    shownTo: fitted.from + fitted.blocks.length - 1,
+    total: document.blocks.length,
+  })
+  const missing: string[] = []
+  if (fitted.before > 0) missing.push(`${fitted.before} before`)
+  if (fitted.after > 0) missing.push(`${fitted.after} after`)
+  return `${shown}\n\nThe passage shown is ${missing.join(' and ')} blocks out of ${document.blocks.length} in the whole document. What surrounds it:\n${fitted.outline}\nRead any part with read_document (by heading), and search_document to find a phrase. Do not assume what is in the parts you cannot see.`
 }
 
 /** 这次请求要不要给改文档的能力。 */

@@ -1625,7 +1625,8 @@ const Editor = forwardRef<EditorRef, EditorProps>(({ content, onChange, onSearch
       const view = viewRef.current
       if (!view) return null
       // 用与校验同一套切分：模型看到什么、我们校验什么必须是同一份文本。
-      return placeDocumentFromView(view.state.doc.toString())
+      // 光标位置一起带上：长文档超预算时以它为中心取窗口。
+      return placeDocumentFromView(view.state.doc.toString(), view.state.selection.main.head)
     },
     showProposals: (edits) => {
       const view = viewRef.current
