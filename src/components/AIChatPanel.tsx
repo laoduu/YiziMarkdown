@@ -34,19 +34,20 @@ interface AIChatPanelProps {
   onManageSkills: () => void
   /** 当前文档的块与单位（v0.5.0：agent 按块 ID 定位）。 */
   getDocument?: () => import('../agent/tools/context.ts').DocContext | null
+  /** 现在能不能把提议画到文档里（预览模式没有 CodeMirror，不能）。 */
+  canPropose?: () => boolean
   /** 把待决定的提议画到文档里。 */
   onPropose?: (edits: import('../agent/review/pending-edit.ts').PendingEdit[]) => void
 }
 
-export default function AIChatPanel({ open, onClose, docContent, docName, onInsert, onNewDoc, onManageSkills, getDocument, onPropose }: AIChatPanelProps) {
+export default function AIChatPanel({ open, onClose, docContent, docName, onInsert, onNewDoc, onManageSkills, getDocument, canPropose, onPropose }: AIChatPanelProps) {
   const { t } = useI18n()
-  const { aiProvider, aiModel, aiBaseUrl, aiApiFormat, aiSystemPrompt, aiDocLimit, aiContextTurns, aiChatWidth, aiPendingAction, updateSettings } = useSettingsStore()
+  const { aiProvider, aiModel, aiBaseUrl, aiApiFormat, aiSystemPrompt, aiDocLimit, aiContextTurns, aiChatWidth, aiPendingAction, aiAgentMode, updateSettings } = useSettingsStore()
   const provider = providerById(aiProvider)
 
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [input, setInput] = useState('')
   const [streamingId, setStreamingId] = useState<string | null>(null)
-  const [useDoc, setUseDoc] = useState(false)
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null)
   const [fromSelection, setFromSelection] = useState(false)
   /** 模型正在用哪个工具：显示为一行提示，用完就清掉。 */
@@ -95,8 +96,6 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
   // 输入区（contentEditable）：skill tag 与用户文字混排
   const editorRef = useRef<HTMLDivElement>(null)
   const activeSkillRef = useRef<Skill | null>(null)
-  /** 选中 needsDoc 技能前的 useDoc 值，删除技能时恢复 */
-  const prevUseDocRef = useRef(false)
 
   useEffect(() => {
     activeSkillRef.current = activeSkill
@@ -116,7 +115,6 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
         if (!next) {
           // 当前技能被删除：移除输入区里的技能胶囊
           editorRef.current?.querySelectorAll('.skill-tag').forEach((n) => n.remove())
-          if (current.needsDoc) setUseDoc(prevUseDocRef.current)
           setSkillMenuOpen(false)
         }
       })
@@ -388,11 +386,10 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
     }
   }
 
-  /** 取消技能：移除 tag、恢复 useDoc、清除状态。 */
+  /** 取消技能：移除 tag、清除状态。 */
   const removeSkill = () => {
     const s = activeSkillRef.current
     if (!s) return
-    if (s.needsDoc) setUseDoc(prevUseDocRef.current)
     if (fromSelection) {
       // 划词模式：只移除技能胶囊，保留文本胶囊
       editorRef.current?.querySelectorAll('.skill-tag').forEach((n) => {
@@ -407,13 +404,11 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
     setSkillMenuOpen(false)
   }
 
-  /** 选中技能：光标处插入 tag；needsDoc 自动勾选并锁定。 */
+  /** 选中技能：光标处插入 tag。 */
   const selectSkill = (s: Skill) => {
     if (activeSkillRef.current) removeSkill()
-    prevUseDocRef.current = useDoc
     insertTagAtCaret(s)
     setActiveSkill(s)
-    if (s.needsDoc) setUseDoc(true)
     setSkillMenuOpen(false)
     editorRef.current?.focus()
   }
@@ -504,7 +499,7 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
           .slice(-(aiContextTurns * 2))
           .forEach((m) => messagesPayload.push({ role: m.role, content: m.content }))
       }
-      if ((useDoc || !!activeSkill?.needsDoc) && docContent.trim()) {
+      if (docContent.trim()) {
         const docLimit = aiDocLimit > 0 ? aiDocLimit : docContent.length
         messagesPayload.push({
           role: 'system',
@@ -549,7 +544,8 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
         document,
         history,
         message: userContent,
-        mode: 'edit',
+        // 预览等模式没有编辑器，提议无处可画 —— 那时只能是只读。
+        mode: canPropose?.() === false ? 'ask' : aiAgentMode,
         uiLanguage: currentLocale(),
         // 技能提示与用户自己的系统提示一起进 system：它们都影响整次请求的写法。
         instructions: [aiSystemPrompt.trim(), skillPrompt].filter(Boolean).join('\n\n'),
@@ -791,16 +787,30 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
           </div>
         )}
         {!fromSelection && (
-          <label className={`flex items-center gap-1.5 text-[0.6875rem] ${activeSkill?.needsDoc ? 'opacity-70' : 'cursor-pointer text-[var(--sidebar-text)]'}`}>
-            <input
-              type="checkbox"
-              checked={useDoc || !!activeSkill?.needsDoc}
-              disabled={!!activeSkill?.needsDoc}
-              onChange={(e) => setUseDoc(e.target.checked)}
-              className="settings-checkbox"
-            />
-            {t('ai.useCurrentDoc')}
-          </label>
+          // 两种模式：只读（能读能答）与修改（能提议改动）。
+          // 这个选择会被记住。
+          <div
+            className="flex items-center gap-1 rounded-md border border-[var(--editor-border)] p-0.5"
+            role="group"
+            aria-label={t('ai.modeLabel')}
+          >
+            {(['ask', 'edit'] as const).map((value) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => updateSettings({ aiAgentMode: value })}
+                aria-pressed={aiAgentMode === value}
+                title={value === 'ask' ? t('ai.modeAskHint') : t('ai.modeEditHint')}
+                className={`rounded px-2 py-0.5 text-[0.6875rem] transition-colors ${
+                  aiAgentMode === value
+                    ? 'bg-[var(--editor-accent)] text-white'
+                    : 'text-[var(--sidebar-text)] hover:bg-[var(--editor-hover)]'
+                }`}
+              >
+                {value === 'ask' ? t('ai.modeAsk') : t('ai.modeEdit')}
+              </button>
+            ))}
+          </div>
         )}
       </div>
 

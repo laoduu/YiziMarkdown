@@ -533,6 +533,43 @@
 - `npm test`：1072 条全过。
 - `npx tsc --noEmit` / `check-i18n --strict` / `npm run build`：全部通过。
 
+### 「引用当前文档」改成两种模式（2026-12-09）
+
+**问题**
+- 阶段 5 把 AI 接到 agent 后，`useDoc`（「引用当前文档」复选框）失效了：
+  agent 要改文档就必须拿到文档，所以勾不勾它，文档都会发过去。
+  它成了一个不起作用的复选框。
+- 而且「引不引用文档」在 agent 时代已经不是主要选择了 —— 真正的选择是
+  **能不能改**。
+
+**实现**
+- 设置项 `aiAgentMode: 'ask' | 'edit'`（默认 `edit`）取代 `aiAllowEdits`，
+  与 `AgentMode` 一一对应，会被记住。
+- 输入区下方那个复选框换成两格的分段控件：**只读** / **修改**，
+  各有悬停说明。
+- `ask` = 能读、能答，但工具清单里没有 `propose_edit`；
+  `edit` = 可以提议改动。
+- 预览模式没有 CodeMirror，提议无处可画 —— 那里强制 `ask`。
+
+**顺带简化**
+- 删掉 `useDoc` / `prevUseDocRef` 与「选技能自动勾选文档」那套逻辑：
+  文档现在总是带上，没有「不引用」这个状态了。
+- `App` 的 `getDocument` 在编辑器不在时用标签页内容建一份 `DocContext` ——
+  预览模式也能正常问答（只是不能改）。
+
+**i18n**
+- `ai.useCurrentDoc` 换成 `ai.modeLabel` / `modeAsk` / `modeEdit` /
+  `modeAskHint` / `modeEditHint`，16 个语言都写了。
+
+**过程中修掉的一个问题**
+- 第一版 i18n 脚本按字符串位置插入，把五个键插进了 `dialog` 命名空间
+  （`check-i18n` 立刻报「用到但未定义」）。改成按行定位 `  ai: {` 到
+  它对应的 `  },`，并清掉删键时留下的空行。
+
+**验证**
+- `npm test`：1072 条全过。
+- `npx tsc --noEmit` / `check-i18n --strict` / `npm run build`：全部通过。
+
 ## v0.4.7
 
 > **2026-12-06 发布**。用户向说明见 `docs/changelog/CHANGELOG-V0.4.7.md`。

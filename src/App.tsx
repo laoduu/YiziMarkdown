@@ -24,6 +24,7 @@ import { saveActiveTab, markConflictResolved, dirOf } from './lib/saveRouter'
 import { adoptStagedAssets, cleanupPastedAssets, saveFileWithAssets, stagePendingAssets, type StagedAssets } from './lib/docAssets'
 import Dialog from './components/Dialog'
 import { useSettingsStore, UI_TEXT_SCALE_BASE, UI_TEXT_SCALE_DEFAULT } from './stores/settingsStore'
+import { placeDocumentFromView } from './agent/tools/document.ts'
 import { useUpdateStore } from './stores/updateStore'
 import { loadKeybindings, resolveAction, getKeybindingsMap, formatKey, SHORTCUT_ACTIONS } from './lib/keybindings'
 import { useEditorStore, editorStorage, type FileTab } from './stores/editorStore'
@@ -2768,7 +2769,15 @@ function App() {
               onInsert={handleAIInsert}
               onNewDoc={handleAINewDoc}
               onManageSkills={() => { setSettingsDefaultTab('skills'); setIsSettingsOpen(true) }}
-              getDocument={() => editorRef.current?.documentContext() ?? null}
+              getDocument={() => {
+                // 编辑器在就用它的块（带光标位置）；预览模式没有 CodeMirror,
+                // 用标签页里的内容建一份 —— 只读问答仍然可用。
+                const fromEditor = editorRef.current?.documentContext()
+                if (fromEditor) return fromEditor
+                const content = tab?.content ?? ''
+                return content.trim() ? placeDocumentFromView(content) : null
+              }}
+              canPropose={() => editorRef.current !== null}
               onPropose={(edits) => {
                 // 预览模式下没有 CodeMirror，卡片无处可画 —— 说一声让人切过去。
                 if (tab?.viewMode === 'preview') {

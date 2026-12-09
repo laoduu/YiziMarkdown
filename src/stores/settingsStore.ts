@@ -133,6 +133,8 @@ export interface SettingsState {
   aiDocLimit: number
   /** 每次发送时包含的最近对话轮次（0 = 无上下文） */
   aiContextTurns: number
+  /** AI 的模式：edit = 能提议改动；ask = 只能读和回答。 */
+  aiAgentMode: 'ask' | 'edit'
   /** 各供应商的配置缓存 { providerId: { model, baseUrl, apiFormat } } */
   aiProviderConfigs: Record<string, { model?: string; baseUrl?: string; apiFormat?: 'openai' | 'anthropic' }>
   /** AI 聊天面板宽度（px） */
@@ -321,6 +323,7 @@ export const useSettingsStore = create<SettingsState>()(
       aiSystemPrompt: '',
       aiDocLimit: 200000,
       aiContextTurns: 3,
+      aiAgentMode: 'edit',
       aiProviderConfigs: {},
       aiChatWidth: 380,
 
