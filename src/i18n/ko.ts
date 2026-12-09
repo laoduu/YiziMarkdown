@@ -792,6 +792,8 @@ export const ko = {
     toolPlan: '계획 업데이트',
     planTitle: '계획',
     planProgress: '{done}/{total}',
+    webSearch: '웹 검색',
+    webSearchHint: '공급자 내장 웹 검색으로 최신 정보를 가져옵니다',
   },
   dialog: {
     insertLink: '링크 삽입',

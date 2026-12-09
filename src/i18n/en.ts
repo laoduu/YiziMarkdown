@@ -810,6 +810,8 @@ export const en = {
     toolPlan: 'Updating the plan',
     planTitle: 'Plan',
     planProgress: '{done}/{total}',
+    webSearch: 'Web',
+    webSearchHint: 'Use the provider’s built-in web search for current facts',
   },
   dialog: {
     insertLink: 'Insert Link',

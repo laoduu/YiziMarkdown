@@ -211,6 +211,12 @@ pub struct StepRequest {
     /// 系统提示，放在最前。
     #[serde(default)]
     pub system: Option<String>,
+    /// 供应商原生的服务端工具（联网搜索等），原样并入 `tools`。
+    #[serde(default)]
+    pub server_tools: Vec<Value>,
+    /// 供应商原生的顶层字段（Qwen `enable_search`、火山 `web_search_options` 等）。
+    #[serde(default)]
+    pub extra_body: Option<Value>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -824,6 +830,8 @@ fn forward_delta(
         ai_wire::Delta::ToolArgs { index, delta } => {
             sink.tool_args(*index, delta);
         }
+        // 服务端联网返回的来源：累积器会拼到最终回复里，不需要单独推送。
+        ai_wire::Delta::Citation { .. } => {}
     }
 }
 
@@ -871,7 +879,14 @@ async fn run_openai(
     let base = openai_base(&req.provider, req.base_url.as_deref());
     let url = format!("{base}/chat/completions");
 
-    let body = ai_wire::openai_body(&req.model, &req.turns, &req.tools, req.system.as_deref());
+    let body = ai_wire::openai_body_with(
+        &req.model,
+        &req.turns,
+        &req.tools,
+        req.system.as_deref(),
+        &req.server_tools,
+        req.extra_body.as_ref(),
+    );
 
     let client = http_client()?;
     let resp = with_provider_auth(client.post(&url), &req.provider, api_key)
@@ -947,12 +962,13 @@ async fn run_anthropic(
     let url = format!("{base}/v1/messages");
 
     // Anthropic 的 system 独立于 messages，由 ai_wire 放好。
-    let body = ai_wire::anthropic_body(
+    let body = ai_wire::anthropic_body_with(
         &req.model,
         &req.turns,
         &req.tools,
         req.system.as_deref(),
         4096,
+        &req.server_tools,
     );
 
     let client = http_client()?;

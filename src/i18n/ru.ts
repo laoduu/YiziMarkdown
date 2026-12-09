@@ -791,6 +791,8 @@ export const ru = {
     toolPlan: 'Обновление плана',
     planTitle: 'План',
     planProgress: '{done}/{total}',
+    webSearch: 'Веб',
+    webSearchHint: 'Использовать встроенный веб-поиск провайдера для актуальных данных',
   },
   dialog: {
     insertLink: 'Вставить ссылку',

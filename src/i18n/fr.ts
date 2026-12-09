@@ -792,6 +792,8 @@ export const fr = {
     toolPlan: 'Mise à jour du plan',
     planTitle: 'Plan',
     planProgress: '{done}/{total}',
+    webSearch: 'Web',
+    webSearchHint: 'Utiliser la recherche web intégrée du fournisseur pour les faits récents',
   },
   dialog: {
     insertLink: 'Insérer un lien',

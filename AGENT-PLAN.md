@@ -902,34 +902,40 @@ cd src-tauri && cargo test && cargo clippy
 | — 上下文预算 | **完成**（计划外，见下） | `src/agent/room.ts`；18 条测试；20 万字文档从约 24 万 token 压到约 3.1 万，且以光标为中心取窗口 |
 | — 两处体感缺口 | **完成**（计划外，见下） | 预览模式提示切过去看（16 语言）；长改写显示字符数进度 |
 | — 计划与分步 | **完成**（本轮） | `src/agent/tools/plan.ts` + `update_plan` 工具；循环在计划未完成时继续；界面显示逐项打勾的计划；11 条测试；**实机**：MiMo 先列 2 步、逐段读/改、每步更新计划 |
-| — 联网 | **待定**（架构限制，见下） | 模型自带联网只对 Anthropic 的 Messages API 可用；OpenAI 的 Chat Completions 普通模型不支持，Gemini 走的是 openai 兼容入口，国内厂商普遍没有。见「联网的硬限制」 |
+| — 联网 | **完成**（本轮） | `src/lib/webSearch.ts` + Rust `openai_body_with`；MiMo / DeepSeek / Qwen / 火山 / OpenAI 搜索模型按各自形状接入；MiMo 实机验证（9.8 秒，返回引用）；Anthropic 因历史回传暂不接，见「联网：按 provider 接原生搜索」 |
 | 7 流式落位 | 未开始 | 现在改为「有进度提示」的低成本版本已上线，见阶段 7 的重新评估 |
 | 8 稳健性 | 未开始 | 会话持久化、中途插话、死循环保护 |
 
-### 联网的硬限制（2026-12-09）
+### 联网：按 provider 接原生搜索（2026-12-09）
 
-用户希望能联网搜索。查过三家之后，结论是「用模型自带的联网」在当前架构里
-只能覆盖很窄的一部分：
+先前写过「只有 Anthropic 能用」，这是查漏了。官方文档确认，国内几家在
+**Chat Completions 兼容接口**上就能开服务端联网，只是形状不同：
 
-- **Anthropic Messages API** 支持 `web_search_20250305` 服务端工具。但流里
-  会带 `server_tool_use` / `web_search_tool_result`（含 `encrypted_content`），
-  官方要求**多轮对话必须原样回传**这些块。当前面板的历史只保留
-  `{role, text}`，工具回合在用户发下一条消息时就被丢掉了 —— 直接用会坏。
-- **OpenAI Chat Completions** 的普通模型不支持 `web_search` 工具；只有
-  `gpt-5-search-api` 这类搜索模型，或 Responses API。换用搜索模型会改变
-  用户选的模型，换 Responses 等于重写一套 wire format。
-- **Gemini** 在本项目走的是 `openai` 兼容入口，`google_search` grounding
-  不在这里；**DeepSeek / Qwen / GLM / Kimi / 豆包 / MiMo / LongCat** 的
-  OpenAI 兼容端点普遍没有内置联网。
+| Provider | 开启方式 | 备注 |
+| --- | --- | --- |
+| MiMo | `tools: [{ type: "web_search", max_keyword, limit }]` | v2.6 起；返回 `annotations` 引用 |
+| DeepSeek | `tools: [{ type: "deepseek_web_search" }, { type: "deepseek_read_url" }]` | 用 `deepseek-flash` |
+| Qwen (DashScope) | 顶层 `enable_search: true` | OpenAI 兼容入口；可选 `search_options` |
+| 火山方舟 / 豆包 | 顶层 `web_search_options: {}` | Chat API 内置联网 |
+| OpenAI | 顶层 `web_search_options: {}` | 只有 `*-search-*` 搜索模型 |
+| Anthropic | `tools: [{ type: "web_search_20250305", name: "web_search" }]` | 服务端块需原样回传；历史仍是纯文本，暂不接 |
 
-**要继续做，只有两条路**：
-1. 只对 Anthropic 开服务端搜索，并把会话历史改成保留完整 `AgentTurn[]`
-   （含服务端块）。改动大，且没有 Anthropic key 可实机验收。
-2. 在 Rust 侧加本地 `web_search` / `fetch_url` 工具（搜索服务需要选一家，
-   或先用抓取指定 URL 的无 key 版本）。任何 provider 都能用，历史也没有
-   额外约束。
+**实现**
+- `src/lib/webSearch.ts`：`webSearchFor(provider, model)` 产出两种片段 ——
+  `serverTools`（并入 `tools`）与 `extraBody`（并入请求顶层）。provider 知识
+  只在这里写一份，Rust 不重复判断。
+- `ai_wire::openai_body_with` / `anthropic_body_with` 只负责合并片段；
+  `StepRequest` 新增 `server_tools` / `extra_body`。
+- MiMo 的流式 `annotations` 解析成 `Delta::Citation`，按去掉锚点后的 URL
+  去重，收尾时在回复末尾附 `Sources:` 列表 —— 服务端搜索对循环不可见，
+  不这样做用户就看不到来源。
+- 输入框下方新增「联网」开关（`aiWebSearch`，默认开）。provider/model
+  不支持时开关不显示；模型或插件未开通时关掉即可。
+- 系统提示只在真的带上联网配置时才说「可以联网」，避免模型声称搜过。
 
-在用户确认之前，不把半套 Anthropic 搜索接进去。
+**限制**：依赖厂商套餐/插件开通；Qwen 的 Chat Completions 不返回搜索来源
+（只有 DashScope 协议支持 `enable_source`），所以来源列表可能为空。Anthropic
+要多轮回传服务端块，等历史改成保留完整 `AgentTurn[]` 再接。
 
 **真机里程碑**：v0.5.0 的完整闭环已在 `npm run tauri:dev` 里跑通 ——
 用户说「这段写得更简洁」→ 模型搜索并读段落 → 提议 → 卡片出现在文档里 →

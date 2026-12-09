@@ -792,6 +792,8 @@ export const sv = {
     toolPlan: 'Uppdaterar planen',
     planTitle: 'Plan',
     planProgress: '{done}/{total}',
+    webSearch: 'Webb',
+    webSearchHint: 'Använd leverantörens inbyggda webbsökning för aktuella fakta',
   },
   dialog: {
     insertLink: 'Infoga länk',

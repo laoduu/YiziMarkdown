@@ -161,13 +161,36 @@ pub fn openai_body(
     tools: &[ToolSpec],
     system: Option<&str>,
 ) -> Value {
+    openai_body_with(model, turns, tools, system, &[], None)
+}
+
+/// The OpenAI body plus provider-native entries: server tools (for example
+/// MiMo/DeepSeek web search) and top-level fields (Qwen `enable_search`,
+/// Volcengine `web_search_options`). The caller owns the provider-specific
+/// shapes; this function only merges them, so a new provider needs no change
+/// here.
+pub fn openai_body_with(
+    model: &str,
+    turns: &[AgentTurn],
+    tools: &[ToolSpec],
+    system: Option<&str>,
+    server_tools: &[Value],
+    extra_body: Option<&Value>,
+) -> Value {
     let mut body = json!({
         "model": model,
         "stream": true,
         "messages": openai_messages(turns, system),
     });
-    if let Some(tools) = openai_tools(tools) {
-        body["tools"] = json!(tools);
+    let mut list = openai_tools(tools).unwrap_or_default();
+    list.extend(server_tools.iter().cloned());
+    if !list.is_empty() {
+        body["tools"] = json!(list);
+    }
+    if let Some(Value::Object(fields)) = extra_body {
+        for (key, value) in fields {
+            body[key] = value.clone();
+        }
     }
     body
 }
@@ -272,6 +295,19 @@ pub fn anthropic_body(
     system: Option<&str>,
     max_tokens: u32,
 ) -> Value {
+    anthropic_body_with(model, turns, tools, system, max_tokens, &[])
+}
+
+/// The Anthropic body plus server tools (for example `web_search`). Same
+/// merge rule as `openai_body_with`.
+pub fn anthropic_body_with(
+    model: &str,
+    turns: &[AgentTurn],
+    tools: &[ToolSpec],
+    system: Option<&str>,
+    max_tokens: u32,
+    server_tools: &[Value],
+) -> Value {
     let mut body = json!({
         "model": model,
         "messages": anthropic_messages(turns),
@@ -281,8 +317,10 @@ pub fn anthropic_body(
     if let Some(text) = system.map(str::trim).filter(|s| !s.is_empty()) {
         body["system"] = json!(text);
     }
-    if let Some(tools) = anthropic_tools(tools) {
-        body["tools"] = json!(tools);
+    let mut list = anthropic_tools(tools).unwrap_or_default();
+    list.extend(server_tools.iter().cloned());
+    if !list.is_empty() {
+        body["tools"] = json!(list);
     }
     body
 }
@@ -302,6 +340,8 @@ pub enum Delta {
     ToolStart { index: u32, id: Option<String>, name: Option<String> },
     /// A fragment of a tool call's JSON `arguments`.
     ToolArgs { index: u32, delta: String },
+    /// A cited source from a provider's server-side web search.
+    Citation { url: String, title: String },
 }
 
 /// The deltas of one OpenAI chunk. The `choices[0].delta` shape is shared by
@@ -310,11 +350,14 @@ pub enum Delta {
 /// others.
 pub fn openai_deltas(chunk: &Value) -> Vec<Delta> {
     let mut out = Vec::new();
-    let Some(delta) = chunk
-        .get("choices")
-        .and_then(|choices| choices.get(0))
-        .and_then(|choice| choice.get("delta"))
-    else {
+    let Some(choice) = chunk.get("choices").and_then(|choices| choices.get(0)) else {
+        return out;
+    };
+    // Web search citations: MiMo puts them on `delta.annotations` while
+    // streaming; some compatible endpoints put them on `message.annotations`.
+    push_citations(choice.get("delta"), &mut out);
+    push_citations(choice.get("message"), &mut out);
+    let Some(delta) = choice.get("delta") else {
         return out;
     };
     let reasoning = delta
@@ -364,6 +407,30 @@ pub fn openai_deltas(chunk: &Value) -> Vec<Delta> {
         }
     }
     out
+}
+
+/// Collect `annotations` from an OpenAI-shaped message/delta.
+fn push_citations(holder: Option<&Value>, out: &mut Vec<Delta>) {
+    let Some(list) = holder
+        .and_then(|value| value.get("annotations"))
+        .and_then(Value::as_array)
+    else {
+        return;
+    };
+    for item in list {
+        let Some(url) = item.get("url").and_then(Value::as_str) else {
+            continue;
+        };
+        let title = item
+            .get("title")
+            .and_then(Value::as_str)
+            .unwrap_or(url)
+            .to_string();
+        out.push(Delta::Citation {
+            url: url.to_string(),
+            title,
+        });
+    }
 }
 
 /// The deltas of one Anthropic SSE event. A tool call's arguments come as
@@ -501,6 +568,8 @@ struct Partial {
 #[derive(Debug, Default)]
 pub struct CallAccumulator {
     calls: BTreeMap<u32, Partial>,
+    /// Cited sources from a server-side web search, deduped by URL.
+    sources: Vec<(String, String)>,
 }
 
 impl CallAccumulator {
@@ -518,6 +587,16 @@ impl CallAccumulator {
             Delta::ToolArgs { index, delta } => {
                 self.calls.entry(*index).or_default().arguments.push_str(delta);
             }
+            Delta::Citation { url, title } => {
+                // 同一来源常带不同的锚点（`#1`、`#2`），按去掉锚点的地址去重。
+                if !self
+                    .sources
+                    .iter()
+                    .any(|(kept, _)| base_url(kept) == base_url(url))
+                {
+                    self.sources.push((url.clone(), title.clone()));
+                }
+            }
             Delta::Text(_) | Delta::Thinking(_) => {}
         }
     }
@@ -533,11 +612,12 @@ impl CallAccumulator {
     /// A provider that sends no id (Ollama) gets one made from the index, so
     /// its result can still be matched back.
     pub fn into_step(self, text: String) -> StepResult {
-        if self.calls.is_empty() {
+        let CallAccumulator { calls, sources } = self;
+        let text = with_sources(text, &sources);
+        if calls.is_empty() {
             return StepResult::Done { text };
         }
-        let turns: Vec<AgentTurn> = self
-            .calls
+        let turns: Vec<AgentTurn> = calls
             .into_iter()
             .map(|(index, call)| AgentTurn::ToolCall {
                 call_id: if call.id.is_empty() {
@@ -551,6 +631,25 @@ impl CallAccumulator {
             .collect();
         StepResult::calls_with_text(turns, text)
     }
+}
+
+/// Append the cited sources to the reply, so the user sees where facts came
+/// from even though the provider's server tool is invisible to the loop.
+fn with_sources(text: String, sources: &[(String, String)]) -> String {
+    if sources.is_empty() || text.trim().is_empty() {
+        return text;
+    }
+    let mut out = text.trim_end().to_string();
+    out.push_str("\n\nSources:\n");
+    for (at, (url, title)) in sources.iter().enumerate() {
+        out.push_str(&format!("{}. [{}]({})\n", at + 1, title, base_url(url)));
+    }
+    out
+}
+
+/// A URL without its fragment, for deduping citations.
+fn base_url(url: &str) -> &str {
+    url.split('#').next().unwrap_or(url)
 }
 
 #[cfg(test)]

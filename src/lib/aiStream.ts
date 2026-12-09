@@ -64,6 +64,10 @@ export interface AIStepRequest {
   turns: AIAgentTurn[]
   tools?: AIToolSpec[]
   system?: string | null
+  /** 供应商原生的服务端工具（联网搜索等）。 */
+  serverTools?: unknown[]
+  /** 供应商原生的顶层字段。 */
+  extraBody?: Record<string, unknown>
 }
 
 /** 工具调用参数的一段原文，按调用在本次步骤中的 index 归并。 */
@@ -193,6 +197,8 @@ export async function startAIStep(
         turns: req.turns,
         tools: req.tools ?? [],
         system: req.system ?? null,
+        server_tools: req.serverTools ?? [],
+        extra_body: req.extraBody ?? null,
       },
     })
   } catch (e) {

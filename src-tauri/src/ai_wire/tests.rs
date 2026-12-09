@@ -322,3 +322,78 @@ fn the_prose_written_with_calls_rides_along_as_the_reply() {
     assert_eq!(turns.len(), 2, "the call and the reply written with it");
     assert_eq!(turns[1], AgentTurn::Assistant { text: "Tightened it.".into() });
 }
+
+#[test]
+fn server_tools_and_extra_body_are_merged_into_the_openai_body() {
+    let server = vec![json!({ "type": "web_search", "max_keyword": 3 })];
+    let extra = json!({ "enable_search": true });
+    let body = openai_body_with(
+        "m",
+        &[],
+        &[spec("read_document")],
+        None,
+        &server,
+        Some(&extra),
+    );
+    let tools = body["tools"].as_array().unwrap();
+    assert_eq!(tools.len(), 2, "the function tool plus the server tool");
+    assert_eq!(tools[1]["type"], "web_search");
+    assert_eq!(body["enable_search"], json!(true));
+}
+
+#[test]
+fn an_empty_tool_list_stays_empty_unless_a_server_tool_is_added() {
+    let body = openai_body("m", &[], &[], None);
+    assert!(body.get("tools").is_none(), "a strict endpoint rejects tools: []");
+    let body = openai_body_with("m", &[], &[], None, &[json!({ "type": "web_search" })], None);
+    assert_eq!(body["tools"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn openai_annotations_become_citations() {
+    let chunk = json!({
+        "choices": [{
+            "delta": {
+                "annotations": [
+                    { "url": "https://example.com/a", "title": "A" },
+                    { "url": "https://example.com/a", "title": "A again" }
+                ]
+            }
+        }]
+    });
+    let deltas = openai_deltas(&chunk);
+    assert_eq!(deltas.len(), 2, "parsing does not dedupe; the accumulator does");
+    assert_eq!(
+        deltas[0],
+        Delta::Citation {
+            url: "https://example.com/a".into(),
+            title: "A".into()
+        }
+    );
+}
+
+#[test]
+fn citations_are_appended_once_and_only_when_there_is_text() {
+    let mut calls = CallAccumulator::default();
+    calls.push(&Delta::Citation {
+        url: "https://example.com/a#1".into(),
+        title: "A".into(),
+    });
+    calls.push(&Delta::Citation {
+        url: "https://example.com/a#2".into(),
+        title: "A again".into(),
+    });
+    let StepResult::Done { text } = calls.into_step("Answer.".into()) else {
+        panic!("expected done");
+    };
+    assert!(text.starts_with("Answer."));
+    assert_eq!(text.matches("https://example.com/a").count(), 1);
+    assert!(text.contains("Sources:"));
+
+    let mut empty = CallAccumulator::default();
+    empty.push(&Delta::Citation {
+        url: "https://example.com/a".into(),
+        title: "A".into(),
+    });
+    assert_eq!(empty.into_step(String::new()), StepResult::Done { text: String::new() });
+}

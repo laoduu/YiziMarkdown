@@ -792,6 +792,8 @@ export const nl = {
     toolPlan: 'Plan wordt bijgewerkt',
     planTitle: 'Plan',
     planProgress: '{done}/{total}',
+    webSearch: 'Web',
+    webSearchHint: 'De ingebouwde webzoekopdracht van de provider gebruiken voor actuele feiten',
   },
   dialog: {
     insertLink: 'Link invoegen',

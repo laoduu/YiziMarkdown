@@ -35,6 +35,10 @@ export interface ChatRequest {
   uiLanguage: string
   /** 用户的系统提示与技能提示：都影响这次请求的写法，一起进 system。 */
   instructions?: string
+  /** 供应商原生的服务端工具（联网搜索等），原样并入 `tools`。 */
+  serverTools?: unknown[]
+  /** 供应商原生的顶层字段（`enable_search` / `web_search_options`）。 */
+  extraBody?: Record<string, unknown>
   /** 一次模型步骤的传输实现。
    *
    *  默认走 `ai_step`（Tauri）。测试里换成一个假的，就能在没有网络、
@@ -100,7 +104,19 @@ const REQUEST_DEADLINE_MS = 10 * 60_000
 export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => void): ChatHandle {
   const env = newToolEnv(request.document, MODES[request.mode].canEdit)
   const room = roomOfWindow(windowFor(request.model))
-  const base = buildSystemPrompt(request.mode, request.document, request.uiLanguage, room.document)
+  // 只有这次真的带上了供应商联网配置，才告诉模型可以联网。
+  const webSearch = Boolean(
+    (request.serverTools?.length ?? 0) > 0 ||
+      request.extraBody?.enable_search ||
+      request.extraBody?.web_search_options,
+  )
+  const base = buildSystemPrompt(
+    request.mode,
+    request.document,
+    request.uiLanguage,
+    room.document,
+    webSearch,
+  )
   const extra = request.instructions?.trim()
   const system = extra ? `${base}\n\n${extra}` : base
   const fitted = fitHistory(request.history, room.history)
@@ -234,6 +250,8 @@ function oneStep(
       turns,
       tools: toolSpecs(canEdit),
       system,
+      serverTools: request.serverTools,
+      extraBody: request.extraBody,
     }
     const transport = request.transport ?? defaultTransport
     let done = false

@@ -10,6 +10,7 @@
 
 import { runChat } from '../src/agent/chat.ts'
 import { documentOfMarkdown } from '../src/agent/tools/document.ts'
+import { webSearchFor } from '../src/lib/webSearch.ts'
 
 const PROVIDERS = {
   mimo: {
@@ -50,16 +51,20 @@ function fetchTransport(provider) {
             ...toWire(payload.turns),
           ],
         }
-        if (payload.tools?.length) {
-          body.tools = payload.tools.map((tool) => ({
-            type: 'function',
-            function: {
-              name: tool.name,
-              description: tool.description,
-              parameters: tool.parameters,
-            },
-          }))
+        if (payload.tools?.length || payload.serverTools?.length) {
+          body.tools = [
+            ...(payload.tools ?? []).map((tool) => ({
+              type: 'function',
+              function: {
+                name: tool.name,
+                description: tool.description,
+                parameters: tool.parameters,
+              },
+            })),
+            ...(payload.serverTools ?? []),
+          ]
         }
+        if (payload.extraBody) Object.assign(body, payload.extraBody)
 
         const response = await fetch(config.url, {
           method: 'POST',
@@ -105,6 +110,9 @@ function fetchTransport(provider) {
               if (delta.content) {
                 text += delta.content
                 callbacks.onChunk(delta.content)
+              }
+              for (const source of delta.annotations ?? []) {
+                console.log(`\n[引用] ${source.title} — ${source.url}`)
               }
               for (const call of delta.tool_calls ?? []) {
                 const at = call.index ?? 0
@@ -195,6 +203,7 @@ async function main() {
 
   const started = Date.now()
   const events = []
+  const search = webSearchFor(provider, PROVIDERS[provider].model)
   const handle = runChat(
     {
       provider,
@@ -204,6 +213,8 @@ async function main() {
       message,
       mode: 'edit',
       uiLanguage: 'zh-CN',
+      serverTools: search?.serverTools,
+      extraBody: search?.extraBody,
       transport: fetchTransport(provider),
     },
     (event) => {

@@ -135,6 +135,8 @@ export interface SettingsState {
   aiContextTurns: number
   /** AI 的模式：edit = 能提议改动；ask = 只能读和回答。 */
   aiAgentMode: 'ask' | 'edit'
+  /** 允许模型使用供应商的服务端联网搜索（按 provider 能力生效）。 */
+  aiWebSearch: boolean
   /** 各供应商的配置缓存 { providerId: { model, baseUrl, apiFormat } } */
   aiProviderConfigs: Record<string, { model?: string; baseUrl?: string; apiFormat?: 'openai' | 'anthropic' }>
   /** AI 聊天面板宽度（px） */
@@ -324,6 +326,7 @@ export const useSettingsStore = create<SettingsState>()(
       aiDocLimit: 200000,
       aiContextTurns: 3,
       aiAgentMode: 'edit',
+      aiWebSearch: true,
       aiProviderConfigs: {},
       aiChatWidth: 380,
 

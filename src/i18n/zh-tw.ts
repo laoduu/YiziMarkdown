@@ -808,6 +808,8 @@ export const zhTW = {
     toolPlan: '更新計畫',
     planTitle: '計畫',
     planProgress: '{done}/{total}',
+    webSearch: '聯網',
+    webSearchHint: '使用供應商內建的聯網搜尋取得即時資訊',
   },
   dialog: {
     insertLink: '插入連結',

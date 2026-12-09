@@ -108,6 +108,8 @@ fn request_for(provider: &str, turns: Vec<AgentTurn>, tools: Vec<ToolSpec>) -> O
         turns,
         tools,
         system: Some("You are a careful writing assistant. Use the tools you are given.".into()),
+        server_tools: Vec::new(),
+        extra_body: None,
     })
 }
 

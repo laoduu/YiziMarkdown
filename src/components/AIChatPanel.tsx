@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { Bot, Send, Square, Trash2, Copy, Check, FileDown, FilePlus2, X, Sparkles, Zap, Settings } from 'lucide-react'
+import { Bot, Send, Square, Trash2, Copy, Check, FileDown, FilePlus2, X, Sparkles, Zap, Settings, Globe } from 'lucide-react'
 import { useSettingsStore } from '../stores/settingsStore'
 import { providerById } from '../lib/ai-providers'
+import { webSearchFor } from '../lib/webSearch'
 import { invokeTauriOrThrow } from '../lib/tauri'
 import { writeClipboardText } from '../lib/clipboard'
 import { loadSkills, loadSkillPrompt, type Skill } from '../lib/ai-skills'
@@ -41,8 +42,16 @@ interface AIChatPanelProps {
 
 export default function AIChatPanel({ open, onClose, docContent, docName, onInsert, onNewDoc, onManageSkills, getDocument, canPropose, onPropose }: AIChatPanelProps) {
   const { t } = useI18n()
-  const { aiProvider, aiModel, aiBaseUrl, aiApiFormat, aiSystemPrompt, aiDocLimit, aiContextTurns, aiChatWidth, aiPendingAction, aiAgentMode, updateSettings } = useSettingsStore()
+  const { aiProvider, aiModel, aiBaseUrl, aiApiFormat, aiSystemPrompt, aiDocLimit, aiContextTurns, aiChatWidth, aiPendingAction, aiAgentMode, aiWebSearch, updateSettings } = useSettingsStore()
   const provider = providerById(aiProvider)
+  /** 实际会用的模型：空串时回落到 provider 的默认模型。 */
+  const resolvedModel = aiModel || provider?.defaultModel || ''
+  /** 这个 provider/model 能不能联网；不能时连开关都不显示。 */
+  const searchConfig = aiWebSearch
+    ? webSearchFor(provider?.id ?? aiProvider, resolvedModel)
+    : null
+  const searchAvailable =
+    webSearchFor(provider?.id ?? aiProvider, resolvedModel) !== null
 
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [input, setInput] = useState('')
@@ -478,7 +487,7 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
     const providerFields = {
       provider: aiProvider,
       apiFormat: provider?.id === 'custom' ? aiApiFormat : provider?.apiFormat,
-      model: aiModel || provider?.defaultModel || '',
+      model: resolvedModel,
       baseUrl: aiBaseUrl || provider?.defaultBaseUrl || null,
     }
 
@@ -544,6 +553,9 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
         // 预览等模式没有编辑器，提议无处可画 —— 那时只能是只读。
         mode: canPropose?.() === false ? 'ask' : aiAgentMode,
         uiLanguage: currentLocale(),
+        // 供应商原生联网：片段由 provider/model 决定，Rust 负责合并进 body。
+        serverTools: searchConfig?.serverTools,
+        extraBody: searchConfig?.extraBody,
         // 技能提示与用户自己的系统提示一起进 system：它们都影响整次请求的写法。
         instructions: [aiSystemPrompt.trim(), skillPrompt].filter(Boolean).join('\n\n'),
       },
@@ -774,6 +786,23 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
               </button>
             ))}
           </div>
+        )}
+        {!fromSelection && searchAvailable && (
+          // 供应商原生联网：按 provider/model 能力出现，开关会被记住。
+          <button
+            type="button"
+            onClick={() => updateSettings({ aiWebSearch: !aiWebSearch })}
+            aria-pressed={aiWebSearch}
+            title={t('ai.webSearchHint')}
+            className={`flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[0.6875rem] transition-colors ${
+              aiWebSearch
+                ? 'border-[var(--editor-accent)] text-[var(--editor-accent)]'
+                : 'border-[var(--editor-border)] text-[var(--sidebar-text)] hover:bg-[var(--editor-hover)]'
+            }`}
+          >
+            <Globe size={11} />
+            {t('ai.webSearch')}
+          </button>
         )}
       </div>
 

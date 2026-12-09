@@ -827,26 +827,45 @@ edit 1 uses r3y1; edit 2 uses 7e94.2 etc. Not duplicates.
   `update_plan` 列 2 步，改完第一段后计划变 1/2，改完第二段变 2/2，最后
   统一回复；共 4 个模型步骤、2 条提议、0 次拒绝。
 
-### 联网搜索：先查清限制，不接半套（2026-12-09）
+### 联网：按 provider 接原生搜索（2026-12-09）
 
-**结论**
-「用模型自带的联网」在当前架构里覆盖不了用户实际在用的 provider：
+**先纠正上一轮的错误结论**
+上一轮说「只有 Anthropic 能自带联网」，是查漏了。官方文档确认，国内几家
+在 Chat Completions 兼容接口上就能开服务端联网：
 
-- Anthropic Messages API 支持 `web_search_20250305`，但响应里的
-  `server_tool_use` / `web_search_tool_result` 带 `encrypted_content`，
-  官方要求多轮对话原样回传。当前面板的历史只保留文本，工具回合会被丢，
-  直接接会坏。
-- OpenAI Chat Completions 的普通模型不支持 `web_search`；只有搜索模型
-  （`gpt-5-search-api`）或 Responses API。前者会改掉用户选的模型，后者
-  等于重写一套 wire format。
-- Gemini 在本项目走 openai 兼容入口，grounding 不在这里；DeepSeek / Qwen /
-  GLM / Kimi / 豆包 / MiMo / LongCat 的兼容端点普遍没有内置联网。
+- **MiMo**：`tools: [{ type: "web_search", max_keyword, limit }]`（v2.6 起），
+  返回 `annotations` 引用。
+- **DeepSeek**：`tools: [{ type: "deepseek_web_search" }, { type: "deepseek_read_url" }]`
+  （`deepseek-flash`）。
+- **Qwen / DashScope**：顶层 `enable_search: true`。
+- **火山方舟 / 豆包**：顶层 `web_search_options: {}`。
+- **OpenAI**：只有 `*-search-*` 搜索模型认 `web_search_options`。
+- **Anthropic**：`web_search_20250305` 服务端工具，但多轮要原样回传服务端
+  块；我们的历史仍只保留文本，所以暂不接。
 
-**决定**
-不把半套 Anthropic 搜索接进去。要继续只有两条路：只对 Anthropic 开服务端
-搜索并改成保留完整 `AgentTurn[]` 历史（改动大、无 key 实机验收），或在
-Rust 侧加本地 `web_search` / `fetch_url`（任何 provider 可用、无历史约束）。
-细节写在 `AGENT-PLAN.md` 的「联网的硬限制」。
+**实现**
+- `src/lib/webSearch.ts`：`webSearchFor(provider, model)` 产出
+  `serverTools`（并入 `tools`）或 `extraBody`（并入请求顶层）。provider
+  知识只写一份，Rust 不重复判断。
+- `ai_wire::openai_body_with` / `anthropic_body_with` 合并片段；
+  `StepRequest` 新增 `server_tools` / `extra_body`。
+- MiMo 流式 `annotations` 解析成 `Delta::Citation`，按去掉锚点的 URL 去重，
+  收尾时在回复末尾附 `Sources:` 列表。
+- 输入框下方新增「联网」开关（`aiWebSearch`，默认开）；provider/model 不
+  支持时开关不显示。
+- 系统提示只在真的带上联网配置时才说「可以联网」，避免模型声称搜过。
+
+**验证**
+- `node --test tests/webSearch.test.ts`：7 条通过（各 provider 的形状、
+  不支持的模型不塞工具）。
+- Rust `cargo test ai_wire`：24 条通过（合并 server tools / extra body、
+  annotations → citations、按锚点去重、空文本不附来源）。
+- 真机 MiMo v2.6-flash：请求「MiMo 2.6 什么时候发布」→ 9.8 秒返回答案，
+  流里带多条 `[引用]`（官方文档、北京科委、新浪等）。
+- `npm test`：1115 条全过；`tsc` / `check-i18n --strict` 通过。
+
+细节与 Anthropic 的限制写在 `AGENT-PLAN.md` 的「联网：按 provider 接
+原生搜索」。
 
 ## v0.4.7
 

@@ -792,6 +792,8 @@ export const tr = {
     toolPlan: 'Plan güncelleniyor',
     planTitle: 'Plan',
     planProgress: '{done}/{total}',
+    webSearch: 'Web',
+    webSearchHint: 'Güncel bilgiler için sağlayıcının yerleşik web aramasını kullan',
   },
   dialog: {
     insertLink: 'Bağlantı ekle',

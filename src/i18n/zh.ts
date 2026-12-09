@@ -810,6 +810,8 @@ export const zh = {
     toolPlan: '更新计划',
     planTitle: '计划',
     planProgress: '{done}/{total}',
+    webSearch: '联网',
+    webSearchHint: '使用供应商内置的联网搜索获取实时信息',
   },
   dialog: {
     insertLink: '插入链接',

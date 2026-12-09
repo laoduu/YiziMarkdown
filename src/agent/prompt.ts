@@ -49,6 +49,9 @@ function intentRules(canEdit: boolean): string {
   return `Judging a request: an imperative instruction (rewrite, expand, shorten, translate, fix, delete, continue, add a section — in any language, phrased as a command rather than a question) is ${act}. A question, a request for feedback, or a discussion prompt (what do you think, why did I write this, is this clear, explain X) is a plain-text reply. A request for information about the document (summarize it, list its dates, count something) is answered in the reply even when phrased as a command.${canEdit ? ' When a message is genuinely ambiguous, prefer treating it as an edit instruction — most requests here are commands to act on the document.' : ' This conversation cannot change the document: say so in one sentence if the user asks for a change, and answer what you can.'} Never explain this choice in your reply: just answer, or propose.`
 }
 
+/** 联网的用法：只在这次真的带上了联网配置时出现。 */
+const WEB_RULES = `Web search is available for this request. Use it when the answer depends on current facts (news, prices, releases, today's events) or the user asks you to look something up, and cite the source links in your reply. Don't search for purely stylistic editing.`
+
 /** 这次请求的模式。 */
 export type AgentMode = 'ask' | 'edit'
 
@@ -61,11 +64,13 @@ export function buildSystemPrompt(
   document: DocContext,
   uiLanguage: string,
   budget: number,
+  webSearch = false,
 ): string {
   const parts = [ROLE]
   const canEdit = MODES[mode].canEdit
   if (canEdit) parts.push(TOOL_RULES)
   parts.push(PLAN_RULES, intentRules(canEdit), REPLY_RULES)
+  if (webSearch) parts.push(WEB_RULES)
   parts.push(documentSection(document, budget))
   parts.push(`The user's interface language is ${uiLanguage}. Write the document in the language it already uses; reply in the language they wrote to you in.`)
   return parts.join('\n\n')
