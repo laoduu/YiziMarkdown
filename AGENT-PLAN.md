@@ -1,0 +1,792 @@
+# YiziMarkdown AI 改造计划：从 prompt 拼接到工具调用 Agent
+
+> **文档性质**：工程计划的权威版本。进度的唯一依据。
+> **基线**：`v0.4.7`，`src-tauri/src/ai_proxy.rs` 1,102 行，AI 相关代码约 5,900 行。
+> **参考实现**：`E:\mycode\the reference implementation`（MIT，the reference implementation）。本计划大量借鉴其设计结论，但架构不同，见第 2 节。
+> **更新规则**：每完成一个阶段，勾掉该阶段的验收项；架构有变就改本文，不要只改代码。
+
+---
+
+## 1. 目标与现状
+
+### 1.1 现在是什么
+
+每一次 AI 请求都是**一次单向 HTTP 往返**：
+
+```
+用户点发送
+  → AIChatPanel.handleSend 拼 system/user 消息（字符串拼接）
+  → invoke('ai_chat', { messages })
+  → ai_proxy.rs 选线格式，POST 一次，SSE 流式回传
+  → 前端把 chunk 追加到气泡
+  → 用户手动点"插入文档"
+```
+
+模型看不到你的文档结构，不能查东西，不能改东西。它只能"写一段话给你看"，然后你自己复制。
+
+### 1.2 要变成什么
+
+```
+用户说"把第三节的论证收紧一点"
+  → 模型读文档（read_document / search_document）
+  → 模型提议编辑（propose_edit，按块 ID + 句子 ID 定位）
+  → 文档里出现逐句可接受的对照
+  → 用户接受 3 句、拒绝 1 句
+  → 文档精确地只改了那 3 句，其余字节不动
+```
+
+四条核心能力：
+
+| 能力 | 意义 |
+| --- | --- |
+| **结构化对话** | `AgentTurn` 取代 `role + content:string`，历史能带工具调用 |
+| **定位式编辑** | 按块 ID / 句子 ID 改名，不靠文本搜索，不重写未改动的文本 |
+| **提议审阅** | 模型不直接写文档；用户逐句接受或拒绝 |
+| **多步推理** | 12 步预算内读、查、提议，而不是一次输出 |
+
+### 1.3 不做什么
+
+- 不做外部 agent 接入（Claude Code / Codex 那类 ACP 子进程）
+- 不做 MCP
+- 不做多窗口会话同步
+- 不做逐句动画与视觉打磨（数据模型留好，UI 后置）
+
+---
+
+## 2. 关键决策
+
+### 2.1 循环在前端，不在 Rust
+
+the reference implementation 把 agent 循环放在 Rust（`crates/aicompat/src/agent/run.rs`）。**我们不这样做。**
+
+理由：文档编辑只能发生在 webview 里 —— `EditorView.dispatch()` 是前端 API。循环在 Rust 意味着每次 `propose_edit` 都要 Rust → 前端 → 等回话 → 回 Rust，中间还要处理"用户此刻正在打字"的竞态。
+
+分工：
+
+```
+前端 TS     循环、工具、文档模型、审阅 UI、历史
+Rust        一步 HTTP：发 messages + tools，收回 done 或 toolCalls
+```
+
+Rust 侧保持"哑管道"角色，改动集中在 `ai_step` 一个函数。
+
+### 2.2 句子级从第一天就在数据模型里
+
+不是"先做块级、以后升级句子级"。块级和句子级共用同一套定位机制（内容哈希 ID + `.n` 后缀），一起做只多 1-2 天；分开做要重写一遍接口。
+
+后置的是**逐句审阅 UI**，不是数据结构。第 4 阶段先出"整块接受"，第 6 阶段放开到"逐句接受"，中间数据不迁移。
+
+### 2.3 编辑是提议，不是写入
+
+模型没有直接改文档的工具。所有改动都经过 `propose_edit` → 校验 → 预览 → 用户决定 → `dispatch`。
+
+这条决定了：模型改不坏东西，用户可以逐句拒绝，误操作一次 Ctrl+Z 就能整体撤销。
+
+### 2.4 只有一份传输实现
+
+`ai_chat` 删掉。内联 AI（选区改写）改调 `ai_step` 且 `tools: []`、`maxSteps: 1`，行为与今天完全一致。
+
+好处：`ai_proxy.rs` 里三份 `run_*`（openai / anthropic / ollama）只维护一份，tool calling 只实现一遍。
+
+### 2.5 提示词与工具描述只用英文
+
+界面 16 种语言全部翻译；**给模型看的系统提示词和工具 JSON Schema 保持英文**。翻译过的工具描述会显著降低 tool-calling 准确率。
+
+---
+
+## 3. 目标架构
+
+```
+┌─ 前端 TS ───────────────────────────────────────────────────────┐
+│                                                                  │
+│  src/agent/                                                      │
+│    types.ts           AgentTurn / ToolOutput / StepResult         │
+│    loop.ts            runAgentLoop（约 150 行）                    │
+│    budget.ts          上下文窗口配额                               │
+│    document/                                                     │
+│      blocks.ts        块切分 + 内容哈希 ID                         │
+│      units.ts         句子切分（Intl.Segmenter）                   │
+│      compose.ts       ops → hunks（句子级编辑的核心）               │
+│      annotate.ts      发给模型的 `[#id]` 标注文本                   │
+│      edit-actions.ts  动作表（单一来源）                           │
+│    tools/                                                        │
+│      index.ts         注册表 + howToRun                            │
+│      document.ts      read_document / search_document             │
+│      edit.ts          propose_edit                                │
+│      skills.ts        use_skill（技能多了才启用）                   │
+│    prompt.ts          系统提示词                                   │
+│    stream/                                                       │
+│      partial-args.ts  未完成 JSON 的扫描器                         │
+│                                                                  │
+│  src/agent/review/                                               │
+│    pending-edit.ts    StateField：待决定的提议                      │
+│    decorations.ts     CodeMirror 装饰                             │
+│    actions.ts         接受 / 拒绝 / 逐句取舍                        │
+│                                                                  │
+│  src/stores/chatStore.ts   会话（AgentTurn[]），跨面板开关存活        │
+└──────────────────────▲───────────────────────────────────────────┘
+                       │ invoke('ai_step', { provider, model,
+                       │         turns, tools, system, requestId })
+                       │ ← yizi://ai-chunk / ai-thinking
+                       │ ← yizi://ai-tool-start / ai-tool-args     (新增)
+                       │ ← yizi://ai-edit-place / ai-edit-op       (阶段 7)
+                       │ → StepResult { done } | { toolCalls }
+┌──────────────────────┴─ Rust ────────────────────────────────────┐
+│  src-tauri/src/ai_proxy.rs                                       │
+│    ai_step()    新。复用 http_client / CANCEL_FLAGS / SSE 解析      │
+│    ai_chat()    删                                                │
+└──────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## 4. 模块设计
+
+### 4.1 `types.ts` — 对话的原子单位
+
+```ts
+/** 一条对话记录。`arguments` 是**未解析的 JSON 字符串**：
+ *  流式时一段段到；回传历史时也要原样给供应商。 */
+export type AgentTurn =
+  | { kind: "user"; text: string }
+  | { kind: "assistant"; text: string }
+  | { kind: "toolCall"; callId: string; name: string; arguments: string }
+  | { kind: "toolResult"; callId: string; output: string; refused?: boolean };
+
+export interface ToolSpec {
+  name: string;
+  description: string;
+  parameters: unknown; // JSON Schema
+}
+
+export interface ToolOutput {
+  /** 给模型看的结果 */
+  text: string;
+  /** 这一步不需要模型再做什么了 */
+  settled: boolean;
+  /** 单独一个不算 settled —— 说明模型还想接着说 */
+  settlesWithOthers?: boolean;
+  /** 工具改写自己的调用参数（校验修正后回写历史） */
+  callArguments?: string;
+  refused?: boolean;
+}
+
+export type StepResult =
+  | { kind: "done"; text: string }
+  /** turns 末尾可能带一条 assistant："边说边调工具"的那段话，它就是最终回复 */
+  | { kind: "toolCalls"; turns: AgentTurn[] };
+
+export type ToolRun = "concurrent" | "inOrder" | "amending";
+
+export type LoopEvent =
+  | { type: "turn"; turn: AgentTurn }
+  | { type: "retry" };
+```
+
+**为什么 `arguments` 是字符串**：流式时它逐字节到达，提前解析会失败；存字符串也让历史能原样回传（供应商要的正是原字符串）。
+
+### 4.2 `loop.ts` — 循环本体
+
+```ts
+export interface LoopOptions {
+  turns: AgentTurn[];              // 历史 + 本轮 user
+  maxSteps: number;                // 12
+  step: (turns: AgentTurn[]) => Promise<StepResult>;
+  executeTool: (call: ToolCallTurn) => Promise<ToolOutput>;
+  howToRun: (name: string) => ToolRun;
+  onEvent: (e: LoopEvent) => void;
+  cancelled: () => boolean;
+  steer: () => AgentTurn[];        // 用户中途插话
+}
+```
+
+五条语义，全部来自 the reference implementation 的实测结论：
+
+**① 乱码重试只一次。** 有些服务器逐字节解码，把一个多字节字符切开就吐 `U+FFFD`。检测到就整请求重试一次 —— 不是每步都重试，否则每步都白跑。
+
+**② 工具按访问类型分批。** 只读工具同一步内最多 4 个并发；写入/提议串行，保持模型给的顺序。
+
+**③ `amending` 回写参数。** 工具校验后修正了自己的调用参数，要写回历史里的 `ToolCall.arguments`，否则后续步骤和缓存都对不上。
+
+**④ 剩两步递话。** 只在首次发送的那条 toolResult 上追加，不动历史（否则 prompt cache 全失效）：
+
+```
+[Only 2 steps left in this request: stop gathering or checking and
+deliver your result now - send any edit proposals, then give your final
+reply.]
+```
+
+**⑤ 结束条件不只是"没有工具调用"。**
+
+```
+settled = calls.length > 0
+       && outputs.every(o => o.settled)
+       && !(calls.length === 1 && outputs[0].settlesWithOthers)
+
+if (reply && settled) → 结束，reply 是最终回复
+```
+
+`settled` / `settlesWithOthers` 解决一个真实故障：模型说"我给你加了批注"，只调了 `add_comment` 没调 `propose_edit`，用户看到"改好了"，文档没变。
+
+### 4.3 `document/blocks.ts` — 块模型
+
+```ts
+export interface SentBlock {
+  id: string;        // 内容哈希，4 位 base-36
+  markdown: string;
+  kind: BlockKind;
+}
+```
+
+**ID = 块 markdown 的 FNV-1a 哈希**（the reference implementation：`src/editor/markdown/doc-blocks.ts:60`）。
+
+三个约定：
+
+1. **ID 是内容哈希，不是位置或序号。** 用户改了块 → ID 变了 → 模型引用旧 ID 得到"找不到这个块"，而不是"改到了别的块"。
+2. **同内容重复时加 `-2`、`-3`。**
+3. **lezer 在打字中间态可能给不出完整树**，必须有纯文本兜底 `blocksFromMarkdown()`，按空行切段落，**永不抛异常**（抛了会打断循环）。
+
+块来源：`syntaxTree(state)` 的顶层节点（`Paragraph` / `ATXHeading*` / `BulletList` / `OrderedList` / `Blockquote` / `FencedCode` / `Table` / `HTMLBlock` / `HorizontalRule` / `SetextHeading*`）。
+
+**front matter 单独处理**：文档开头 `---…---` 不参与块切分，模型不能用 `propose_edit` 改它。
+
+### 4.4 `document/units.ts` — 句子切分
+
+```ts
+/** 行内 Markdown：句子边界不能落在这里面 */
+const INLINE = /`+[^`]*`+|\$[^$\n]+\$|\]\([^)\n]*\)|<[a-zA-Z][^>\n]*>|https?:\/\/[^\s)\]>]+/g;
+
+export function unitSpans(markdown: string, kind: BlockKind): Array<[number, number]>
+```
+
+规则：
+
+- **只有 `paragraph` 切句子**。标题、列表、表格、代码、图片、引用整体算一句。
+- 用 `Intl.Segmenter`（UAX #29，与 the reference implementation 的 `unicode-segmentation` crate 同标准）。
+- 纯空白的片段归前一句；切点落在行内 Markdown 内部的也归前一句。
+- **兜底**：`Intl.Segmenter` 不存在时退化为正则 `[.!?。！？…]+["'”’」』）)]*\s*`。
+
+**最强性质测试**：`units.map(u => u.text).join("") === 块的原 markdown`。切分永远不能改变字节。
+
+### 4.5 `document/compose.ts` — 句子级编辑的核心
+
+```ts
+export type Hunk =
+  | { kind: "same"; text: string }
+  | { kind: "change"; before: string; after: string; parts?: string[] };
+
+interface Op {
+  range: [number, number]; // units[from, to) —— 相等即插入
+  text: string;            // "" 表示删除
+}
+
+export function compose(units: string[], ops: Op[]): Hunk[]
+```
+
+核心语义：**没被任何 op 命名的 unit 一个字节都不动。**
+
+三条拒绝规则（每条对应一个真实故障）：
+
+| 情况 | 返回 |
+| --- | --- |
+| 两个 op 命中同一 unit | "同一个句子给了两次，每句只给一次" |
+| `text` 里含 `[#xxx]` | "ID 只用来指位置，正文里不要写" |
+| op 覆盖到图片 | "文本编辑不改图片" |
+
+一个精细处值得照搬：`op_hunks` 判断"新文本只是原句加了前后缀"，这种情况产出 `same + change{after: 新增部分}`，而不是整句替换 —— 用户看到的是"加了半句"，不是"整句被换掉"。
+
+### 4.6 `document/annotate.ts` — 发给模型的文本
+
+```
+[#k3f9] 第一句。
+[#k3f9.2] 第二句。
+[#k3f9.3] 第三句。
+
+[#a7b2] ## 一个标题
+
+[#m2n4] - 列表项一
+- 列表项二
+```
+
+块的**第一句用块自己的 ID**，第二句起用 `块ID.n`。因为块的 markdown 已经包含第一句的全部内容，行内再标一个 ID 是冗余。
+
+### 4.7 `review/pending-edit.ts` — 待决定的提议
+
+```ts
+export interface PendingEdit {
+  callId: string;
+  action: EditAction;
+  block: string;
+  lastBlock?: string;
+  /** 解析时那几个块的文本 —— 每次文档变更都要再校验 */
+  expected: string[];
+  hunks: Hunk[];
+  /** 逐句取舍；null = 未决定（Accept 时全取） */
+  take: boolean[] | null;
+  reason?: string;
+  status: "streaming" | "pending" | "accepted" | "rejected" | "invalid";
+}
+
+export const pendingEditField = StateField.define<PendingEdit[]>({ /* … */ });
+```
+
+`expected` 是现有 `isRangeStillValid(original, current)` 的一般化 —— 那个只比对一个字符串，这里是每个 hunk 一个。
+
+文档变了以后对不上 → `status = "invalid"`，**不删掉**，让用户看见"为什么失效"。
+
+### 4.8 工具清单
+
+| 工具 | Access | 说明 |
+| --- | --- | --- |
+| `read_document` | readOnly → 并发 | 按 heading 或行范围读一段，块前带 ID |
+| `search_document` | readOnly → 并发 | 文本搜索，返回 `行号 [#id]: 内容` |
+| `propose_edit` | proposes → 串行 | 支持 `sentences` |
+| `use_skill` | readOnly → 并发 | 按名加载技能（技能多了才启用） |
+
+`propose_edit` 的 schema：
+
+```json
+{
+  "edits": [{
+    "action": "replace | insert_before | insert_after | delete | append",
+    "block": "k3f9",
+    "last_block": "k3f9",
+    "sentences": [{ "id": "k3f9.2", "text": "…" }],
+    "text": "…",
+    "reason": "一句话说明为什么改"
+  }]
+}
+```
+
+`sentences` 只配 `replace`；`text` 用于整块或跨块；两者不能同时给。
+
+---
+
+## 5. 八个阶段
+
+每个阶段独立可跑、独立验收、独立发布。
+
+### 阶段 0 — 类型与循环（0.5 天）✅ 已完成
+
+**新建**
+
+```
+src/agent/types.ts
+src/agent/loop.ts
+tests/agentLoop.test.ts        ← 已加进 package.json 的 test 列表
+```
+
+**验收（全部单测，用假工具）**
+
+- [x] 单步 `done` → 返回 2 条 turn
+- [x] 调一个工具 → 3 条 turn，结果回传
+- [x] 两个只读工具 → 并发启动（用 `setTimeout` 验证重叠）
+- [x] 一个写入 + 一个只读 → 顺序执行
+- [x] 12 步仍未结束 → 末尾是 `OUT_OF_STEPS`
+- [x] 乱码步 → 重试一次后成功
+- [x] 连续乱码 → 不再重试
+- [x] `settlesWithOthers` 的单独调用 → 不结束
+- [x] 剩 2 步 → 最后一条 toolResult 含提示文字
+- [x] `cancelled()` 为真 → 立即返回已有 turns
+
+**已实现但计划清单外、同样有测试覆盖的行为**：并发上限为 4 且结果按调用顺序返回；`amending` 工具改写参数后，下一步模型读到的是修正值；`refused` 标记随结果透传到 UI；中途插话作为 user turn 进入下一步；每个 call / result 都通过 `onEvent` 报告。
+
+**这一步做完就有了框架，后面全是加零件。**
+
+---
+
+### 阶段 1 — 传输层改造（2-3 天）
+
+**改**
+
+```
+src-tauri/src/ai_proxy.rs        加 ai_step，删 ai_chat
+src-tauri/src/main.rs            换 handler 注册
+src/lib/aiStream.ts              改调 ai_step
+src/components/InlineAIPanel.tsx 传 tools: []、maxSteps: 1
+src/components/AIChatPanel.tsx   改调 ai_step（此阶段仍单步）
+```
+
+**先只做 OpenAI 格式**（覆盖 19 家供应商中的 17 家）。
+
+新增事件：
+
+```
+yizi://ai-tool-start  { request_id, call_id, name }
+yizi://ai-tool-args   { request_id, call_id, delta }
+```
+
+**唯一高风险点：并行 tool_calls 的流式拼装。**
+
+OpenAI 的 `delta.tool_calls` 是数组，每项带 `index`，多个调用交错到达：
+
+```
+{ index: 0, id: "call_a", function: { name: "read_document", arguments: "" } }
+{ index: 0, function: { arguments: "{\"hea" } }
+{ index: 1, id: "call_b", function: { name: "search_document", arguments: "" } }
+{ index: 0, function: { arguments: "ding\":\"x\"}" } }
+```
+
+必须按 `index` 分桶累加。写错了会得到"两个工具的 JSON 粘在一起"。
+
+**验收**
+
+- [ ] 内联 AI（改写选区）行为与改造前完全一致
+- [ ] 带 1 个工具的请求 → 收到 `tool-start` + 完整 `arguments`
+- [ ] 带 2 个并行工具的请求 → 两段 arguments 各自完整
+- [ ] 取消在当前步中途生效
+- [ ] `cargo test` 里"前后端 base_url 一致"仍通过
+- [ ] 没有 key 的 provider 仍返回原来的错误文案
+
+---
+
+### 阶段 2 — 文档模型（1.5 天）
+
+**新建**
+
+```
+src/agent/document/blocks.ts
+src/agent/document/units.ts
+src/agent/document/compose.ts
+src/agent/document/annotate.ts
+src/agent/document/edit-actions.ts
+tests/agentBlocks.test.ts
+tests/agentUnits.test.ts
+tests/agentCompose.test.ts
+```
+
+**验收**
+
+块：
+
+- [ ] 任意文档（代码、表格、图片、引用、脚注、任务列表）→ `blocks.map(b => b.markdown).join("\n\n") === 原文`
+- [ ] 同内容两块 → `k3f9` / `k3f9-2`
+- [ ] front matter 不参与块切分
+- [ ] lezer 中间态（打了一半的表格）→ 走纯文本兜底，不抛异常
+
+句子：
+
+- [ ] `units.map(u => text).join("") === 块的原 markdown`（所有测试文档）
+- [ ] 中文 `他说：“走吧。”` 在引号后切
+- [ ] 英文 `e.g.` 不切
+- [ ] 行内代码 / 公式 / 链接里的 `.` 不切
+- [ ] 非 paragraph 块整体算一句
+
+compose：
+
+- [ ] 未命名的 unit 字节级不变（含多余空格、`\n`、`**`）
+- [ ] 重叠 op → 拒绝
+- [ ] `text` 含 `[#xxx]` → 拒绝
+- [ ] op 覆盖图片 → 拒绝
+- [ ] 原文加前后缀 → 产出 `same` + `change{after: 新增部分}`
+
+---
+
+### 阶段 3 — 三个工具（3 天）
+
+**新建**
+
+```
+src/agent/tools/index.ts
+src/agent/tools/document.ts
+src/agent/tools/edit.ts
+tests/agentTools.test.ts
+```
+
+**验收**
+
+- [ ] 块 ID 不存在 → "没有这个块，请用现在的 ID"
+- [ ] 动作不在表里 → 返回可用动作列表
+- [ ] `sentences` 配非 `replace` → 拒绝
+- [ ] 两个 edit 覆盖同一块 → 拒绝第二个
+- [ ] 一个正确的句子级编辑 → `settled: true` + 一句"改了多少字"
+- [ ] `read_document` 按 heading 读整节（含子节）
+
+**第 8 天到这里，已经有可用的 agent：能读、能提议、能接受/拒绝。**
+
+---
+
+### 阶段 4 — 提议管线（3 天）
+
+**新建 / 改**
+
+```
+src/agent/review/pending-edit.ts
+src/agent/review/decorations.ts
+src/agent/review/actions.ts
+src/lib/cm-inline-diff.ts        扩展，不重写
+src/components/Editor.tsx        接 pendingEditField
+```
+
+此阶段只出**整块接受 / 拒绝** UI。句子级数据已经在里面了。
+
+**验收**
+
+- [ ] 提议出现在正确的块旁边
+- [ ] 接受后文档内容 = `compose(hunks, 全 true)`
+- [ ] 拒绝后文档不变，卡片消失
+- [ ] 用户在提议期间改了该块 → 卡片变"已失效"，不乱改
+- [ ] `Ctrl+Z` 撤销接受的改动，提议回到待决定
+- [ ] `preview` 模式下可见（或点击时切到 `live`）
+- [ ] 远程文件落地走 `saveRouter` 的 etag 检查
+
+---
+
+### 阶段 5 — 提示词与模式（1.5 天）
+
+**新建**
+
+```
+src/agent/prompt.ts
+```
+
+从 `AIChatPanel.tsx:474` 的 `aiSystemPrompt` 迁移。**关键改写**：
+
+```diff
+- 用户在渲染后的文档里工作，看不到 Markdown：说"项目符号""加粗"，
+- 不要说"列表标记""星号"。
++ 用户直接编辑 Markdown 源码，`##`、`**`、`-`、反引号都原样可见。
++ 写出的 Markdown 要在源码里也读得通；描述改动时可以直接提语法。
+```
+
+四条工具规则：
+
+```
+1. 凡是落到文档里的内容必须走 propose_edit，不能只写在回复里。
+   "继续写" = 提议续写，不是叙述"我续写了"。
+
+2. 一次回复的所有编辑放进同一个 propose_edit 的 edits 数组。
+
+3. 改一个或连续几个块里的句子 → 一次 replace，用 block..last_block，
+   sentences 里只列变了的句子。没提到的句子保持原样，绝不重复。
+
+4. 引用位置只用 ID（[#k3f9]），不要用文本搜索。
+```
+
+**模式**：
+
+| 模式 | 工具集 | 场景 |
+| --- | --- | --- |
+| `ask` | read / search | 只能读；问问题、要反馈 |
+| `edit` | read / search + propose_edit | 可以提议修改 |
+
+内联 AI 固定 `edit`，工具只剩 `propose_edit`（锚定在选区）。
+
+**状态回写（容易漏，必须做）**：每次新请求，把历史里每个提议的最终状态注回它的 toolResult：
+
+```
+Status: the user has NOT yet accepted or rejected this proposed edit.
+It is shown as a preview and is NOT in the document - do not assume it
+was applied, and don't anchor new edits to it.
+```
+
+不注入的话，模型以为上次改成了，然后锚定到不存在的文本上。
+
+**验收**
+
+- [ ] "继续写"类指令 → 走 propose_edit，回复里不复述全文
+- [ ] "这段怎么样" 类提问 → 纯文本回复，不提议
+- [ ] 上一轮被拒绝的提议 → 下一轮模型知道它没落地
+- [ ] `ask` 模式下调 `propose_edit` → 工具不存在
+
+---
+
+### 阶段 6 — 逐句审阅（4-5 天）
+
+把阶段 4 的整块接受放开到逐句。
+
+**参考实现**：the reference implementation `src/ai/revision/sentence-diff.ts` 的 `composeSentences(hunks, take)` 语义。
+
+**界面**：`cm-inline-diff.ts` 的块替换 widget 里，每个 `change` hunk 挂一对 ✓/✗；接受时 `compose(hunks, take)` 一次算出最终文本写入。
+
+**验收**
+
+- [ ] 5 句段落改 3 句 → 显示 2 句原样 + 3 处对照
+- [ ] 只接受中间 1 句 → 文档里只有那 1 句变了
+- [ ] 全部拒绝 → 文档一字不动
+- [ ] 逐句取舍后 `Ctrl+Z` 整体撤销
+- [ ] 段落含 `**粗体**` 和内联代码 → 接受后格式不变
+
+---
+
+### 阶段 7 — 流式落位（3-4 天）
+
+模型边写边落进文档。
+
+**新建**
+
+```
+src/agent/stream/partial-args.ts   ← 可直接移植 the reference implementation 的 src/ai/chat/partial-tool-args.ts
+```
+
+新增事件：
+
+```
+yizi://ai-edit-place  { request_id, call_id, block, lastBlock, units }
+yizi://ai-edit-op     { request_id, call_id, index, from, to, delta, done }
+```
+
+**注意**：有些供应商的 tool call 参数**不流式**（ChatGPT 并行调用、MiniMax 部分模型）。这种情况**不要改协议**，就在 UI 上让骨架多停一会。
+
+> the reference implementation 试过改用 `<the reference implementation-edit>` 标签绕过，实测失败后撤回：DeepSeek 六次里五次不写编辑；MiniMax 用标签要 2-3 分钟，用 tool call 只要 12 秒。（`docs/design/ai-agent.md`）
+
+**验收**
+
+- [ ] 长回复时句子逐句出现，不是等 30 秒蹦出整段
+- [ ] `\uXXXX` 被截断、转义跨块 → 不崩
+- [ ] 参数不流式的供应商 → 骨架等待，不显示乱码
+- [ ] 中途取消 → 已流的文本保留并变成可决定的提议
+
+---
+
+### 阶段 8 — 稳健性（2-3 天）
+
+| 项 | 做法 | 出处 |
+| --- | --- | --- |
+| 上下文预算 | 文档 ≤ 1/4 窗口、历史 ≤ 1/2、剩 1/4 给提示+工具+回答。单位"字符，CJK 算 3"。硬上限：文档 12 万、历史 15 万 | the reference implementation `agent/room.rs` |
+| 中途插话 | 每步工具跑完后把新消息作为 user turn 追加 | `ai/steer.rs` |
+| 取消 | 复用 `CANCEL_FLAGS`，循环每步前检查 | 已有 |
+| 模型能力表 | 上下文窗口、是否支持 tools，写成一张表；代码里不问"你是哪家" | `capabilities.rs` |
+| 死循环保护 | 同一工具同参数连续 3 次 → 提示模型换思路 | 自定 |
+| 会话持久化 | 会话进 `chatStore`，面板关闭不丢；可选落 localStorage | `inlineAIHistory.ts` 的模式 |
+
+**验收**
+
+- [ ] 20 万字的文档 → 请求不被拒，模型读的是摘要 + 按需 read_document
+- [ ] 请求进行中再发消息 → 下一步模型能看见
+- [ ] 关闭再打开面板 → 对话还在
+- [ ] 同一工具同参数连续 3 次 → 收到"换个思路"的提示
+
+---
+
+## 6. YiziMarkdown 特有的坑
+
+按出现概率排序。
+
+**① lezer 在打字中间态不稳定。**
+用户正打字时 `syntaxTree` 可能给出半个表格、未闭合的代码块。所有块切分必须有纯文本兜底，且永不抛异常。
+
+**② 块 ID 在打字过程中抖动。**
+内容是哈希，光标所在块每敲一个字 ID 就变。解法：**校验对"发给模型的快照"，落地对"实时文档"再校验一次**。对不上就明确告诉用户"文档已变，提议失效"。
+
+**③ live 模式的 widget 冲突。**
+`cm-live-blocks.ts` 已经把代码块 / 表格 / mermaid 替换成 widget。提议装饰不能和这些打架 —— 提议挂块的外层（前后行），不挂块内部。
+
+**④ preview 模式没有 CodeMirror。**
+提议卡片看不见。必须二选一：点"有 N 个待决定的修改"时切到 `live`，或在 preview 顶部放横幅。**不能不管。**
+
+**⑤ preview 模式下的编辑回写。**
+`Editor.tsx:305-336` 有 preview 内联编辑写回逻辑，提议落地要走同一条路。
+
+**⑥ front matter 会被模型顺手改。**
+提示词里禁止，代码里在块切分时排除。
+
+**⑦ 16 种语言。**
+UI 字符串全部进 locale 文件；系统提示词与工具描述只写英文。
+
+**⑧ 远程文件 etag。**
+落地必须过 `saveRouter` 的 etag 检查，否则云端冲突。
+
+**⑨ `npm test` 是显式文件列表。**
+新测试不写进 `package.json` 就永远不会跑。
+
+**⑩ 测试只能 import 无打包依赖的模块。**
+`node --experimental-transform-types` 跑 `.ts`，不能 import `.css`、不能 import JSX 组件。纯逻辑放 `src/agent/` 里，UI 放组件里，不要混。
+
+---
+
+## 7. 从 the reference implementation 抄什么
+
+### 值得直接搬
+
+| 东西 | the reference implementation 位置 | 为什么 |
+| --- | --- | --- |
+| 循环骨架 | `crates/aicompat/src/agent/run.rs` | 180 行，五个语义细节全是踩过的坑 |
+| `settled` / `settlesWithOthers` | `crates/aicompat/src/agent.rs:101` | 解决"模型说改好了但没改" |
+| `compose` / `op_hunks` | `src-tauri/src/ai/doc_blocks/compose.rs` | 句子级编辑核心，写得干净 |
+| `unit_spans` 的行内保护正则 | `src-tauri/src/ai/doc_blocks/sentences.rs:15` | 直接抄 |
+| `hashId` / `blockIds` | `src/editor/markdown/doc-blocks.ts:60` | 40 行，逻辑完整 |
+| `parsePartialToolArgs` | `src/ai/chat/partial-tool-args.ts` | 通用，处理 `\uXXXX` 截断 |
+| `Room` 上下文预算 | `src-tauri/src/ai/agent/room.rs` | 40 行，公式清晰 |
+| 工具规则文本 | `src-tauri/src/ai/agent/prompt.rs:21` | 39 KB，挑规则不挑措辞 |
+| `STATUS_NOTES` 状态回写 | `src/ai/revision/proposal-status.ts:56` | 不注入会出错 |
+
+### 不要抄
+
+| 东西 | 原因 |
+| --- | --- |
+| `src/ai/revision/` 整个 60 多个文件 | 为 ProseMirror 写的，我们的是 CodeMirror |
+| 供应商适配层 10,485 行 | 我们已有 1,102 行，只加 `tools` |
+| Agent Client Protocol 外部 agent | 场景不需要 |
+| MCP | 1.5 万行 + 权限体系，后期再说 |
+| `<the reference implementation-edit>` 标签方案 | 实测失败，已回退 |
+| 逐句动画、`paragraph-align.ts` | 视觉打磨，先不做 |
+
+---
+
+## 8. 工期与里程碑
+
+| 阶段 | 内容 | 工期 | 累计 |
+| --- | --- | --- | --- |
+| 0 | 类型 + 循环 + 单测 | 0.5 | 0.5 |
+| 1 | Rust `ai_step`，删 `ai_chat` | 2-3 | 3.5 |
+| 2 | 块 + 句子模型 | 1.5 | 5 |
+| 3 | 三个工具 | 3 | **8（可用）** |
+| 4 | 提议管线（块级 UI） | 3 | 11 |
+| 5 | 提示词 + 模式 | 1.5 | 12.5 |
+| 6 | 逐句审阅 | 4-5 | 17 |
+| 7 | 流式落位 | 3-4 | 21 |
+| 8 | 稳健性 | 2-3 | 24 |
+
+**第 8 天（阶段 3 完成）就有可用的 agent**：能读文档、能提议修改、能接受/拒绝。之后都是体验打磨。
+
+---
+
+## 9. 每阶段收尾必做
+
+```sh
+npx tsc --noEmit                 # 类型
+npm test                         # 单测（新文件记得加进 package.json）
+npm run check:i18n:strict        # 若加了 UI 字符串
+npm run build                    # 全量门禁
+```
+
+Rust 改动额外：
+
+```sh
+cd src-tauri && cargo test && cargo clippy
+```
+
+改动落在 `changelog.md` 的当前版本小节下，不新建文件。
+
+---
+
+## 10. 进度
+
+| 阶段 | 状态 | 备注 |
+| --- | --- | --- |
+| 0 类型与循环 | **完成** | `src/agent/types.ts`、`src/agent/loop.ts`、`tests/agentLoop.test.ts`（20 条）；`tsc --noEmit` 通过 |
+| 1 传输层 | 未开始 | |
+| 2 文档模型 | 未开始 | |
+| 3 工具 | 未开始 | |
+| 4 提议管线 | 未开始 | |
+| 5 提示词 | 未开始 | |
+| 6 逐句审阅 | 未开始 | |
+| 7 流式落位 | 未开始 | |
+| 8 稳健性 | 未开始 | |
+
+---
+
+## 附：下一个动作
+
+阶段 0，新建三个文件：
+
+```
+src/agent/types.ts
+src/agent/loop.ts
+tests/agentLoop.test.ts
+```
+
+并在 `package.json` 的 `test` 列表末尾加上 `tests/agentLoop.test.ts`。
+
+跑通那组单测，整个系统的语义就吃透了 —— 后面全是往这个骨架里塞零件。
