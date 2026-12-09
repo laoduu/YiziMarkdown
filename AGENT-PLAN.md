@@ -395,16 +395,19 @@ tests/agentLoop.test.ts        ← 已加进 package.json 的 test 列表
 
 ---
 
-### 阶段 1 — 传输层改造（2-3 天）
+### 阶段 1 — 传输层改造（2-3 天）✅ 已完成
 
 **改**
 
 ```
-src-tauri/src/ai_proxy.rs        加 ai_step，删 ai_chat
-src-tauri/src/main.rs            换 handler 注册
-src/lib/aiStream.ts              改调 ai_step
-src/components/InlineAIPanel.tsx 传 tools: []、maxSteps: 1
-src/components/AIChatPanel.tsx   改调 ai_step（此阶段仍单步）
+src-tauri/src/ai_wire.rs         新增：线格式的纯函数（约 620 行，20 条单测）
+src-tauri/src/ai_proxy.rs        ai_step 取代 ai_chat；删 ChatMessage / DoneEvent
+src-tauri/src/main.rs            mod ai_wire; handler 换成 ai_step
+src/lib/aiTurns.ts               新增：AIAgentTurn / AgentStepResult / splitMessages
+src/lib/aiStream.ts              重写：startAIStep + runTextCompletion
+src/components/AIChatPanel.tsx   改走 runTextCompletion，流句柄进 ref
+src/components/InlineAIPanel.tsx 改走 runTextCompletion
+tests/aiStream.test.ts           新增：splitMessages 的 5 条
 ```
 
 **先只做 OpenAI 格式**（覆盖 19 家供应商中的 17 家）。
@@ -412,8 +415,9 @@ src/components/AIChatPanel.tsx   改调 ai_step（此阶段仍单步）
 新增事件：
 
 ```
-yizi://ai-tool-start  { request_id, call_id, name }
-yizi://ai-tool-args   { request_id, call_id, delta }
+yizi://ai-tool-start  { request_id, index, call_id?, name? }
+yizi://ai-tool-args   { request_id, index, delta }
+yizi://ai-step-done   { request_id, step, full_thinking }
 ```
 
 **唯一高风险点：并行 tool_calls 的流式拼装。**
@@ -431,12 +435,24 @@ OpenAI 的 `delta.tool_calls` 是数组，每项带 `index`，多个调用交错
 
 **验收**
 
-- [ ] 内联 AI（改写选区）行为与改造前完全一致
-- [ ] 带 1 个工具的请求 → 收到 `tool-start` + 完整 `arguments`
-- [ ] 带 2 个并行工具的请求 → 两段 arguments 各自完整
-- [ ] 取消在当前步中途生效
-- [ ] `cargo test` 里"前后端 base_url 一致"仍通过
-- [ ] 没有 key 的 provider 仍返回原来的错误文案
+- [x] 内联 AI（改写选区）行为与改造前完全一致
+- [x] 带 1 个工具的请求 → 收到 `tool-start` + 完整 `arguments`
+- [x] 带 2 个并行工具的请求 → 两段 arguments 各自完整
+- [x] 取消在当前步中途生效
+- [x] `cargo test` 里"前后端 base_url 一致"仍通过
+- [x] 没有 key 的 provider 仍返回原来的错误文案
+
+**实际做法与计划的两处偏差**
+
+1. **不只做了 OpenAI，三家一起做了。** 线格式拆进 `ai_wire.rs` 之后，
+   Anthropic 与 Ollama 各多写约 60 行，而三家的客户端与服务端约定本就不同
+   （Anthropic 的 `tool_use` / `input_json_delta`、Ollama 的整块调用与无 id），
+   留一半到「以后」反而要重读一遍这段。代价是 `ai_wire` 从 300 行涨到 620 行。
+2. **事件多带了 `index`。** 计划里写的是 `call_id`，实现里加了 `index`：
+   第一个片段才带 `id`，之后的参数片段只带 `index`，前端必须靠它归并 ——
+   只有 `call_id` 的话，第 2 段参数到达时根本不知道该并到哪个调用上。
+
+**这一步做完，前端与后端的契约就固定了，后面 2–8 阶段都只是加工具与 UI。**
 
 ---
 
@@ -766,7 +782,7 @@ cd src-tauri && cargo test && cargo clippy
 | 阶段 | 状态 | 备注 |
 | --- | --- | --- |
 | 0 类型与循环 | **完成** | `src/agent/types.ts`、`src/agent/loop.ts`、`tests/agentLoop.test.ts`（20 条）；`tsc --noEmit` 通过 |
-| 1 传输层 | 未开始 | |
+| 1 传输层 | **完成** | `src-tauri/src/ai_wire.rs`（20 条 Rust 单测）+ `ai_step` 取代 `ai_chat`；`src/lib/aiTurns.ts`、`aiStream.ts` 重写；854 条前端测试 + 218 条 Rust 测试全过 |
 | 2 文档模型 | 未开始 | |
 | 3 工具 | 未开始 | |
 | 4 提议管线 | 未开始 | |

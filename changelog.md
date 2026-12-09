@@ -54,6 +54,66 @@
 - `node scripts/check-docs.mjs`：18 个文件随版分发、根文档副本 3/3 一致。
 - `node scripts/check-i18n.mjs --strict`：缺失 0 个键。
 
+### AI 传输层改造：ai_chat → ai_step（2026-12-09）
+
+**问题**
+- `ai_chat` 的历史形状是 `ChatMessage { role, content: String }`，装不下工具调用
+  （一条 assistant 消息可能同时有文本和多个 tool_calls，一条 tool 消息必须带
+  `tool_call_id`），也装不下工具结果。
+- 请求体只有 `{model, stream, messages}`，三家 `run_*` 都不认 `tools`，
+  也没有任何地方解析 `tool_calls` / `tool_use` / `input_json_delta`。
+- 完成事件 `yizi://ai-done` 只带 `full_text`，前端无法知道"这一步是要调工具还是
+  已经答完"，更无法把工具结果送回去。
+- 三份 `run_*` 各自内联拼消息、各自解析流，加一次工具调用要改三处，
+  且都无法单测（都绑在 `AppHandle` 与网络流上）。
+
+**实现**
+- 新增 `src-tauri/src/ai_wire.rs`（约 620 行，纯函数、不碰网络与 Tauri）：
+  - `AgentTurn` / `ToolSpec` / `StepResult`，与 `src/agent/types.ts` 一一对应，
+    serde 用 `tag = "kind"` + camelCase，与前端类型完全对齐。
+  - `openai_messages`：一步内的多个调用合进**一条** assistant 消息（供应商按消息
+    分组，不按 id）；紧随结果之后的调用自动开新消息，保住步边界。
+  - `anthropic_messages`：严格交替的角色，调用变 `tool_use` 块、结果变
+    `tool_result` 块并按 id 配上；参数是对象而非字符串，解析失败退化为 `{}`；
+    `refused` 映射到 `is_error`。
+  - `openai_body` / `anthropic_body`：`tools` 为空时**不写该字段**
+    （严格端点拒绝 `"tools": []`）；Anthropic 用 `input_schema` 而非 `parameters`。
+  - `openai_deltas` / `anthropic_deltas` / `ollama_deltas`：把三种流统一成
+    `Delta::{Text, Thinking, ToolStart, ToolArgs}`。
+  - `CallAccumulator`：按 `index` 分桶累加参数片段，产出 `StepResult`；
+    Ollama 不给 id 时补 `call_{index}`。
+- `ai_proxy.rs`：
+  - 新 `ai_step` 取代 `ai_chat`，请求体换成 `StepRequest { turns, tools, system }`；
+    复用原有 `http_client` / `CANCEL_FLAGS` / SSE 边界与 `drain_utf8` / 鉴权与
+    密钥策略 / base URL 解析，一行未动。
+  - 三个 `run_*` 改为只负责 HTTP 与事件，解析全部交给 `ai_wire`；
+    返回 `(StepResult, thinking)`。
+  - 新增事件 `yizi://ai-tool-start`（index + call_id + name）、
+    `yizi://ai-tool-args`（index + delta）、`yizi://ai-step-done`（带 `StepResult`）；
+    `ai-chunk` / `ai-thinking` / `ai-error` 不变。
+  - 删掉 `ChatMessage`、`DoneEvent`、`ChatRequest`。
+- 前端：
+  - 新增 `src/lib/aiTurns.ts`：`AIAgentTurn` / `AgentStepResult` / `AIToolSpec`
+    与 `splitMessages`（多条 system 拼一条、空白丢弃）。放在独立模块是为了能被
+    `node --test` 直接导入 —— `aiStream.ts` 引了 Tauri API，跑不了。
+  - `src/lib/aiStream.ts` 重写：`startAIStep` 统一注册六个事件、按 index 归并
+    工具调用草稿、超时兜底、取消与 `dispose`；`runTextCompletion` 是没有工具时
+    的薄封装。
+  - `AIChatPanel` 与 `InlineAIPanel` 改走 `runTextCompletion`，删掉各自手写的
+    事件监听与 200 秒兜底；聊天面板的流句柄进 ref，关闭面板与卸载时释放。
+- `main.rs`：`mod ai_wire;`、handler 换成 `ai_step`。
+
+**验证**
+- `cargo test ai_wire`：20 条通过（线格式、分组、流片段归并、工具名/入参、
+  Ollama 整块与补 id、拒绝标记）。
+- `cargo test`：218 条全过，6 条 ignored（需真实服务）。
+- `cargo check`：无警告。
+- `node --test tests/aiStream.test.ts`：5 条通过。
+- `npm test`：854 条全过（849 + 5）。
+- `npx tsc --noEmit`：无错误。
+- `npm run build`：全部门禁通过，首屏 2983.9 KB / 1087.1 KB gzip，在预算内。
+- 内联 AI 与聊天面板行为未变：两者都传 `tools: []`，后端走同一条普通补全路径。
+
 ## v0.4.7
 
 > **2026-12-06 发布**。用户向说明见 `docs/changelog/CHANGELOG-V0.4.7.md`。

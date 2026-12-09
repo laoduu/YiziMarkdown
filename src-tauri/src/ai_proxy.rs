@@ -1,15 +1,20 @@
-//! AI 代理：流式聊天补全 + 密钥管理（v0.2.0 侧边 AI 聊天面板）。
+//! AI 代理：流式 agent 步骤 + 密钥管理（v0.5.0 起由 `ai_step` 承担）。
 //!
-//! 三种 wire format：
+//! 三种 wire format（线格式的拼接与解析在 `ai_wire`，纯函数、可单测）：
 //!   - "openai"     — OpenAI Chat Completions（DeepSeek / Qwen / GLM / Kimi / 豆包 / xAI / Groq 等兼容）
 //!   - "anthropic"  — Anthropic Messages API
 //!   - "ollama"     — 本地 Ollama（无需密钥）
 //!
-//! `ai_chat` 返回 request_id 后立即异步流式请求，通过事件向前端推送：
-//!   - `yizi://ai-chunk` — 增量文本
-//!   - `yizi://ai-done`  — 完整结束
-//!   - `yizi://ai-error` — 失败（含用户取消 "cancelled"）
+//! `ai_step` 返回 request_id 后立即异步发起一次模型步骤，通过事件向前端推送：
+//!   - `yizi://ai-chunk`      — 增量文本
+//!   - `yizi://ai-thinking`   — 增量思考内容
+//!   - `yizi://ai-tool-start` — 一个工具调用开始（index + call_id + name）
+//!   - `yizi://ai-tool-args`  — 该调用参数的一段原文
+//!   - `yizi://ai-step-done`  — 整步结束，带 `StepResult`（done 或 toolCalls）
+//!   - `yizi://ai-error`      — 失败（含用户取消 "cancelled"）
 //! 取消是协作式的：每解析一个 chunk 检查一次取消标志。
+//!
+//! `tools` 为空时就是一次普通补全，与改造前的 `ai_chat` 行为一致。
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -23,6 +28,7 @@ use serde_json::Value;
 use tauri::{AppHandle, Emitter};
 
 use crate::ai_keystore;
+use crate::ai_wire;
 
 // ---------------------------------------------------------------------------
 // Provider helpers
@@ -176,25 +182,28 @@ fn key_fingerprint(key: &str) -> String {
 // Request / event types
 // ---------------------------------------------------------------------------
 
+/// 一次 agent 步骤的请求（v0.5.0）。取代 `ChatRequest`：历史是
+/// `AgentTurn`，带工具调用与结果；`tools` 为空时就是一次普通补全，
+/// 内联 AI 仍走这里。
 #[derive(Debug, Clone, Deserialize)]
-pub struct ChatMessage {
-    pub role: String,
-    pub content: String,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct ChatRequest {
+pub struct StepRequest {
     pub provider: String,
     #[serde(default)]
     pub api_format: Option<String>,
     pub model: String,
-    pub messages: Vec<ChatMessage>,
     #[serde(default)]
     pub base_url: Option<String>,
-    /// 调用方预先生成的 request_id，用于在调用前就绑定事件监听，
-    /// 避免快速失败（如 ollama 模型不存在）时事件在监听器注册前发出而丢失。
+    /// 调用方预先生成的 request_id。
     #[serde(default)]
     pub request_id: Option<String>,
+    /// 历史对话，最后的通常是一条 user。
+    pub turns: Vec<ai_wire::AgentTurn>,
+    /// 这次可用的工具；空数组表示不给工具（普通补全）。
+    #[serde(default)]
+    pub tools: Vec<ai_wire::ToolSpec>,
+    /// 系统提示，放在最前。
+    #[serde(default)]
+    pub system: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -203,13 +212,33 @@ struct ChunkEvent {
     chunk: String,
 }
 
+/// 一次 agent 步骤结束：整步的结果。前端拿它推进循环，
+/// 不再靠 `full_text` 拼字符串。
 #[derive(Debug, Clone, Serialize)]
-struct DoneEvent {
+struct StepDoneEvent {
     request_id: String,
-    full_text: String,
-    /// 完整思考内容（reasoning / thinking），无则为空串。
+    step: ai_wire::StepResult,
     #[serde(default)]
     full_thinking: String,
+}
+
+/// 模型打开了一个工具调用；它的参数随后以 `ToolArgsEvent` 到达。
+#[derive(Debug, Clone, Serialize)]
+struct ToolStartEvent {
+    request_id: String,
+    index: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    call_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
+}
+
+/// 工具调用参数的一段原文。
+#[derive(Debug, Clone, Serialize)]
+struct ToolArgsEvent {
+    request_id: String,
+    index: u32,
+    delta: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -534,10 +563,14 @@ pub async fn ai_list_models(
 // Streaming entrypoint
 // ---------------------------------------------------------------------------
 
-/// 发起一次流式聊天补全。返回 request_id；chunk 通过 `yizi://ai-chunk` 推送，
-/// 结束通过 `yizi://ai-done`，失败通过 `yizi://ai-error`。
+/// 发起一次 agent 步骤（v0.5.0）。返回 request_id；
+/// 回复的文本与思考内容通过 `yizi://ai-chunk` / `yizi://ai-thinking` 推送，
+/// 工具调用的开头与参数片段通过 `yizi://ai-tool-start` / `yizi://ai-tool-args`，
+/// 整步结束时通过 `yizi://ai-step-done`（带 `StepResult`），失败通过 `yizi://ai-error`。
+///
+/// `tools` 为空时就是一次普通补全：内联 AI 仍走这里，行为与改造前一致。
 #[tauri::command]
-pub async fn ai_chat(app: AppHandle, request: ChatRequest) -> Result<String, String> {
+pub async fn ai_step(app: AppHandle, request: StepRequest) -> Result<String, String> {
     let request_id = request
         .request_id
         .clone()
@@ -592,12 +625,12 @@ pub async fn ai_chat(app: AppHandle, request: ChatRequest) -> Result<String, Str
         };
 
         match result {
-            Ok((full_text, full_thinking)) => {
+            Ok((step, full_thinking)) => {
                 let _ = app_clone.emit(
-                    "yizi://ai-done",
-                    DoneEvent {
+                    "yizi://ai-step-done",
+                    StepDoneEvent {
                         request_id: id_for_task.clone(),
-                        full_text,
+                        step,
                         full_thinking,
                     },
                 );
@@ -668,6 +701,52 @@ fn emit_thinking(app: &AppHandle, request_id: &str, chunk: &str) {
     );
 }
 
+/// 把一个流式片段落到累积器上，并把要显示的推给前端。
+///
+/// 工具调用的开头与参数片段在 `yizi://ai-tool-start` / `yizi://ai-tool-args`，
+/// 回复与思考仍在 `yizi://ai-chunk` / `yizi://ai-thinking`。
+fn forward_delta(
+    app: &AppHandle,
+    request_id: &str,
+    delta: &ai_wire::Delta,
+    full: &mut String,
+    thinking: &mut String,
+    calls: &mut ai_wire::CallAccumulator,
+) {
+    calls.push(delta);
+    match delta {
+        ai_wire::Delta::Text(text) => {
+            full.push_str(text);
+            emit_chunk(app, request_id, text);
+        }
+        ai_wire::Delta::Thinking(text) => {
+            thinking.push_str(text);
+            emit_thinking(app, request_id, text);
+        }
+        ai_wire::Delta::ToolStart { index, id, name } => {
+            let _ = app.emit(
+                "yizi://ai-tool-start",
+                ToolStartEvent {
+                    request_id: request_id.to_string(),
+                    index: *index,
+                    call_id: id.clone(),
+                    name: name.clone(),
+                },
+            );
+        }
+        ai_wire::Delta::ToolArgs { index, delta } => {
+            let _ = app.emit(
+                "yizi://ai-tool-args",
+                ToolArgsEvent {
+                    request_id: request_id.to_string(),
+                    index: *index,
+                    delta: delta.clone(),
+                },
+            );
+        }
+    }
+}
+
 /// SSE 事件边界：\n\n 或 \r\n\r\n。返回边界起始下标。
 fn find_event_boundary(buf: &str) -> Option<usize> {
     buf.find("\n\n").or_else(|| buf.find("\r\n\r\n"))
@@ -706,24 +785,14 @@ fn drain_utf8(pending: &mut Vec<u8>) -> String {
 async fn run_openai(
     app: &AppHandle,
     request_id: &str,
-    req: &ChatRequest,
+    req: &StepRequest,
     api_key: &str,
     cancel: Arc<AtomicBool>,
-) -> Result<(String, String), String> {
+) -> Result<(ai_wire::StepResult, String), String> {
     let base = openai_base(&req.provider, req.base_url.as_deref());
     let url = format!("{base}/chat/completions");
 
-    let messages_json: Vec<Value> = req
-        .messages
-        .iter()
-        .map(|m| serde_json::json!({"role": m.role, "content": m.content}))
-        .collect();
-
-    let body = serde_json::json!({
-        "model": req.model,
-        "stream": true,
-        "messages": messages_json,
-    });
+    let body = ai_wire::openai_body(&req.model, &req.turns, &req.tools, req.system.as_deref());
 
     let client = http_client()?;
     let resp = with_provider_auth(client.post(&url), &req.provider, api_key)
@@ -741,6 +810,7 @@ async fn run_openai(
 
     let mut full = String::new();
     let mut thinking = String::new();
+    let mut calls = ai_wire::CallAccumulator::default();
     let mut buf = String::new();
     let mut pending: Vec<u8> = Vec::new();
     let mut stream = resp.bytes_stream();
@@ -767,62 +837,29 @@ async fn run_openai(
                     None => continue,
                 };
                 if payload == "[DONE]" {
-                    return Ok((full, thinking));
+                    return Ok((calls.into_step(full), thinking));
                 }
                 let json: Value = match serde_json::from_str(payload) {
                     Ok(v) => v,
                     Err(_) => continue,
                 };
-                // 思考内容：DeepSeek/Qwen/GLM/Kimi 等用 reasoning_content，部分实现用 reasoning
-                if let Some(r) = json
-                    .get("choices")
-                    .and_then(|c| c.get(0))
-                    .and_then(|c| c.get("delta"))
-                    .and_then(|d| d.get("reasoning_content"))
-                    .and_then(|s| s.as_str())
-                {
-                    if !r.is_empty() {
-                        thinking.push_str(r);
-                        emit_thinking(app, request_id, r);
-                    }
-                } else if let Some(r) = json
-                    .get("choices")
-                    .and_then(|c| c.get(0))
-                    .and_then(|c| c.get("delta"))
-                    .and_then(|d| d.get("reasoning"))
-                    .and_then(|s| s.as_str())
-                {
-                    if !r.is_empty() {
-                        thinking.push_str(r);
-                        emit_thinking(app, request_id, r);
-                    }
-                }
-                if let Some(content) = json
-                    .get("choices")
-                    .and_then(|c| c.get(0))
-                    .and_then(|c| c.get("delta"))
-                    .and_then(|d| d.get("content"))
-                    .and_then(|s| s.as_str())
-                {
-                    if !content.is_empty() {
-                        full.push_str(content);
-                        emit_chunk(app, request_id, content);
-                    }
+                for delta in ai_wire::openai_deltas(&json) {
+                    forward_delta(app, request_id, &delta, &mut full, &mut thinking, &mut calls);
                 }
             }
         }
     }
-    Ok((full, thinking))
+    Ok((calls.into_step(full), thinking))
 }
 
 /// --- Anthropic Messages API ---
 async fn run_anthropic(
     app: &AppHandle,
     request_id: &str,
-    req: &ChatRequest,
+    req: &StepRequest,
     api_key: &str,
     cancel: Arc<AtomicBool>,
-) -> Result<(String, String), String> {
+) -> Result<(ai_wire::StepResult, String), String> {
     let base = req
         .base_url
         .as_ref()
@@ -831,28 +868,14 @@ async fn run_anthropic(
         .unwrap_or_else(|| "https://api.anthropic.com".to_string());
     let url = format!("{base}/v1/messages");
 
-    // Anthropic 将 system 独立于 messages；抽出所有 system 消息拼接。
-    let system_str = req
-        .messages
-        .iter()
-        .filter(|m| m.role == "system")
-        .map(|m| m.content.clone())
-        .collect::<Vec<_>>()
-        .join("\n\n");
-    let chat_msgs: Vec<Value> = req
-        .messages
-        .iter()
-        .filter(|m| m.role != "system")
-        .map(|m| serde_json::json!({"role": m.role, "content": m.content}))
-        .collect();
-
-    let body = serde_json::json!({
-        "model": req.model,
-        "system": system_str,
-        "messages": chat_msgs,
-        "stream": true,
-        "max_tokens": 4096,
-    });
+    // Anthropic 的 system 独立于 messages，由 ai_wire 放好。
+    let body = ai_wire::anthropic_body(
+        &req.model,
+        &req.turns,
+        &req.tools,
+        req.system.as_deref(),
+        4096,
+    );
 
     let client = http_client()?;
     // 同时发 x-api-key 与 Authorization: Bearer：Anthropic 官方两者都认，
@@ -879,6 +902,7 @@ async fn run_anthropic(
 
     let mut full = String::new();
     let mut thinking = String::new();
+    let mut calls = ai_wire::CallAccumulator::default();
     let mut buf = String::new();
     let mut pending: Vec<u8> = Vec::new();
     let mut stream = resp.bytes_stream();
@@ -908,63 +932,33 @@ async fn run_anthropic(
                     Ok(v) => v,
                     Err(_) => continue,
                 };
-                let kind = json.get("type").and_then(|t| t.as_str()).unwrap_or("");
-                match kind {
-                    "content_block_delta" => {
-                        let delta_type = json
-                            .get("delta")
-                            .and_then(|d| d.get("type"))
-                            .and_then(|s| s.as_str())
-                            .unwrap_or("");
-                        if delta_type == "thinking_delta" {
-                            // 扩展思考：delta.thinking
-                            if let Some(t) = json
-                                .get("delta")
-                                .and_then(|d| d.get("thinking"))
-                                .and_then(|s| s.as_str())
-                            {
-                                if !t.is_empty() {
-                                    thinking.push_str(t);
-                                    emit_thinking(app, request_id, t);
-                                }
-                            }
-                        } else if let Some(text) = json
-                            .get("delta")
-                            .and_then(|d| d.get("text"))
-                            .and_then(|s| s.as_str())
-                        {
-                            if !text.is_empty() {
-                                full.push_str(text);
-                                emit_chunk(app, request_id, text);
-                            }
-                        }
-                    }
-                    "message_stop" => {
-                        return Ok((full, thinking));
-                    }
-                    "error" => {
-                        let msg = json
-                            .get("error")
-                            .and_then(|e| e.get("message"))
-                            .and_then(|s| s.as_str())
-                            .unwrap_or("anthropic stream error");
-                        return Err(msg.to_string());
-                    }
-                    _ => {}
+                if json.get("type").and_then(|t| t.as_str()) == Some("error") {
+                    let msg = json
+                        .get("error")
+                        .and_then(|e| e.get("message"))
+                        .and_then(|s| s.as_str())
+                        .unwrap_or("anthropic stream error");
+                    return Err(msg.to_string());
+                }
+                if json.get("type").and_then(|t| t.as_str()) == Some("message_stop") {
+                    return Ok((calls.into_step(full), thinking));
+                }
+                for delta in ai_wire::anthropic_deltas(&json) {
+                    forward_delta(app, request_id, &delta, &mut full, &mut thinking, &mut calls);
                 }
             }
         }
     }
-    Ok((full, thinking))
+    Ok((calls.into_step(full), thinking))
 }
 
 /// --- Ollama（本地，无需密钥） ---
 async fn run_ollama(
     app: &AppHandle,
     request_id: &str,
-    req: &ChatRequest,
+    req: &StepRequest,
     cancel: Arc<AtomicBool>,
-) -> Result<(String, String), String> {
+) -> Result<(ai_wire::StepResult, String), String> {
     let base = req
         .base_url
         .as_ref()
@@ -973,17 +967,7 @@ async fn run_ollama(
         .unwrap_or_else(|| "http://localhost:11434".to_string());
     let url = format!("{base}/api/chat");
 
-    let messages_json: Vec<Value> = req
-        .messages
-        .iter()
-        .map(|m| serde_json::json!({"role": m.role, "content": m.content}))
-        .collect();
-
-    let body = serde_json::json!({
-        "model": req.model,
-        "stream": true,
-        "messages": messages_json,
-    });
+    let body = ai_wire::openai_body(&req.model, &req.turns, &req.tools, req.system.as_deref());
 
     let client = http_client()?;
     let resp = client
@@ -1001,6 +985,7 @@ async fn run_ollama(
 
     let mut full = String::new();
     let mut thinking = String::new();
+    let mut calls = ai_wire::CallAccumulator::default();
     let mut buf = String::new();
     let mut pending: Vec<u8> = Vec::new();
     let mut stream = resp.bytes_stream();
@@ -1022,32 +1007,15 @@ async fn run_ollama(
                 Ok(v) => v,
                 Err(_) => continue,
             };
-            if let Some(r) = json
-                .get("message")
-                .and_then(|m| m.get("reasoning_content"))
-                .and_then(|s| s.as_str())
-            {
-                if !r.is_empty() {
-                    thinking.push_str(r);
-                    emit_thinking(app, request_id, r);
-                }
-            }
-            if let Some(content) = json
-                .get("message")
-                .and_then(|m| m.get("content"))
-                .and_then(|s| s.as_str())
-            {
-                if !content.is_empty() {
-                    full.push_str(content);
-                    emit_chunk(app, request_id, content);
-                }
+            for delta in ai_wire::ollama_deltas(&json) {
+                forward_delta(app, request_id, &delta, &mut full, &mut thinking, &mut calls);
             }
             if json.get("done").and_then(|d| d.as_bool()).unwrap_or(false) {
-                return Ok((full, thinking));
+                return Ok((calls.into_step(full), thinking));
             }
         }
     }
-    Ok((full, thinking))
+    Ok((calls.into_step(full), thinking))
 }
 
 #[cfg(test)]

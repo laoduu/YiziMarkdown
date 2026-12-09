@@ -15,6 +15,8 @@ use std::os::windows::process::CommandExt;
 // AI 聊天（v0.2.0）：密钥存储 + 流式代理
 mod ai_keystore;
 mod ai_proxy;
+/// v0.5.0：一次 agent 步骤的线格式（纯函数，可单测，不碰网络）。
+mod ai_wire;
 
 // 导出 DOCX / PDF
 mod docx_export;
@@ -41,7 +43,7 @@ use theme_layer::{
     rename_theme, resolve_theme_update,
 };
 
-use ai_proxy::{ai_cancel, ai_chat, ai_clear_key, ai_has_key, ai_list_models, ai_set_key, ai_verify_key};
+use ai_proxy::{ai_cancel, ai_clear_key, ai_has_key, ai_list_models, ai_set_key, ai_step, ai_verify_key};
 use remote_cache::{ensure_remote_assets_readme, webdav_cache_lookup, webdav_open, webdav_save, webdav_sync_cache};
 use webdav::{
     webdav_clear_credentials, webdav_delete, webdav_get_username, webdav_has_credentials,
@@ -2660,7 +2662,7 @@ fn main() {
             ai_clear_key,
             ai_verify_key,
             ai_list_models,
-            ai_chat,
+            ai_step,
             ai_cancel,
             // WebDAV 云端存储（v0.3.0）
             webdav_set_credentials,

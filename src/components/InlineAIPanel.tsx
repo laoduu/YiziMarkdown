@@ -14,7 +14,7 @@ import { useI18n } from '../i18n'
 import { useSettingsStore } from '../stores/settingsStore'
 import { providerById } from '../lib/ai-providers'
 import { writeClipboardText } from '../lib/clipboard'
-import { startAIStream, type AIStreamHandle } from '../lib/aiStream'
+import { runTextCompletion, splitMessages, type AIStepHandle } from '../lib/aiStream'
 import {
   MAX_CONTEXT_CHARS,
   MAX_SELECTION_CHARS,
@@ -155,7 +155,7 @@ export default function InlineAIPanel({
 
   const panelRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
-  const streamRef = useRef<AIStreamHandle | null>(null)
+  const streamRef = useRef<AIStepHandle | null>(null)
   const resultRef = useRef('')
   const busyRef = useRef(false)
   const autoRanRef = useRef(false)
@@ -411,13 +411,15 @@ export default function InlineAIPanel({
     resultRef.current = ''
 
     streamRef.current?.dispose()
-    const handle = await startAIStream(
+    const { system, turns } = splitMessages(messages)
+    const handle = await runTextCompletion(
       {
         provider: aiProvider,
         apiFormat: provider?.id === 'custom' ? aiApiFormat : provider?.apiFormat,
         model: aiModel || provider?.defaultModel || '',
         baseUrl: aiBaseUrl || provider?.defaultBaseUrl || null,
-        messages,
+        turns,
+        system,
       },
       {
         onChunk: (chunk) => {

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { Bot, Send, Square, Trash2, Copy, Check, FileDown, FilePlus2, X, Sparkles, Zap, Settings } from 'lucide-react'
 import { useSettingsStore } from '../stores/settingsStore'
 import { providerById } from '../lib/ai-providers'
@@ -10,6 +9,7 @@ import { SKILLS_CHANGED_EVENT } from '../lib/skillsAdmin'
 import { capsuleLabel } from '../lib/capsuleLabel'
 import SkillIcon from './SkillIcon'
 import { useI18n } from '../i18n'
+import { runTextCompletion, splitMessages, type AIStepHandle } from '../lib/aiStream'
 
 interface ChatMessage {
   role: 'user' | 'assistant'
@@ -30,15 +30,6 @@ interface AIChatPanelProps {
   onManageSkills: () => void
 }
 
-const EVT_CHUNK = 'yizi://ai-chunk'
-const EVT_THINKING = 'yizi://ai-thinking'
-const EVT_DONE = 'yizi://ai-done'
-const EVT_ERROR = 'yizi://ai-error'
-
-interface ChunkPayload { request_id: string; chunk: string }
-interface DonePayload { request_id: string; full_text: string; full_thinking?: string }
-interface ErrorPayload { request_id: string; error: string }
-
 export default function AIChatPanel({ open, onClose, docContent, docName, onInsert, onNewDoc, onManageSkills }: AIChatPanelProps) {
   const { t } = useI18n()
   const { aiProvider, aiModel, aiBaseUrl, aiApiFormat, aiSystemPrompt, aiDocLimit, aiContextTurns, aiChatWidth, aiPendingAction, updateSettings } = useSettingsStore()
@@ -51,6 +42,8 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null)
   const [fromSelection, setFromSelection] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
+  /** 当前这条流：取消与卸载时用它释放监听。 */
+  const streamHandleRef = useRef<AIStepHandle | null>(null)
 
   // 拖拽调节宽度
   const [isDragging, setIsDragging] = useState(false)
@@ -305,12 +298,17 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
     updateSettings({ aiPendingAction: null })
   }, [aiPendingAction, open, skills])
 
-  // 关闭面板时取消进行中的流
+  // 关闭面板时取消进行中的流，并释放它的监听
   useEffect(() => {
     if (!open && streamingId) {
       invokeTauriOrThrow('ai_cancel', { requestId: streamingId }).catch(() => {})
+      streamHandleRef.current?.dispose()
+      streamHandleRef.current = null
     }
   }, [open]) // eslint-disable-line
+
+  // 卸载时释放监听，避免事件与计时器常驻
+  useEffect(() => () => streamHandleRef.current?.dispose(), [])
 
   // 自动滚动到底部（等待 DOM 渲染完成后再滚，确保内容高度已更新）
   useEffect(() => {
@@ -502,110 +500,82 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
     // 5. 当前用户消息：始终在最后
     messagesPayload.push({ role: 'user', content: userContent })
 
-    // 先注册事件监听，再发起请求，避免快速失败时事件丢失
-    // 注意：ai_chat 命令立即返回 request_id，流式事件随后异步到达，
-    // 监听器必须在 done/error 到达后才注销，不能在 invoke 返回时注销。
-    const unlisteners: UnlistenFn[] = []
-    let done = false
-    const unlistenAll = () => {
-      unlisteners.forEach((u) => { try { u() } catch {} })
-    }
+    // 每次请求只留一个流：上一轮如果还在（用户连点），先放掉它的监听。
+    streamHandleRef.current?.dispose()
     const finish = (setFn: (prev: ChatMessage[]) => ChatMessage[]) => {
-      done = true
       setMessages(setFn)
       setStreamingId(null)
-      unlistenAll()
+      streamHandleRef.current = null
     }
-    try {
-      unlisteners.push(await listen<ChunkPayload>(EVT_CHUNK, (e) => {
-        if (e.payload.request_id !== requestId) return
-        setMessages((prev) => {
-          const last = prev[prev.length - 1]
-          if (!last || last.role !== 'assistant') return prev
-          const updated = [...prev]
-          updated[updated.length - 1] = { role: 'assistant', content: last.content + e.payload.chunk }
-          return updated
-        })
-      }))
-      unlisteners.push(await listen<ChunkPayload>(EVT_THINKING, (e) => {
-        if (e.payload.request_id !== requestId) return
-        setMessages((prev) => {
-          const last = prev[prev.length - 1]
-          if (!last || last.role !== 'assistant') return prev
-          const updated = [...prev]
-          updated[updated.length - 1] = {
-            role: 'assistant',
-            content: last.content,
-            thinking: (last.thinking || '') + e.payload.chunk,
-          }
-          return updated
-        })
-      }))
-      unlisteners.push(await listen<DonePayload>(EVT_DONE, (e) => {
-        if (e.payload.request_id !== requestId) return
-        // 始终以后端累积的完整文本为准，自愈个别 chunk 丢失导致的截断
-        finish((prev) => {
-          const updated = [...prev]
-          const last = updated[updated.length - 1]
-          if (last && last.role === 'assistant') {
+
+    // 一次 agent 步骤：事件监听、超时兜底与取消都在 lib/aiStream 里统一处理。
+    const { system, turns } = splitMessages(messagesPayload)
+    const handle = await runTextCompletion(
+      {
+        provider: aiProvider,
+        apiFormat: provider?.id === 'custom' ? aiApiFormat : provider?.apiFormat,
+        model: aiModel || provider?.defaultModel || '',
+        baseUrl: aiBaseUrl || provider?.defaultBaseUrl || null,
+        turns,
+        system,
+      },
+      {
+        onChunk: (chunk) => {
+          setMessages((prev) => {
+            const last = prev[prev.length - 1]
+            if (!last || last.role !== 'assistant') return prev
+            const updated = [...prev]
+            updated[updated.length - 1] = { role: 'assistant', content: last.content + chunk }
+            return updated
+          })
+        },
+        onThinking: (chunk) => {
+          setMessages((prev) => {
+            const last = prev[prev.length - 1]
+            if (!last || last.role !== 'assistant') return prev
+            const updated = [...prev]
             updated[updated.length - 1] = {
               role: 'assistant',
-              content: e.payload.full_text,
-              thinking: e.payload.full_thinking || undefined,
+              content: last.content,
+              thinking: (last.thinking || '') + chunk,
             }
-          }
-          return updated
-        })
-      }))
-      unlisteners.push(await listen<ErrorPayload>(EVT_ERROR, (e) => {
-        if (e.payload.request_id !== requestId) return
-        const errText = e.payload.error
-        finish((prev) => {
-          const updated = [...prev]
-          updated[updated.length - 1] = {
-            role: 'assistant',
-            content: errText === 'cancelled' ? '' : t('ai.error', { msg: errText }),
-            error: errText !== 'cancelled',
-          }
-          return updated
-        })
-      }))
-
-      await invokeTauriOrThrow('ai_chat', {
-        request: {
-          provider: aiProvider,
-          api_format: provider?.id === 'custom' ? aiApiFormat : provider?.apiFormat,
-          model: aiModel || provider?.defaultModel || '',
-          base_url: aiBaseUrl || provider?.defaultBaseUrl || null,
-          request_id: requestId,
-          messages: messagesPayload,
+            return updated
+          })
         },
-      })
-    } catch (e) {
-      finish((prev) => {
-        const updated = [...prev]
-        updated[updated.length - 1] = {
-          role: 'assistant',
-          content: t('ai.error', { msg: e instanceof Error ? e.message : String(e) }),
-          error: true,
-        }
-        return updated
-      })
-    } finally {
-      // 兜底：与后端 180s HTTP 总超时对齐（200s > 180s），流必然以 done/error 结束并触发 finish。
-      // 正常路径由 finish 提前完成；此处仅防事件系统异常导致的监听器泄漏，不截断正常长流。
-      setTimeout(() => {
-        if (!done) {
-          done = true
-          setStreamingId((cur) => (cur === requestId ? null : cur))
-          unlistenAll()
-        }
-      }, 200000)
-    }
+        onDone: (fullText) => {
+          // 始终以后端累积的完整文本为准，自愈个别 chunk 丢失导致的截断
+          finish((prev) => {
+            const updated = [...prev]
+            const last = updated[updated.length - 1]
+            if (last && last.role === 'assistant') {
+              updated[updated.length - 1] = {
+                role: 'assistant',
+                content: fullText,
+                thinking: last.thinking,
+              }
+            }
+            return updated
+          })
+        },
+        onError: (message) => {
+          finish((prev) => {
+            const updated = [...prev]
+            updated[updated.length - 1] = {
+              role: 'assistant',
+              content: message === 'cancelled' ? '' : t('ai.error', { msg: message }),
+              error: message !== 'cancelled',
+            }
+            return updated
+          })
+        },
+      },
+    )
+    streamHandleRef.current = handle
   }
 
   const handleStop = () => {
-    if (streamingId) invokeTauriOrThrow('ai_cancel', { requestId: streamingId }).catch(() => {})
+    streamHandleRef.current?.cancel()
+    streamHandleRef.current = null
   }
 
   const handleCopy = async (content: string) => {

@@ -1,56 +1,104 @@
 /**
- * AI 流式请求的共用封装。
+ * AI 流式请求的公用封装（v0.5.0：走 `ai_step`）。
  *
- * 后端 `ai_chat` 立即返回，正文通过 Tauri 事件推送：
- *   yizi://ai-chunk / ai-thinking / ai-done / ai-error
+ * 一次调用 = 一个模型步骤：要么给出最终文本（`done`），要么给出若干工具调用
+ * （`toolCalls`）。事件由 Rust 侧通过 Tauri 事件推送：
+ *   yizi://ai-chunk / ai-thinking / ai-tool-start / ai-tool-args /
+ *   ai-step-done / ai-error
  *
- * 约定：监听器必须在 done/error 之后才注销 —— 不能在 invoke 返回时注销，
- * 否则流式事件会丢。这里把「先注册、后调用、按 request_id 过滤、结束清理」
- * 封装成一次调用，供文档内 AI 复用（右侧助手仍走自己的实现）。
+ * 约束：事件监听必须在 done/error 之前注册 —— 所以在 invoke 之前注册，
+ * 并靠 request_id 过滤。封装成一次调用，内联 AI 与聊天面板共用。
  */
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { invokeTauriOrThrow } from './tauri'
+import type { AgentStepResult, AIAgentTurn, AIToolSpec } from './aiTurns'
+
+export type { AgentStepResult, AIAgentTurn, AIToolSpec }
+export { splitMessages } from './aiTurns'
 
 const EVT_CHUNK = 'yizi://ai-chunk'
 const EVT_THINKING = 'yizi://ai-thinking'
-const EVT_DONE = 'yizi://ai-done'
+const EVT_TOOL_START = 'yizi://ai-tool-start'
+const EVT_TOOL_ARGS = 'yizi://ai-tool-args'
+const EVT_STEP_DONE = 'yizi://ai-step-done'
 const EVT_ERROR = 'yizi://ai-error'
 
-/** 与后端 180s HTTP 总超时对齐的兜底（正常路径不会走到） */
+/** 略高于 180s HTTP 总超时的兜底，防止事件异常时永远挂起 */
 const STREAM_TIMEOUT_MS = 200000
 
-interface ChunkPayload { request_id: string; chunk: string }
-interface DonePayload { request_id: string; full_text: string; full_thinking?: string }
-interface ErrorPayload { request_id: string; error: string }
+interface ChunkPayload {
+  request_id: string
+  chunk: string
+}
 
-export interface AIStreamRequest {
+interface ToolStartPayload {
+  request_id: string
+  index: number
+  call_id?: string
+  name?: string
+}
+
+interface ToolArgsPayload {
+  request_id: string
+  index: number
+  delta: string
+}
+
+interface StepDonePayload {
+  request_id: string
+  step: AgentStepResult
+  full_thinking?: string
+}
+
+interface ErrorPayload {
+  request_id: string
+  error: string
+}
+
+/** 一次 agent 步骤的请求。 */
+export interface AIStepRequest {
   provider: string
   apiFormat?: string | null
   model: string
   baseUrl?: string | null
-  messages: Array<{ role: string; content: string }>
+  turns: AIAgentTurn[]
+  tools?: AIToolSpec[]
+  system?: string | null
 }
 
-export interface AIStreamCallbacks {
+/** 工具调用参数的一段原文，按调用在本次步骤中的 index 归并。 */
+export interface ToolCallDraft {
+  index: number
+  callId: string
+  name: string
+  arguments: string
+}
+
+export interface AIStepCallbacks {
   onChunk: (text: string) => void
   onThinking?: (text: string) => void
-  onDone: (fullText: string) => void
+  /** 一个工具调用开始。参数随后以 `onToolArgs` 增量到达。 */
+  onToolStart?: (draft: ToolCallDraft) => void
+  /** 某个工具调用的参数又到了一段。 */
+  onToolArgs?: (index: number, delta: string) => void
+  /** 整步结束：有 `done` 或 `toolCalls` 两种。 */
+  onStep: (step: AgentStepResult, fullThinking: string) => void
   onError: (message: string) => void
 }
 
-export interface AIStreamHandle {
+export interface AIStepHandle {
   requestId: string
-  /** 请求用户取消（后端会回一个 error: cancelled 事件） */
+  /** 请求被用户取消：后端回一条 error: cancelled 事件。 */
   cancel: () => void
-  /** 立即释放监听器（组件卸载时用） */
+  /** 立刻释放监听与计时器（卸载时用）。 */
   dispose: () => void
 }
 
-export async function startAIStream(
-  req: AIStreamRequest,
-  callbacks: AIStreamCallbacks,
-): Promise<AIStreamHandle> {
-  const requestId = `inline-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+export async function startAIStep(
+  req: AIStepRequest,
+  callbacks: AIStepCallbacks,
+): Promise<AIStepHandle> {
+  const requestId = `step-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
   const unlisteners: UnlistenFn[] = []
   let finished = false
   let timer: ReturnType<typeof setTimeout> | null = null
@@ -67,6 +115,9 @@ export async function startAIStream(
     fn()
   }
 
+  /** 正在拼装的工具调用，按本次步骤内的 index 归并。 */
+  const drafts = new Map<number, ToolCallDraft>()
+
   const register = async () => {
     unlisteners.push(await listen<ChunkPayload>(EVT_CHUNK, (e) => {
       if (e.payload.request_id !== requestId) return
@@ -76,9 +127,34 @@ export async function startAIStream(
       if (e.payload.request_id !== requestId || !callbacks.onThinking) return
       callbacks.onThinking(e.payload.chunk)
     }))
-    unlisteners.push(await listen<DonePayload>(EVT_DONE, (e) => {
+    unlisteners.push(await listen<ToolStartPayload>(EVT_TOOL_START, (e) => {
       if (e.payload.request_id !== requestId) return
-      settle(() => callbacks.onDone(e.payload.full_text))
+      const draft = drafts.get(e.payload.index) ?? {
+        index: e.payload.index,
+        callId: '',
+        name: '',
+        arguments: '',
+      }
+      if (e.payload.call_id) draft.callId = e.payload.call_id
+      if (e.payload.name) draft.name = e.payload.name
+      drafts.set(e.payload.index, draft)
+      callbacks.onToolStart?.({ ...draft })
+    }))
+    unlisteners.push(await listen<ToolArgsPayload>(EVT_TOOL_ARGS, (e) => {
+      if (e.payload.request_id !== requestId) return
+      const draft = drafts.get(e.payload.index) ?? {
+        index: e.payload.index,
+        callId: '',
+        name: '',
+        arguments: '',
+      }
+      draft.arguments += e.payload.delta
+      drafts.set(e.payload.index, draft)
+      callbacks.onToolArgs?.(e.payload.index, e.payload.delta)
+    }))
+    unlisteners.push(await listen<StepDonePayload>(EVT_STEP_DONE, (e) => {
+      if (e.payload.request_id !== requestId) return
+      settle(() => callbacks.onStep(e.payload.step, e.payload.full_thinking ?? ''))
     }))
     unlisteners.push(await listen<ErrorPayload>(EVT_ERROR, (e) => {
       if (e.payload.request_id !== requestId) return
@@ -86,7 +162,7 @@ export async function startAIStream(
     }))
   }
 
-  const handle: AIStreamHandle = {
+  const handle: AIStepHandle = {
     requestId,
     cancel: () => {
       invokeTauriOrThrow('ai_cancel', { requestId }).catch(() => {})
@@ -101,20 +177,22 @@ export async function startAIStream(
     return handle
   }
 
-  // 事件系统异常时的兜底：后端超时后不再有事件，避免监听器常驻
+  // 事件系统异常时的兜底，防止超时后监听与计时器常驻
   timer = setTimeout(() => {
     settle(() => callbacks.onError('timeout'))
   }, STREAM_TIMEOUT_MS)
 
   try {
-    await invokeTauriOrThrow('ai_chat', {
+    await invokeTauriOrThrow('ai_step', {
       request: {
         provider: req.provider,
-        api_format: req.apiFormat,
+        api_format: req.apiFormat ?? null,
         model: req.model,
         base_url: req.baseUrl ?? null,
         request_id: requestId,
-        messages: req.messages,
+        turns: req.turns,
+        tools: req.tools ?? [],
+        system: req.system ?? null,
       },
     })
   } catch (e) {
@@ -123,3 +201,39 @@ export async function startAIStream(
 
   return handle
 }
+
+/** 一次只要最终文本的补全：`turns` 进，文本出。
+ *
+ *  内联 AI（选区改写、生成）用它 —— 工具传空数组，与改造前的
+ *  `ai_chat` 行为一致。 */
+export async function runTextCompletion(
+  req: Omit<AIStepRequest, 'tools'>,
+  callbacks: {
+    onChunk?: (text: string) => void
+    onThinking?: (text: string) => void
+    onDone: (fullText: string) => void
+    onError: (message: string) => void
+  },
+): Promise<AIStepHandle> {
+  let text = ''
+  return startAIStep(
+    { ...req, tools: [] },
+    {
+      onChunk: (chunk) => {
+        text += chunk
+        callbacks.onChunk?.(chunk)
+      },
+      onThinking: callbacks.onThinking,
+      onStep: (step) => {
+        // 没有工具时后端只会给 done；拿到工具调用说明不该发生，
+        // 但也不能吞掉已经流出来的文本。
+        callbacks.onDone(step.kind === 'done' ? step.text : text)
+      },
+      onError: callbacks.onError,
+    },
+  )
+}
+
+/** 旧式的 system/user/assistant 消息数组拆成 `ai_step` 要的
+ *  `system` + `turns` —— 实现与测试在 `aiTurns.ts`（不引 Tauri，
+ *  可被 `node --test` 直接跑）。 */
