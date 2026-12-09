@@ -774,6 +774,8 @@ export const fr = {
     modeEdit: 'Édition',
     modeAskHint: 'L\'IA lit le document et répond, sans proposer de modifications',
     modeEditHint: 'L\'IA propose des modifications que vous acceptez ou refusez',
+    stepProgress: 'Étape {index}/{max}',
+    retrying: 'Une modification n’a pas été appliquée — nouvel essai',
   },
   dialog: {
     insertLink: 'Insérer un lien',

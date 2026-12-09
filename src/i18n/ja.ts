@@ -774,6 +774,8 @@ export const ja = {
     modeEdit: '編集',
     modeAskHint: 'AI は文書を読んで回答できますが、変更は提案しません',
     modeEditHint: 'AI が変更を提案し、あなたが承認・却下します',
+    stepProgress: 'ステップ {index}/{max}',
+    retrying: '変更を適用できず、やり直しています',
   },
   dialog: {
     insertLink: 'リンクを挿入',

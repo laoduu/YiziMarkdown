@@ -792,6 +792,8 @@ export const zh = {
     modeEdit: '修改',
     modeAskHint: 'AI 可以阅读文档并回答，但不会提议改动',
     modeEditHint: 'AI 可以提议改动，由你决定接受或拒绝',
+    stepProgress: '第 {index}/{max} 步',
+    retrying: '一次修改没通过检查，正在重试',
   },
   dialog: {
     insertLink: '插入链接',

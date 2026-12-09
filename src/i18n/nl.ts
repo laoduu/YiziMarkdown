@@ -774,6 +774,8 @@ export const nl = {
     modeEdit: 'Bewerken',
     modeAskHint: 'De AI leest het document en antwoordt, maar stelt geen wijzigingen voor',
     modeEditHint: 'De AI stelt wijzigingen voor die je accepteert of afwijst',
+    stepProgress: 'Stap {index}/{max}',
+    retrying: 'Een wijziging paste niet — opnieuw proberen',
   },
   dialog: {
     insertLink: 'Link invoegen',

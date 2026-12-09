@@ -66,6 +66,10 @@ export type ChatEvent =
   | { type: 'thinking'; text: string }
   /** 模型开始调某个工具 —— 界面上显示「正在查阅」。 */
   | { type: 'toolStart'; name: string }
+  /** 走到第几步了（一共几步）。界面据此说「还在跑，第 2 步」。 */
+  | { type: 'step'; index: number; max: number }
+  /** 某个工具被拒绝了：界面把原因说出来，别让人以为卡住。 */
+  | { type: 'refused'; text: string }
   /** 正在写的那次工具调用又长了一些：给界面一个进度，别让人觉得卡住。 */
   | { type: 'toolProgress'; name: string; characters: number }
   /** 工具跑完了。 */
@@ -85,6 +89,10 @@ export interface ChatHandle {
   dispose: () => void
 }
 
+/** 一次请求最多跑多久。12 步 × 单步 200 秒的上限加起来是 40 分钟，
+ *  那对用户来说就是「卡死」。到这里就收尾并说清楚。 */
+const REQUEST_DEADLINE_MS = 10 * 60_000
+
 /** 跑一次。`onEvent` 会被调很多次；返回的句柄用来取消。 */
 export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => void): ChatHandle {
   const env = newToolEnv(request.document, MODES[request.mode].canEdit)
@@ -99,11 +107,21 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
   /** 当前这一步的流：取消时要把它也放掉，否则监听与计时器会留到超时。 */
   let inflight: AIStepHandle | null = null
 
+  /** 整体时限：清掉它的地方只有 settle。 */
+  const deadline = setTimeout(() => {
+    if (settled) return
+    cancelled = true
+    inflight?.dispose()
+    inflight = null
+    settle({ type: 'error', message: 'timeout' })
+  }, REQUEST_DEADLINE_MS)
+
   /** 报一次收尾，且只报一次。 */
   const settle = (event: Extract<ChatEvent, { type: 'done' | 'error' }>) => {
     if (settled) return
     settled = true
     inflight = null
+    clearTimeout(deadline)
     onEvent(event)
   }
 
@@ -120,14 +138,22 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
   // 历史超预算时丢掉最早的几条：模型看不到那部分了，告诉界面一声。
   if (fitted.dropped > 0) onEvent({ type: 'forgot', dropped: fitted.dropped })
 
+  const MAX_STEPS = 12
+  /** 走到第几步了：界面用它告诉用户「还在跑，第 2 步」。 */
+  let stepIndex = 0
+
   const loop = runAgentLoop({
     history: [...fitted.history],
     userTurn: { kind: 'user', text: request.message },
-    maxSteps: 12,
-    step: (turns) =>
-      oneStep(request, system, turns, env.canEdit, onEvent, () => cancelled, (handle) => {
+    maxSteps: MAX_STEPS,
+    step: (turns) => {
+      stepIndex++
+      onEvent({ type: 'step', index: stepIndex, max: MAX_STEPS })
+      return oneStep(request, system, turns, env.canEdit, onEvent, () => cancelled, (handle) => {
         inflight = handle
-      }),    executeTool: async (call) => {
+      })
+    },
+    executeTool: async (call) => {
       const before = env.proposals.length
       const output = executeTool(env, call)
       onEvent({
@@ -136,6 +162,8 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
         text: output.text,
         refused: output.refused === true,
       })
+      // 被拒绝时把原因说给用户听：否则他看到的是「跑了很久、什么也没有」。
+      if (output.refused === true) onEvent({ type: 'refused', text: output.text })
       // 这次调用新产出的提议：定位到文档里，交给界面画卡片。
       if (env.proposals.length > before) {
         const fresh = env.proposals.slice(before)

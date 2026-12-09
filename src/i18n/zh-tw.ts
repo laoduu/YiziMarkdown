@@ -790,6 +790,8 @@ export const zhTW = {
     modeEdit: '修改',
     modeAskHint: 'AI 可以閱讀文件並回答，但不會提議改動',
     modeEditHint: 'AI 可以提議改動，由你決定接受或拒絕',
+    stepProgress: '第 {index}/{max} 步',
+    retrying: '一次修改沒通過檢查，正在重試',
   },
   dialog: {
     insertLink: '插入連結',

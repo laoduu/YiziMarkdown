@@ -774,6 +774,8 @@ export const tr = {
     modeEdit: 'Düzenle',
     modeAskHint: 'AI belgeyi okuyup yanıtlar, ancak değişiklik önermez',
     modeEditHint: 'AI değişiklik önerir, sen kabul eder veya reddedersin',
+    stepProgress: 'Adım {index}/{max}',
+    retrying: 'Bir değişiklik uygulanamadı — yeniden deniyorum',
   },
   dialog: {
     insertLink: 'Bağlantı ekle',

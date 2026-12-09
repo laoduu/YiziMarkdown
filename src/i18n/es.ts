@@ -774,6 +774,8 @@ export const es = {
     modeEdit: 'Edición',
     modeAskHint: 'La IA lee el documento y responde, pero no propone cambios',
     modeEditHint: 'La IA propone cambios que tú aceptas o rechazas',
+    stepProgress: 'Paso {index}/{max}',
+    retrying: 'Un cambio no se pudo aplicar — reintentando',
   },
   cloud: {
     loading: 'Cargando…',

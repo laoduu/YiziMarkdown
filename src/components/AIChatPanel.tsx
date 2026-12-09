@@ -52,6 +52,8 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
   const [fromSelection, setFromSelection] = useState(false)
   /** 模型正在用哪个工具：显示为一行提示，用完就清掉。 */
   const [toolNote, setToolNote] = useState<string | null>(null)
+  /** 走到第几步了：多步请求时和工具提示并排显示。 */
+  const [stepNote, setStepNote] = useState<string | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   /** 当前这条流：取消与卸载时用它释放监听。 */
   const streamHandleRef = useRef<{ cancel: () => void; dispose: () => void } | null>(null)
@@ -476,6 +478,8 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
     const finish = (setFn: (prev: ChatMessage[]) => ChatMessage[]) => {
       setMessages(setFn)
       setStreamingId(null)
+      setToolNote(null)
+      setStepNote(null)
       streamHandleRef.current = null
     }
 
@@ -560,6 +564,14 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
             break
           case 'toolStart':
             setToolNote(toolLabel(event.name))
+            break
+          case 'step':
+            // 多步请求：第二歩起显示「第 2/3 步」，让人知道它还在走。
+            setStepNote(event.index > 1 ? t('ai.stepProgress', { index: String(event.index), max: String(event.max) }) : null)
+            break
+          case 'refused':
+            // 一次修改没通过校验，模型正在改：说出来，别让人以为卡住。
+            setToolNote(t('ai.retrying'))
             break
           case 'toolProgress':
             // 长编辑时给个真实进度：只写「准备修改…」会让人觉得卡住了。
@@ -650,10 +662,12 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
         {messages.map((m, i) => (
           <div key={i} className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'}`}>
             {/* 模型正在用哪个工具：一行提示，用完就消失。 */}
-            {m.role === 'assistant' && toolNote && i === messages.length - 1 && (
+            {m.role === 'assistant' && (toolNote || stepNote) && i === messages.length - 1 && (
               <div className="mb-1.5 flex max-w-[85%] items-center gap-1.5 rounded-lg border border-[var(--editor-border)] bg-[var(--editor-surface)] px-3 py-1 text-[0.6875rem] text-[var(--sidebar-text)]">
-                <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--editor-accent)]" />
-                {toolNote}
+                <span className="inline-block h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-[var(--editor-accent)]" />
+                <span>
+                  {[stepNote, toolNote].filter(Boolean).join(' · ')}
+                </span>
               </div>
             )}
             {/* 思考内容：有思考内容时显示；流式传输中无正文内容时也显示（思考阶段） */}

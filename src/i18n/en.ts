@@ -792,6 +792,8 @@ export const en = {
     modeEdit: 'Edit',
     modeAskHint: 'The AI can read the document and answer, but cannot propose changes',
     modeEditHint: 'The AI can propose changes for you to accept or reject',
+    stepProgress: 'Step {index}/{max}',
+    retrying: 'A change didn’t apply — retrying',
   },
   dialog: {
     insertLink: 'Insert Link',

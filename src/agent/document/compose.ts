@@ -24,7 +24,10 @@ export interface Op {
   text: string
 }
 
-/** 拒绝的原因，直接给模型看。 */
+/** 拒绝的原因，直接给模型看。
+ *
+ *  不放「Not applied:」前缀 —— 那是调用方（工具层）加的，
+ *  这里再加一次会出现「Not applied: Not applied: …」。 */
 export class ComposeError extends Error {}
 
 /** 把操作应用到单位上，产出差异。
@@ -38,13 +41,13 @@ export function compose(units: readonly string[], ops: readonly Op[]): Hunk[] {
   for (const [index, op] of sorted.entries()) {
     if (op.from < 0 || op.to > units.length || op.from > op.to) {
       throw new ComposeError(
-        `Not applied: the operation names units ${op.from}..${op.to}, but the passage has ${units.length}.`,
+        `the operation names units ${op.from}..${op.to}, but the passage has ${units.length}.`,
       )
     }
     const next = sorted[index + 1]
     if (next && next.from < op.to) {
       throw new ComposeError(
-        'Not applied: two items name the same sentence. Give each sentence once, with its whole new text.',
+        'two items name the same sentence. Give each sentence once, with its whole new text.',
       )
     }
   }

@@ -774,6 +774,8 @@ export const sv = {
     modeEdit: 'Redigera',
     modeAskHint: 'AI:n läser dokumentet och svarar, men föreslår inga ändringar',
     modeEditHint: 'AI:n föreslår ändringar som du godkänner eller avvisar',
+    stepProgress: 'Steg {index}/{max}',
+    retrying: 'En ändring gick inte att tillämpa — försöker igen',
   },
   dialog: {
     insertLink: 'Infoga länk',

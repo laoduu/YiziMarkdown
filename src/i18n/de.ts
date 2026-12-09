@@ -774,6 +774,8 @@ export const de = {
     modeEdit: 'Bearbeiten',
     modeAskHint: 'Die KI liest das Dokument und antwortet, schlägt aber keine Änderungen vor',
     modeEditHint: 'Die KI schlägt Änderungen vor, die du annimmst oder ablehnst',
+    stepProgress: 'Schritt {index}/{max}',
+    retrying: 'Eine Änderung passte nicht — neuer Versuch',
   },
   dialog: {
     insertLink: 'Link einfügen',

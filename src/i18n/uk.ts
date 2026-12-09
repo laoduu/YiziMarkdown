@@ -774,6 +774,8 @@ export const uk = {
     modeEdit: 'Редагування',
     modeAskHint: 'AI читає документ і відповідає, але не пропонує змін',
     modeEditHint: 'AI пропонує зміни, які ви приймаєте або відхиляєте',
+    stepProgress: 'Крок {index}/{max}',
+    retrying: 'Зміну не вдалося застосувати — повторюю',
   },
   dialog: {
     insertLink: 'Вставити посилання',

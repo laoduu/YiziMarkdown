@@ -774,6 +774,8 @@ export const pl = {
     modeEdit: 'Edycja',
     modeAskHint: 'AI czyta dokument i odpowiada, ale nie proponuje zmian',
     modeEditHint: 'AI proponuje zmiany, które akceptujesz lub odrzucasz',
+    stepProgress: 'Krok {index}/{max}',
+    retrying: 'Zmiana nie została zastosowana — ponawiam',
   },
   dialog: {
     insertLink: 'Wstaw link',

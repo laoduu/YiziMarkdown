@@ -570,6 +570,90 @@
 - `npm test`：1072 条全过。
 - `npx tsc --noEmit` / `check-i18n --strict` / `npm run build`：全部通过。
 
+### 「按钮不动、没卡片」的真相与可见性修复（2026-12-09）
+
+**用户报告**
+- 发了修改文档的请求，思考完了，「停止」按钮一直不变，正文里也没有卡片。
+
+**我第一反应是错的**
+- 我先猜是取消逻辑没报收尾（那确实修过），但日志里没有 Rust 错误，
+  说明请求根本没失败。
+
+**用一个实机脚本找到了真相**
+- 新写 `scripts/agent-live-chat.mjs`：真模型 + 真工具 + 真提议管线，
+  用 fetch 当传输层，不经过 Tauri。每一步、每个工具结果、每条提议都打出来。
+- 跑出来是这样（合计约 15 秒、三步）：
+
+```
+step → thinking×N → toolStart: propose_edit → toolProgress … → toolResult（被拒绝）
+     → step → thinking×N → toolStart → toolProgress → toolResult → proposal
+     → step → text… → done
+```
+
+- 被拒绝的原因是模型自己发了**两条 `sentences` 指向同一句**，
+  `compose` 拒绝，模型改成整块替换后重试成功。
+- 所以「按钮不动、没卡片」不是坏，是**正在重试**，而界面一个字都没说。
+
+**修复**
+- 新增两个事件：`step`（第几步/共几步）与 `refused`（一次工具被拒）。
+- 面板把两个并排显示：「第 2/12 步 · 一次修改没通过检查，正在重试」。
+- 第一次的步数不显示（单步请求不该冒出「第 1/12 步」）。
+- 加整体时限 10 分钟：12 步 × 单步 200 秒上限加起来是 40 分钟，
+  那对用户等于卡死。到点收尾并报 `timeout`。
+
+**顺带修掉一个真 bug**
+- 拒绝理由是 `Not applied: Not applied: two items name the same sentence.`
+  —— `ComposeError` 自带前缀，工具层又加了一遍。改成 `ComposeError`
+  只带裸原因，前缀统一在调用方加。
+
+**验证**
+- `node --test tests/agentRunChat.test.ts`：13 条通过（新增 2 条：
+  多步会报步数、拒绝理由不重复前缀）。
+- `npm test`：1074 条全过。
+- `npx tsc --noEmit` / `check-i18n --strict` / `npm run build`：全部通过。
+- 实机脚本复跑，事件序列与预期一致。
+
+### 用户报「点停止不动、没卡片」：真相与可见性（2026-12-09）
+
+**用户报告**
+- 发了一个修改文档的请求，思考完了，「停止」按钮一直不变，正文里也没有卡片。
+
+**我第一反应猜错了**
+- 我先怀疑是取消逻辑没报收尾（那个确实修过），但日志里没有 Rust 错误，
+  说明请求根本没失败。
+- 写了个实机脚本才看清：**请求正在重试**，而界面一个字都没说。
+
+**`scripts/agent-live-chat.mjs`：真模型 + 真工具 + 真提议管线**
+- 用 fetch 当传输层，不经过 Tauri，每一步、每个工具结果、每条提议都打出来。
+- 实测输出（约 15 秒、三步）：
+
+```
+step → thinking×N → toolStart: propose_edit → toolProgress … → toolResult（被拒绝）
+     → step → thinking×N → toolStart → toolProgress → toolResult → proposal
+     → step → text… → done
+```
+
+- 被拒的原因：模型在**一次** `propose_edit` 里发了两条 `sentences`
+  指向同一句 —— `compose` 拒绝，模型改成整块替换后重试成功。
+- 所以「按钮不动、没卡片」不是坏，是**正在重试**。
+
+**修复**
+- 新事件 `step`（第几步/共几步）与 `refused`（一次工具被拒）。
+- 面板并排显示：「第 2/12 步 · 一次修改没通过检查，正在重试」。
+  第一步不显示步数 —— 单步请求不该冒出「第 1/12 步」。
+- 加整体时限 10 分钟：12 步 × 单步 200 秒上限 = 40 分钟，那对用户等于卡死。
+
+**顺带修掉一个真 bug**
+- 拒绝理由是 `Not applied: Not applied: two items name the same sentence.`
+  —— `ComposeError` 自带前缀，工具层又加一遍。改成 `ComposeError`
+  只带裸原因，前缀统一在调用方加。
+
+**验证**
+- `node --test tests/agentRunChat.test.ts`：13 条（新增 2 条：多步报步数、
+  拒绝理由不重复前缀）。
+- `npm test`：1074 条全过；`tsc` / `check-i18n --strict` / `build` 全通过。
+- 实机脚本复跑，事件序列与预期一致。
+
 ## v0.4.7
 
 > **2026-12-06 发布**。用户向说明见 `docs/changelog/CHANGELOG-V0.4.7.md`。
