@@ -315,9 +315,10 @@ function oneStep(
       return
     }
     const specs = toolSpecs(canEdit)
-    // 计划步关掉思考（支持的厂商）：只选步骤，不需要长篇推理。
+    // 计划步只做计划：关掉思考（支持的厂商），也不带联网 —— 先看清要做
+    // 哪几件事，别在这一步就去搜资料。
     const extraBody = planningOnly
-      ? { ...(request.extraBody ?? {}), ...(noThinkingFor(request.provider) ?? {}) }
+      ? (noThinkingFor(request.provider) ?? undefined)
       : request.extraBody
     const payload: AIStepRequest = {
       provider: request.provider,
@@ -327,7 +328,7 @@ function oneStep(
       turns,
       tools: planningOnly ? specs.filter((spec) => spec.name === 'update_plan') : specs,
       system,
-      serverTools: request.serverTools,
+      serverTools: planningOnly ? [] : request.serverTools,
       extraBody,
     }
     const transport = request.transport ?? defaultTransport

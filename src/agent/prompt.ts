@@ -33,6 +33,7 @@ const PLAN_RULES = `Planning:
 - When the task needs more than one action (several sections, several sources, or reading before acting), start by calling update_plan with 3-6 concrete steps, one action each.
 - Do one step at a time: finish that step's reads, searches and edits, then call update_plan to mark it done and the next in progress. Don't dump the whole plan's work into one step.
 - A single passage edit, or one question you can answer from what you were shown, needs no plan.
+- For a fact check, verify one section or group of claims per step: read the passage, look up the specific claim (use the web search when it is available), record what you found, then move on. Never try to verify a whole article from memory in one step.
 - If a step turns out unnecessary or the request changes, update the plan again instead of silently skipping it.`
 
 /** 怎么说话。 */

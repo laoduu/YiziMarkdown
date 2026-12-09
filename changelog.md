@@ -955,9 +955,15 @@ edit 1 uses r3y1; edit 2 uses 7e94.2 etc. Not duplicates.
   - 新增 `buildPlanningPrompt`：只给一段文档提纲 + 「你的唯一任务是调用
     `update_plan`」，不塞全文、不塞完整工具规则。
   - 计划步的工具表只保留 `update_plan`，模型想顺手做事也没有工具。
+  - 计划步**也不带联网**：否则模型会先搜一轮资料再列计划，反而更慢。
   - 新增 `src/lib/providerBody.ts::noThinkingFor`：MiMo / DeepSeek 的计划步
     请求带 `thinking: { type: "disabled" }`；执行步恢复默认。真机上这一步
     从几十个思考片段变成**没有思考片段**，计划几乎立刻出现。
+- **`needsPlan` 补上「通篇核查」**：范围词（文章 / 全文 / 整篇 / 每一 /
+  所有 / 全部）+ 核对类动词（核实 / 检查 / 核对 / 审查 / 查证 / 验证），
+  以及「逐条 / 逐项 / 逐句」。截图里的
+  「为我仔细检查文章，核实每一个时间、人物、情节的真实性」现在会先出计划，
+  不再一口气在思考里核对 18、19、20 条。
 - **每一步的正文独立**：
   - `ChatEvent` 新增 `stepText`（agent 专用），`text` 只留给普通补全。
   - `ChatStep` 新增 `output`，`stepText` 累加到**当前这一步**，不再并进
@@ -973,6 +979,9 @@ edit 1 uses r3y1; edit 2 uses 7e94.2 etc. Not duplicates.
 - `tests/agentTrace.test.ts` 新增「中间输出归到那一步，不混进最终正文」。
 - 真机 MiMo 两个问题：**第一轮没有思考片段，直接出计划**；总时长从
   123.6 秒降到 **68.0 秒**；中间输出按步出现，最后给整体结论。
+- 真机 MiMo 截图原话「仔细检查文章，核实每一个时间、人物、情节」：
+  第一轮同样**没有思考片段**，直接出 5 步计划（通读 → 时间 → 人物 →
+  情节 → 汇总），之后逐项核查；总 145 秒。
 - `npm test`：1128 条全过；`tsc` / `check-i18n --strict` 通过。
 
 ## v0.4.7

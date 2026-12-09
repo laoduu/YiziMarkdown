@@ -30,6 +30,13 @@ test('明确的分步/逐项说法需要计划', () => {
   assert.equal(needsPlan('分别改「本周进展」和「下周计划」'), true)
 })
 
+test('通篇核查需要计划', () => {
+  assert.equal(needsPlan('为我仔细检查文章，核实每一个时间、人物、情节的真实性。'), true)
+  assert.equal(needsPlan('核对全文的日期和人物'), true)
+  // 整篇改写也值得先分解。
+  assert.equal(needsPlan('把整篇文章改得更简洁'), true)
+})
+
 test('单段改写不需要计划', () => {
   assert.equal(needsPlan('把这段写得更简洁一些'), false)
   assert.equal(needsPlan('把这段改得更简洁并且保留语气'), false)
@@ -292,13 +299,19 @@ test('MiMo 的计划步关掉思考，执行步恢复默认', async () => {
       ...request(transport),
       provider: 'mimo',
       model: 'mimo-v2.6-flash',
+      serverTools: [{ type: 'web_search' }],
+      extraBody: { enable_search: true },
     },
     (event) => events.push(event),
   )
   await settled(events)
 
   assert.deepEqual(payloads[0].extraBody?.thinking, { type: 'disabled' })
+  assert.equal(payloads[0].extraBody?.enable_search, undefined, '计划步不该带联网')
+  assert.equal(payloads[0].serverTools?.length, 0, '计划步不该带服务端搜索工具')
   assert.equal(payloads[1].extraBody?.thinking, undefined, '执行步不该继续关思考')
+  assert.equal(payloads[1].extraBody?.enable_search, true, '执行步恢复联网')
+  assert.equal(payloads[1].serverTools?.length, 1, '执行步恢复服务端搜索工具')
 })
 
 test('单段改写不会被计划门拦住', async () => {
