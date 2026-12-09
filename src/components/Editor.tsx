@@ -299,6 +299,13 @@ function PreviewPane({ content, active, currentTheme, onContentChange, enabledPl
   const [renderedChunks, setRenderedChunks] = useState<string[]>([])
   const [renderVersion, setRenderVersion] = useState(0)
   const renderToken = useRef(0)
+  /** 最近渲染过的正文 → HTML 段。切回同一个大文档时直接复用，不再重新解析。 */
+  const previewCache = useRef(new Map<string, string[]>())
+
+  // 插件变化会影响 HTML，旧缓存全部作废。
+  useEffect(() => {
+    previewCache.current.clear()
+  }, [pluginExtenders])
 
   useEffect(() => {
     const token = ++renderToken.current
@@ -306,7 +313,16 @@ function PreviewPane({ content, active, currentTheme, onContentChange, enabledPl
       setRenderedChunks([])
       return
     }
+
+    const cached = previewCache.current.get(debouncedContent)
+    if (cached) {
+      setRenderedChunks(cached)
+      setRenderVersion((value) => value + 1)
+      return
+    }
+
     const parts = splitPreviewChunks(debouncedContent)
+    const all: string[] = []
     setRenderedChunks([])
     let index = 0
 
@@ -331,9 +347,22 @@ function PreviewPane({ content, active, currentTheme, onContentChange, enabledPl
         const left = deadline ? deadline.timeRemaining() : 8 - (performance.now() - started)
         if (left < 4) break
       }
-      if (batch.length > 0) setRenderedChunks((previous) => [...previous, ...batch])
-      if (index < parts.length) idle(step)
-      else setRenderVersion((value) => value + 1)
+      if (batch.length > 0) {
+        all.push(...batch)
+        setRenderedChunks(all.slice())
+      }
+      if (index < parts.length) {
+        idle(step)
+      } else {
+        // 只留最近两份，避免缓存把内存越吃越多。
+        previewCache.current.set(debouncedContent, all.slice())
+        while (previewCache.current.size > 2) {
+          const oldest = previewCache.current.keys().next().value
+          if (oldest === undefined) break
+          previewCache.current.delete(oldest)
+        }
+        setRenderVersion((value) => value + 1)
+      }
     }
     step()
     return () => {
@@ -1686,6 +1715,9 @@ const Editor = forwardRef<EditorRef, EditorProps>(({ content, onChange, onSearch
 
   useImperativeHandle(ref, () => ({
     documentContext: () => {
+      // 预览模式不维护隐藏的 CodeMirror 文档（大文档切 tab 会非常慢），
+      // 让 App 退回用 tab.content 建上下文。
+      if (viewMode === 'preview') return null
       const view = viewRef.current
       if (!view) return null
       // 用与校验同一套切分：模型看到什么、我们校验什么必须是同一份文本。
@@ -2210,6 +2242,9 @@ const Editor = forwardRef<EditorRef, EditorProps>(({ content, onChange, onSearch
   // 用户编辑：content由onChange同步，和view一致，无需回写
   // 外部变更：content来自store但不是当前view写入的，需要同步
   useEffect(() => {
+    // 预览模式不需要把正文同步进隐藏的 CodeMirror：596k 的 dispatch 会明显卡顿。
+    // 切回源码/实时时这个 effect 会因为 viewMode 变化再跑一次，届时再同步。
+    if (viewMode === 'preview') return
     const view = viewRef.current
     if (!view || view.composing) return
     if (content === lastSyncedFromEditorRef.current) return
@@ -2233,7 +2268,7 @@ const Editor = forwardRef<EditorRef, EditorProps>(({ content, onChange, onSearch
       syncingFromExternalRef.current = false
       scheduleMarkerNbspFix(view)
     }
-  }, [content])
+  }, [content, viewMode])
 
   const findAllMatches = useCallback((text: string, term: string): number[] => {
     if (!term) return []

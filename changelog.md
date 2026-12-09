@@ -1083,6 +1083,18 @@ edit 1 uses r3y1; edit 2 uses 7e94.2 etc. Not duplicates.
   标签页；实时/分栏不再自动退回。
 - 预览面板依赖从「整段 HTML」改为「渲染版本号」，分块完成后统一做
   KaTeX / Mermaid / 图片/任务列表后处理。
+- **切换 tab 的优化**：
+  - 预览 HTML 分块缓存最近两份正文；从别的 tab 切回同一个大文档时直接
+    复用，不再重新解析 596k。
+  - 预览模式下不再把正文同步进隐藏的 CodeMirror（`viewMode === 'preview'`
+    时跳过 dispatch）；切回源码/实时再由 content effect 同步，避免切 tab
+    时对隐藏编辑器做一次 596k 的全量替换。
+  - 预览模式下 `documentContext()` 返回 null，App 用 tab.content 建 AI
+    上下文，不会读到隐藏编辑器的旧文档。
+- **关于 localStorage**：已保存文件的正文**默认也会缓存**（
+  `planEditorStorage` 里 `mustCacheContent || !degraded`），按 tab 拆在
+  `yizimarkdown-editor:doc:<id>`；只有配额降级时才放弃已保存文件的正文。
+  切 tab 不走 localStorage，卡顿来自预览重渲染和隐藏编辑器同步，不是读缓存。
 
 **验证**
 - `node --test tests/previewChunks.test.ts`：5 条通过（空、短文档、标题
