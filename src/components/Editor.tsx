@@ -2154,6 +2154,10 @@ const Editor = forwardRef<EditorRef, EditorProps>(({ content, onChange, onSearch
       syncingFromExternalRef.current = true
       view.dispatch({
         changes: { from: 0, to: currentContent.length, insert: content },
+        // 换了一份文档（切 tab、开新文件）：提议属于上一份文档，
+        // 留着会让它飘到新文档里显示「已失效」。同一次 transaction 清掉，
+        // 不多出一步撤销。
+        effects: pendingEffect.of({ type: 'clear' }),
       })
       syncingFromExternalRef.current = false
       scheduleMarkerNbspFix(view)

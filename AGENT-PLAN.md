@@ -677,23 +677,53 @@ tests/agentChat.test.ts      15 条
    改成按 `canEdit` 生成的 `intentRules()`。
 
 
-### 阶段 6 — 逐句审阅（4-5 天）
+### 阶段 6 — 逐句审阅（4-5 天）✅ 已完成
 
-把阶段 4 的整块接受放开到逐句。
+**说明**：逐句 ✓/✗ 开关在阶段 4 就一起做了（多句改动显示、单句不显示）。
+所以这一阶段不是「从整块放开到逐句」，而是**验收与补漏**。
 
-**参考实现**：the reference implementation `src/ai/revision/sentence-diff.ts` 的 `composeSentences(hunks, take)` 语义。
+**补漏三处**
 
-**界面**：`cm-inline-diff.ts` 的块替换 widget 里，每个 `change` hunk 挂一对 ✓/✗；接受时 `compose(hunks, take)` 一次算出最终文本写入。
+1. **逐句全拒绝后点接受，会写一次空操作。**
+   `decideAccept()` 把三种「没什么可写」都判为 `reject`：逐句全拒绝、
+   原文本来等于新文、新文与原文逐字节相同。写一次「原文替换成原文」
+   会多出一步撤销，用户按 `Ctrl+Z` 看不出发生了什么。
+
+2. **「文档已变」那条兜底什么都不做。**
+   `acceptEdit` 里原来发的是 `update` 加空数组，而 `update` 的语义是
+   「按 callId 替换」——空数组等于不替换，卡片留在原地让人点一个
+   必然失败的东西。改成 `remove`。
+
+3. **切换文档后提议会飘到新文档里。**
+   编辑器的 view 只创建一次，切 tab 是「整篇替换内容」。提议属于上一份
+   文档，替换后 `expected` 对不上，会显示成「已失效」挂在新文档上。
+   在换内容的那次 transaction 里一起 `clear`。
+
+**把判断抽成纯函数**
+
+`decideAccept(edit, take)` → `{kind:'write', text}` 或 `{kind:'reject'}`。
+不需要 DOM，边界情况都能单测；`acceptEdit` 只剩「再校验一次 + 发一个
+transaction」两件副作用。
 
 **验收**
 
-- [ ] 5 句段落改 3 句 → 显示 2 句原样 + 3 处对照
-- [ ] 只接受中间 1 句 → 文档里只有那 1 句变了
-- [ ] 全部拒绝 → 文档一字不动
-- [ ] 逐句取舍后 `Ctrl+Z` 整体撤销
-- [ ] 段落含 `**粗体**` 和内联代码 → 接受后格式不变
+- [x] 五句里改三句 → 两处原样保留 + 三处对照
+- [x] 只接受中间那一句 → 文档里只有那 1 句变
+- [x] 只接受首尾两处
+- [x] 逐句全拒绝 → 不写文档（不产生空操作）
+- [x] 取舍数组短于改动数 → 缺的按采纳算
+- [x] 未改动句子里的 `**粗体**`、内联代码、公式逐字节保留
+- [x] 列表 / 表格 / 代码块整体算一个单位，不被逐句拆开
+- [x] 跨多单位改动带 `parts`，供前端逐个定位
+- [x] 逐句取舍后 `Ctrl+Z` 整体撤销（一个 transaction，阶段 4 已验证）
 
----
+**一处与计划的偏差**
+
+计划说要扩展 `cm-inline-diff.ts` 的块替换 widget。实际没有用它 ——
+那个 widget 是「替换选区为一个只读 diff 块」，而提议需要**独立的卡片**
+（带按钮、带状态、能失效）。新写了 `review/decorations.ts`，
+`cm-inline-diff.ts` 保持原样继续服务划词改写。
+
 
 ### 阶段 7 — 流式落位（3-4 天）
 
@@ -857,7 +887,7 @@ cd src-tauri && cargo test && cargo clippy
 | 3 工具 | **完成** | `src/agent/tools/{context,document,edit,index}.ts`；47 条测试（980 全过）；**实机**：MiMo 自己完成「搜索 → 读段落 → 提议 → 回复」四步 |
 | 4 提议管线 | **完成** | `src/agent/review/{pending-edit,decorations,actions,extension}.ts` + `pending.css`；28 条测试（1008 全过）；浏览器里实机确认卡片渲染与样式 |
 | 5 提示词 | **完成** | `src/agent/{prompt,chat,panel-helpers,locale}.ts`；`AIChatPanel` 接 `runChat`；15 条测试（1023 全过） |
-| 6 逐句审阅 | 未开始 | |
+| 6 逐句审阅 | **完成** | 逐句开关在阶段 4 已做；这一阶段补三处漏（全拒绝空操作、文档变时兜底无效、切文档提议乱飘）+ `decideAccept` 纯函数；13 条测试（1047 全过） |
 | 7 流式落位 | 未开始 | |
 | 8 稳健性 | 未开始 | |
 
