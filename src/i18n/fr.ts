@@ -769,6 +769,7 @@ export const fr = {
     skillAutoRun: 'Exécutez la compétence sélectionnée',
     hint: 'Entrée pour envoyer · Shift+Entrée pour un saut de ligne',
     newDoc: 'Créer un nouveau document',
+    proposalHiddenInPreview: 'Des modifications attendent — passe en « Source » ou « Direct »',
   },
   dialog: {
     insertLink: 'Insérer un lien',

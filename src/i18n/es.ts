@@ -769,6 +769,7 @@ export const es = {
     skillAutoRun: 'Ejecuta la habilidad seleccionada',
     hint: 'Enter para enviar · Shift+Enter para nueva línea',
     newDoc: 'Crear un nuevo documento',
+    proposalHiddenInPreview: 'Hay cambios por revisar — cambia a « Fuente » o « En vivo »',
   },
   cloud: {
     loading: 'Cargando…',

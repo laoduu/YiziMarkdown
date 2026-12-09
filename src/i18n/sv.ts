@@ -769,6 +769,7 @@ export const sv = {
     skillAutoRun: 'Utför den valda färdigheten',
     hint: 'Enter för att skicka · Shift+Enter för ny rad',
     newDoc: 'Skapa nytt dokument',
+    proposalHiddenInPreview: 'Ändringar väntar — byt till "Källa" eller "Live"',
   },
   dialog: {
     insertLink: 'Infoga länk',

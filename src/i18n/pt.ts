@@ -769,6 +769,7 @@ export const pt = {
     skillAutoRun: 'Execute a habilidade selecionada',
     hint: 'Enter para enviar · Shift+Enter para nova linha',
     newDoc: 'Criar um novo documento',
+    proposalHiddenInPreview: 'Há alterações para revisar — mude para « Fonte » ou « Ao vivo »',
   },
   dialog: {
     insertLink: 'Inserir link',

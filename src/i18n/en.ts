@@ -787,6 +787,7 @@ export const en = {
     skillTag: 'Skill',
     skillAutoRun: 'Execute the selected skill',
     hint: 'Enter to send · Shift+Enter for new line',
+    proposalHiddenInPreview: 'Changes are ready to review — switch to Edit or Live to see them',
   },
   dialog: {
     insertLink: 'Insert Link',

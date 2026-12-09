@@ -768,6 +768,7 @@ export const ru = {
     skillTag: 'Навык',
     skillAutoRun: 'Выполнить выбранный навык',
     hint: 'Enter — отправить · Shift+Enter — новая строка',
+    proposalHiddenInPreview: 'Есть изменения для проверки — переключитесь на «Исходник» или «Живой вид»',
   },
   dialog: {
     insertLink: 'Вставить ссылку',

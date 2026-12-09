@@ -769,6 +769,7 @@ export const tr = {
     skillAutoRun: 'Seçilen yeteneği çalıştırın',
     hint: 'Enter ile gönder · Shift+Enter ile yeni satır',
     newDoc: 'Yeni belge oluştur',
+    proposalHiddenInPreview: 'İncelenecek değişiklikler var — "Kaynak" veya "Canlı" moduna geç',
   },
   dialog: {
     insertLink: 'Bağlantı ekle',

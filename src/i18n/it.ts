@@ -769,6 +769,7 @@ export const it = {
     skillAutoRun: 'Esegui l\'abilità selezionata',
     hint: 'Invio per inviare · Shift+Invio per andare a capo',
     newDoc: 'Crea un nuovo documento',
+    proposalHiddenInPreview: 'Ci sono modifiche da rivedere — passa a « Sorgente » o « Live »',
   },
   dialog: {
     insertLink: 'Inserisci link',

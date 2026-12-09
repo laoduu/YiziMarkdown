@@ -769,6 +769,7 @@ export const ko = {
     skillAutoRun: '선택한 스킬을 실행해 주세요',
     hint: 'Enter 전송 · Shift+Enter 줄바꿈',
     newDoc: '새 문서 만들기',
+    proposalHiddenInPreview: '수정 사항이 있습니다 —— "소스" 또는 "라이브" 모드로 전환하세요',
   },
   dialog: {
     insertLink: '링크 삽입',

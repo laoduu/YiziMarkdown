@@ -769,6 +769,7 @@ export const de = {
     skillAutoRun: 'Führen Sie die ausgewählte Fähigkeit aus',
     hint: 'Enter zum Senden · Shift+Enter für neue Zeile',
     newDoc: 'Neues Dokument erstellen',
+    proposalHiddenInPreview: 'Änderungen warten auf dich — wechsle zu „Quelltext" oder „Live"',
   },
   dialog: {
     insertLink: 'Link einfügen',

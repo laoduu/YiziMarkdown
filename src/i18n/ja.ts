@@ -769,6 +769,7 @@ export const ja = {
     skillAutoRun: '選択したスキルを実行してください',
     hint: 'Enter で送信 · Shift+Enter で改行',
     newDoc: '新規ドキュメントを作成',
+    proposalHiddenInPreview: '変更を確認できます —— 「ソース」か「ライブ」に切り替えてください',
   },
   dialog: {
     insertLink: 'リンクを挿入',

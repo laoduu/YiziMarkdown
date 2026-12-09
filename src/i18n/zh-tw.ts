@@ -785,6 +785,7 @@ export const zhTW = {
     skillTag: '技能',
     skillAutoRun: '請按照選中的技能執行',
     hint: 'Enter 傳送 · Shift+Enter 換行',
+    proposalHiddenInPreview: '有修改等你確認 —— 切到「原始碼」或「即時」模式檢視',
   },
   dialog: {
     insertLink: '插入連結',

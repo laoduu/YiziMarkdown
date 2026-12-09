@@ -769,6 +769,7 @@ export const pl = {
     skillAutoRun: 'Wykonaj wybraną umiejętność',
     hint: 'Enter aby wysłać · Shift+Enter nowa linia',
     newDoc: 'Utwórz nowy dokument',
+    proposalHiddenInPreview: 'Zmiany czekają na przegląd — przełącz na „Źródło" lub „Na żywo"',
   },
   dialog: {
     insertLink: 'Wstaw link',

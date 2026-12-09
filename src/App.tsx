@@ -2769,7 +2769,14 @@ function App() {
               onNewDoc={handleAINewDoc}
               onManageSkills={() => { setSettingsDefaultTab('skills'); setIsSettingsOpen(true) }}
               getDocument={() => editorRef.current?.documentContext() ?? null}
-              onPropose={(edits) => editorRef.current?.showProposals(edits)}
+              onPropose={(edits) => {
+                // 预览模式下没有 CodeMirror，卡片无处可画 —— 说一声让人切过去。
+                if (tab?.viewMode === 'preview') {
+                  showToast(t('ai.proposalHiddenInPreview'), 4000)
+                  return
+                }
+                editorRef.current?.showProposals(edits)
+              }}
             />
           </Suspense>
         )}

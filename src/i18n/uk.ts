@@ -769,6 +769,7 @@ export const uk = {
     skillAutoRun: 'Виконайте вибрану навичку',
     hint: 'Enter для відправки · Shift+Enter для нового рядка',
     newDoc: 'Створити новий документ',
+    proposalHiddenInPreview: 'Є зміни для перегляду — перемкніться на «Джерело» або «Наживо»',
   },
   dialog: {
     insertLink: 'Вставити посилання',

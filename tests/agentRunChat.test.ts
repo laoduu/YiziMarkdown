@@ -253,8 +253,89 @@ test('只读模式下调 propose_edit 会被工具拒绝，不产生提议', asy
   assert.equal(result?.type === 'toolResult' ? result.refused : undefined, true)
 })
 
-test('流式文本会按到达顺序报出来', async () => {
-  const streamy: StepTransport = (_payload, callbacks) => {
+test('写编辑时按参数长度报进度，连续两次不重复收尾', async () => {
+  const blockId = DOC.blocks[1].id
+  let call = 0
+  const scripted: StepTransport = (_payload, callbacks) => {
+    if (call++ === 0) {
+      queueMicrotask(() => {
+        // 工具开了头，参数分三段到。
+        callbacks.onToolStart(0, 'propose_edit')
+        callbacks.onToolArgs(0, '{"edits":')
+        callbacks.onToolArgs(0, '[{"action":')
+        callbacks.onToolArgs(0, '"replace"}]}')
+        callbacks.onStep({
+          kind: 'toolCalls',
+          turns: [
+            {
+              kind: 'toolCall',
+              callId: 'c1',
+              name: 'propose_edit',
+              arguments: JSON.stringify({
+                edits: [{ action: 'replace', block: blockId, text: '换新的内容。' }],
+              }),
+            },
+            { kind: 'assistant', text: '改好了。' },
+          ],
+        })
+      })
+    } else {
+      queueMicrotask(() => callbacks.onStep({ kind: 'done', text: '' }))
+    }
+    return { requestId: 'x', cancel: () => {}, dispose: () => {} }
+  }
+
+  const events: ChatEvent[] = []
+  runChat(request(scripted), (event) => events.push(event))
+  await settled(events)
+
+  const progress = events.filter((event) => event.type === 'toolProgress')
+  assert.equal(progress.length, 3, '三段参数各报一次进度')
+  assert.deepEqual(
+    progress.map((event) => (event.type === 'toolProgress' ? event.characters : 0)),
+    [9, 20, 32],
+    '字符数该累加',
+  )
+})
+
+test('读文档时不报进度 —— 参数就几个字，报了反而吵', async () => {
+  let call = 0
+  const scripted: StepTransport = (_payload, callbacks) => {
+    if (call++ === 0) {
+      queueMicrotask(() => {
+        callbacks.onToolStart(0, 'read_document')
+        callbacks.onToolArgs(0, '{"heading":"x"}')
+        callbacks.onStep({
+          kind: 'toolCalls',
+          turns: [
+            {
+              kind: 'toolCall',
+              callId: 'c1',
+              name: 'read_document',
+              arguments: '{"heading":"x"}',
+            },
+            { kind: 'assistant', text: '读完了。' },
+          ],
+        })
+      })
+    } else {
+      queueMicrotask(() => callbacks.onStep({ kind: 'done', text: '' }))
+    }
+    return { requestId: 'x', cancel: () => {}, dispose: () => {} }
+  }
+
+  const events: ChatEvent[] = []
+  runChat(request(scripted), (event) => events.push(event))
+  await settled(events)
+
+  assert.equal(
+    events.filter((event) => event.type === 'toolProgress').length,
+    0,
+    '读文档不该有进度事件',
+  )
+})
+
+test('流式文本会按到达顺序报出来', async () => {  const streamy: StepTransport = (_payload, callbacks) => {
     queueMicrotask(() => {
       callbacks.onChunk('一')
       callbacks.onChunk('二')

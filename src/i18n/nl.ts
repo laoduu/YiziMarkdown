@@ -769,6 +769,7 @@ export const nl = {
     skillAutoRun: 'Voer de geselecteerde vaardigheid uit',
     hint: 'Enter om te versturen · Shift+Enter voor nieuwe regel',
     newDoc: 'Nieuw document maken',
+    proposalHiddenInPreview: 'Er staan wijzigingen klaar — schakel naar „Bron" of „Live"',
   },
   dialog: {
     insertLink: 'Link invoegen',

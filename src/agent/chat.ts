@@ -49,6 +49,10 @@ export type StepTransport = (
   callbacks: {
     onChunk: (text: string) => void
     onThinking: (text: string) => void
+    /** 某个工具调用开了头（有名字）。 */
+    onToolStart: (index: number, name: string) => void
+    /** 某个工具调用的参数又来了一段。 */
+    onToolArgs: (index: number, delta: string) => void
     onStep: (step: StepResult) => void
     onError: (message: string) => void
   },
@@ -62,6 +66,8 @@ export type ChatEvent =
   | { type: 'thinking'; text: string }
   /** 模型开始调某个工具 —— 界面上显示「正在查阅」。 */
   | { type: 'toolStart'; name: string }
+  /** 正在写的那次工具调用又长了一些：给界面一个进度，别让人觉得卡住。 */
+  | { type: 'toolProgress'; name: string; characters: number }
   /** 工具跑完了。 */
   | { type: 'toolResult'; name: string; text: string; refused: boolean }
   /** 有了一条可以给用户看的提议（已定位到文档里）。 */
@@ -192,6 +198,9 @@ function oneStep(
     }
     const transport = request.transport ?? defaultTransport
     let done = false
+    /** 这一步里各工具调用的名字（按 index），以及已经收到多少参数。 */
+    const names = new Map<number, string>()
+    const lengths = new Map<number, number>()
     const handle = transport(payload, {
       onChunk: (chunk) => {
         if (isCancelled()) return
@@ -200,6 +209,19 @@ function oneStep(
       onThinking: (chunk) => {
         if (isCancelled()) return
         onEvent({ type: 'thinking', text: chunk })
+      },
+      onToolStart: (index, name) => {
+        if (isCancelled()) return
+        names.set(index, name)
+        onEvent({ type: 'toolStart', name })
+      },
+      onToolArgs: (index, delta) => {
+        if (isCancelled()) return
+        const total = (lengths.get(index) ?? 0) + delta.length
+        lengths.set(index, total)
+        const name = names.get(index)
+        // 只报会写内容的工具：读文档的参数就几个字，报进度反而吵。
+        if (name === 'propose_edit') onEvent({ type: 'toolProgress', name, characters: total })
       },
       onStep: (step) => {
         if (done) return
@@ -250,6 +272,10 @@ function startAIStepSync(
       startAIStep(payload, {
         onChunk: callbacks.onChunk,
         onThinking: callbacks.onThinking,
+        onToolStart: (draft) => {
+          if (draft.name) callbacks.onToolStart(draft.index, draft.name)
+        },
+        onToolArgs: callbacks.onToolArgs,
         onStep: callbacks.onStep,
         onError: callbacks.onError,
       }),

@@ -505,6 +505,34 @@
 - `npx tsc --noEmit`：无错误。
 - `npm run build`：全部门禁通过，首屏 3002.7 KB（+11.7 KB）在预算内。
 
+### 两处用户会立刻感觉到的缺口（2026-12-09）
+
+**① 预览模式下看不见提议**
+- `preview` 模式没有 CodeMirror，卡片无处可画。提议照样产生了，用户却
+  什么也看不到 —— 只能以为 AI 没反应。
+- 现在提议到达时若在预览模式，弹一条提示：「有修改等你确认 —— 切到
+  「源码」或「实时」模式查看」。16 个语言都写了。
+
+**② 长编辑时界面像卡住了**
+- 原来整步只有一行「准备修改…」。模型写一段两千字的改写时，那行字
+  会挂三十秒以上，看着像卡死。
+- 现在把工具参数流的字节数报出来：「准备修改… (2,140 characters)」。
+  数据本来就有（`startAIStep` 的 `onToolArgs`），只是没转给界面。
+- 只对 `propose_edit` 报进度：`read_document` 的参数就几个字，
+  报了反而吵。
+
+**实现**
+- `StepTransport` 的回调加上 `onToolStart` / `onToolArgs`；
+  `oneStep` 按 index 记工具名与已收长度，对 `propose_edit` 发
+  `toolProgress` 事件。
+- 面板把进度拼进那行提示；预览模式的提示走 `showToast`。
+
+**验证**
+- `node --test tests/agentRunChat.test.ts`：11 条通过（新增 2 条：
+  按段累加字符数、读文档不报进度）。
+- `npm test`：1072 条全过。
+- `npx tsc --noEmit` / `check-i18n --strict` / `npm run build`：全部通过。
+
 ## v0.4.7
 
 > **2026-12-06 发布**。用户向说明见 `docs/changelog/CHANGELOG-V0.4.7.md`。

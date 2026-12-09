@@ -565,6 +565,12 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
           case 'toolStart':
             setToolNote(toolLabel(event.name))
             break
+          case 'toolProgress':
+            // 长编辑时给个真实进度：只写「准备修改…」会让人觉得卡住了。
+            setToolNote(
+              `${toolLabel(event.name).replace(/…$/, '')}… (${event.characters.toLocaleString()} characters)`,
+            )
+            break
           case 'toolResult':
             setToolNote(null)
             break
