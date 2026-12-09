@@ -9,6 +9,11 @@ import { migrateTabHistory, resolveDocKey, withHistory } from '../lib/inlineAIHi
 
 export type SaveStatus = 'saved' | 'unsaved' | 'just-saved'
 
+/** 启动时自动恢复的正文上限。更大的已保存文件不自动打开：596k 的 changelog
+ *  会把编辑器拖死；文件还在磁盘上，可以从「最近文件」重新打开。
+ *  未保存 / 未命名的内容不受此限（可能是唯一副本）。 */
+const LARGE_TAB_CHARS = 200_000
+
 export type ViewMode = 'edit' | 'live' | 'split' | 'preview'
 
 /**
@@ -382,24 +387,36 @@ export const useEditorStore = create<EditorState>()(
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<PersistedEditorState>
         const pendingContentLoads: PendingContentLoad[] = []
-        const tabs: FileTab[] = (p.tabs ?? []).map(t => {
-          const saveStatus = t.saveStatus ?? (t.isSaved ? 'saved' : 'unsaved')
-          if (t.content === null) {
-            // 磁盘上有权威副本 ⇒ 只是缓存里没有；没有副本（未命名）⇒ 上次写入失败，内容真丢了。
-            // 两种都不能让标签页「看起来已保存、内容却是空的」—— 那样用户一按 Ctrl+S 就把文件截断
-            pendingContentLoads.push({
+        const tabs: FileTab[] = (p.tabs ?? [])
+          // 超大且磁盘上已有权威副本的标签页不再自动恢复：596k 的 changelog 一开
+          // 就会把编辑器拖死。文件还在磁盘上，用户可以从「最近文件」重新打开。
+          // 未保存 / 未命名的内容不在此列（可能是唯一副本）。
+          .filter((t) => {
+            const saveStatus = t.saveStatus ?? (t.isSaved ? 'saved' : 'unsaved')
+            const huge = typeof t.content === 'string' && t.content.length > LARGE_TAB_CHARS
+            return !(huge && isRecoverableFromDisk({ filePath: t.filePath, saveStatus }))
+          })
+          .map((t) => {
+            const saveStatus = t.saveStatus ?? (t.isSaved ? 'saved' : 'unsaved')
+            if (t.content === null) {
+              // 磁盘上有权威副本 ⇒ 只是缓存里没有；没有副本（未命名）⇒ 上次写入失败，内容真丢了。
+              // 两种都不能让标签页「看起来已保存、内容却是空的」—— 那样用户一按 Ctrl+S 就把文件截断
+              pendingContentLoads.push({
+                id: t.id, name: t.name, filePath: t.filePath,
+                recoverable: isRecoverableFromDisk({ filePath: t.filePath, saveStatus }),
+              })
+            }
+            return {
               id: t.id, name: t.name, filePath: t.filePath,
-              recoverable: isRecoverableFromDisk({ filePath: t.filePath, saveStatus }),
-            })
-          }
-          return {
-            id: t.id, name: t.name, filePath: t.filePath,
-            content: t.content ?? '',
-            isSaved: t.isSaved, saveStatus, viewMode: t.viewMode,
-            remote: t.remote ?? undefined,
-          }
-        })
-        return { ...current, ...p, tabs, pendingContentLoads }
+              content: t.content ?? '',
+              isSaved: t.isSaved, saveStatus, viewMode: t.viewMode,
+              remote: t.remote ?? undefined,
+            }
+          })
+        const activeTabId = tabs.some((tab) => tab.id === p.activeTabId)
+          ? p.activeTabId ?? null
+          : tabs[0]?.id ?? null
+        return { ...current, ...p, tabs, activeTabId, pendingContentLoads }
       },
     }
   )
