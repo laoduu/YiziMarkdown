@@ -839,8 +839,7 @@ function App() {
       try {
         const result = await invokeTauri<{ content: string; path: string }>('read_file', { path: filePath })
         if (result && result.content) {
-          const tabId = openFile(filePath, result.content)
-          useEditorStore.getState().setViewMode(tabId, 'preview')
+          openFile(filePath, result.content)
         }
       } catch (err) {
         console.error('Failed to open file from second instance:', err)

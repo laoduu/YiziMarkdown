@@ -177,6 +177,8 @@ export const zh = {
     replaceOne: '替换',
     replaceAll: '全部替换',
     widthHandleHint: '按住拖动调整宽度\n双击还原默认宽度',
+    previewTooLarge: '文档过大（超过 20 万字符），无法预览。请切换到源码或实时模式。',
+    liveTooLarge: '文档过大，已切换到源码模式。',
   },
   settings: {
     updateTitle: '在线更新',

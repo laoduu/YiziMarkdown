@@ -178,6 +178,8 @@ export const de = {
     replaceOne: 'Ersetzen',
     replaceAll: 'Alle ersetzen',
     widthHandleHint: 'Gedrückt halten und ziehen, um die Breite anzupassen\nDoppelklick zum Zurücksetzen auf Standardbreite',
+    previewTooLarge: 'Das Dokument ist zu groß für die Vorschau (über 200.000 Zeichen). Wechseln Sie zu Quelltext oder Live.',
+    liveTooLarge: 'Das Dokument ist zu groß für den Live-Modus; zum Quelltext gewechselt.',
   },
   settings: {
     updateTitle: 'Online-Update',

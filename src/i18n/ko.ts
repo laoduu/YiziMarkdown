@@ -178,6 +178,8 @@ export const ko = {
     replaceOne: '바꾸기',
     replaceAll: '모두 바꾸기',
     widthHandleHint: '길게 눌러 드래그하면 너비 조정\n두 번 클릭하면 기본 너비로 복원',
+    previewTooLarge: '문서가 너무 커서(20만 자 초과) 미리 볼 수 없습니다. 소스 또는 라이브 모드로 전환하세요.',
+    liveTooLarge: '문서가 너무 커서 소스 모드로 전환했습니다.',
   },
   settings: {
     updateTitle: '온라인 업데이트',

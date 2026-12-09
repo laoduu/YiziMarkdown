@@ -178,6 +178,8 @@ export const tr = {
     replaceOne: 'Değiştir',
     replaceAll: 'Tümünü değiştir',
     widthHandleHint: 'Basılı tutup sürükleyerek genişliği ayarlayın\nVarsayılan genişliğe dönmek için çift tıklayın',
+    previewTooLarge: 'Belge önizleme için çok büyük (200.000 karakterden fazla). Kaynak veya Canlı moda geçin.',
+    liveTooLarge: 'Belge Canlı mod için çok büyük; Kaynak moda geçildi.',
   },
   settings: {
     updateTitle: 'Çevrimiçi güncelleme',

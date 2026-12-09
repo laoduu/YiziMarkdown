@@ -14,6 +14,14 @@ export type SaveStatus = 'saved' | 'unsaved' | 'just-saved'
  *  未保存 / 未命名的内容不受此限（可能是唯一副本）。 */
 const LARGE_TAB_CHARS = 200_000
 
+/** 超过这个长度，打开时直接进源码模式：预览/实时会渲染整个文档，大文件会卡。 */
+export const LARGE_LIVE_CHARS = 120_000
+
+/** 新打开/恢复的文档默认用哪种视图。 */
+export function defaultViewMode(content: string): ViewMode {
+  return content.length > LARGE_LIVE_CHARS ? 'edit' : 'preview'
+}
+
 export type ViewMode = 'edit' | 'live' | 'split' | 'preview'
 
 /**
@@ -137,7 +145,7 @@ export const useEditorStore = create<EditorState>()(
         }
         const id = 'file-' + Date.now()
         const name = filePath.split('\\').pop()?.split('/').pop() || filePath
-        const newTab: FileTab = { id, name, filePath, content, isSaved: true, saveStatus: 'saved', viewMode: 'preview' }
+        const newTab: FileTab = { id, name, filePath, content, isSaved: true, saveStatus: 'saved', viewMode: defaultViewMode(content) }
         set({ tabs: [...tabs, newTab], activeTabId: id })
         get().addRecentFile(filePath)
         return id
@@ -177,7 +185,7 @@ export const useEditorStore = create<EditorState>()(
         const name = remote.path.split('/').pop() || remote.path
         const newTab: FileTab = {
           id, name, filePath: cachePath, content,
-          isSaved: true, saveStatus: 'saved', viewMode: 'preview', remote,
+          isSaved: true, saveStatus: 'saved', viewMode: defaultViewMode(content), remote,
         }
         set({ tabs: [...tabs, newTab], activeTabId: id })
         return id

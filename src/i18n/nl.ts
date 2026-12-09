@@ -178,6 +178,8 @@ export const nl = {
     replaceOne: 'Vervangen',
     replaceAll: 'Alles vervangen',
     widthHandleHint: 'Houd vast en sleep om de breedte aan te passen\nDubbelklik om de standaardbreedte te herstellen',
+    previewTooLarge: 'Document te groot voor voorbeeld (meer dan 200.000 tekens). Schakel over naar Bron of Live.',
+    liveTooLarge: 'Document te groot voor Live; overgeschakeld naar Bron.',
   },
   settings: {
     updateTitle: 'Online-update',

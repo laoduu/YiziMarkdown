@@ -1,3 +1,17 @@
+/* 超大文档的预览提示 */
+.preview-too-large {
+  max-width: 900px;
+  margin: 64px auto;
+  padding: 16px 20px;
+  border: 1px solid var(--editor-border, #d8d8d8);
+  border-radius: 8px;
+  background: var(--editor-surface, #fafafa);
+  color: var(--editor-text-muted, #666);
+  font-size: 0.875rem;
+  line-height: 1.6;
+  text-align: center;
+}
+
 /* 模型提议的改动：正文里是修订标记，卡片在右侧。 */
 
 /* 正文内的修订标记 */
