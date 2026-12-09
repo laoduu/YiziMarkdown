@@ -177,8 +177,6 @@ export const zhTW = {
     replaceOne: '替換',
     replaceAll: '全部替換',
     widthHandleHint: '按住拖曳調整寬度\n雙擊還原預設寬度',
-    previewTooLarge: '文件過大（超過 20 萬字元），無法預覽。請切換到原始碼或即時模式。',
-    liveTooLarge: '文件過大，已切換到原始碼模式。',
   },
   settings: {
     updateTitle: '線上更新',

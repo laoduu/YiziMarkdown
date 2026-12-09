@@ -177,8 +177,6 @@ export const en = {
     replaceOne: 'Replace',
     replaceAll: 'Replace All',
     widthHandleHint: 'Hold and drag to adjust width\nDouble-click to reset to default',
-    previewTooLarge: 'This document is too large to preview (over 200,000 characters). Switch to Source or Live mode.',
-    liveTooLarge: 'This document is too large for live mode; switched to source.',
   },
   settings: {
     updateTitle: 'Software Update',

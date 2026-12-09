@@ -178,8 +178,6 @@ export const fr = {
     replaceOne: 'Remplacer',
     replaceAll: 'Tout remplacer',
     widthHandleHint: 'Maintenir et faire glisser pour ajuster la largeur\nDouble-clic pour rétablir la largeur par défaut',
-    previewTooLarge: 'Document trop volumineux pour l’aperçu (plus de 200 000 caractères). Passez en mode Source ou Live.',
-    liveTooLarge: 'Document trop volumineux pour le mode Live ; passage en mode Source.',
   },
   settings: {
     updateTitle: 'Mise à jour en ligne',

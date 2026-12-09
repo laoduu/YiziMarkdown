@@ -19,10 +19,13 @@ const BLOCK_OPEN_TYPES = new Set([
 
 function injectSourceLineMap(md: MarkdownIt): void {
   md.core.ruler.push('source_line_map', (state) => {
+    const offset = Number(
+      (state.env as { sourceLineOffset?: number } | undefined)?.sourceLineOffset,
+    ) || 0
     for (const tok of state.tokens) {
       if (!BLOCK_OPEN_TYPES.has(tok.type)) continue
       if (!tok.map || tok.map.length < 1) continue
-      const line = tok.map[0] + 1
+      const line = tok.map[0] + 1 + offset
       tok.attrJoin('data-source-line', String(line))
     }
   })
@@ -273,14 +276,19 @@ export function getMarkdownIt(
  */
 export function renderMarkdown(
   content: string,
-  pluginExtenders?: Array<(md: MarkdownIt) => void>
+  pluginExtenders?: Array<(md: MarkdownIt) => void>,
+  /** 这一段在整篇里的起始行（0 基）；分块预览时让 data-source-line 仍然指向原文。 */
+  lineOffset = 0,
 ): string {
   // 重置标题计数
   Object.keys(headingCountRef).forEach(k => delete headingCountRef[k])
   // 元信息块不参与预览渲染。解析统一在 lib/frontMatter.ts
   // （此前这里有一份与 slides.ts 规则不一致的内联正则）。
   // 兜底：把「##/ - / > 后面的 NBSP」规范化（不改正文中间的空格）
-  return getMarkdownIt(pluginExtenders).render(splitFrontMatter(normalizeMarkdownMarkers(content)).body)
+  return getMarkdownIt(pluginExtenders).render(
+    splitFrontMatter(normalizeMarkdownMarkers(content)).body,
+    { sourceLineOffset: lineOffset },
+  )
 }
 
 export default getMarkdownIt

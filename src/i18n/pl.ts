@@ -178,8 +178,6 @@ export const pl = {
     replaceOne: 'Zamień',
     replaceAll: 'Zamień wszystko',
     widthHandleHint: 'Przytrzymaj i przeciągnij, aby zmienić szerokość\nKliknij dwukrotnie, aby przywrócić domyślną szerokość',
-    previewTooLarge: 'Dokument jest zbyt duży do podglądu (ponad 200 000 znaków). Przełącz na Źródło lub Tryb na żywo.',
-    liveTooLarge: 'Dokument jest zbyt duży dla trybu na żywo; przełączono na Źródło.',
   },
   settings: {
     updateTitle: 'Aktualizacja online',

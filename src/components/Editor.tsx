@@ -9,7 +9,7 @@ import { autocompletion, completionKeymap } from '@codemirror/autocomplete'
 import { Search, X, Replace as ReplaceIcon, ChevronUp, ChevronDown } from 'lucide-react'
 import { languages } from '@codemirror/language-data'
 import { useSettingsStore } from '../stores/settingsStore'
-import { useEditorStore, LARGE_LIVE_CHARS, type ViewMode } from '../stores/editorStore'
+import { useEditorStore, type ViewMode } from '../stores/editorStore'
 import { findOutlineByLine, computeOutlineItems } from '../lib/headingId'
 import { numberOrderedLines } from '../lib/listFormat'
 import { findMarkerNbspOffsets } from '../lib/markdownMarkerNbsp'
@@ -35,6 +35,7 @@ import { detectSelectionFormats } from '../lib/selectionFormatState'
 import { isRangeStillValid, type DiffLine } from '../lib/inlineAI'
 import { findUniqueRange, pruneHistory, resolveDocKey, withHistory, type InlineAIHistoryRecord } from '../lib/inlineAIHistory'
 import { inlineDiffField, setInlineDiff } from '../lib/cm-inline-diff'
+import { splitPreviewChunks } from '../lib/previewChunks.ts'
 import { pendingEditsExtension, trackPendingView } from '../agent/review/extension.ts'
 import { pendingEffect } from '../agent/review/pending-edit.ts'
 import { placeDocumentFromView } from '../agent/tools/document.ts'
@@ -219,9 +220,6 @@ interface PreviewPaneProps {
   themeRevision?: number
 }
 
-/** 预览能安全承受的正文上限；更大的文档只让用户看源码/实时。 */
-const PREVIEW_LIMIT = 200_000
-
 /**
  * 预览代码块「点击改语言」的写回：把 content 中第 sourceLine 行（1 基）开栏
  * info 串的首个 token（语言）替换为 newLang，其余 info 保留。
@@ -262,7 +260,6 @@ function setFenceLanguage(
 function PreviewPane({ content, active, currentTheme, onContentChange, enabledPlugins = [], pluginConfigs = {}, onToast, themeRevision = 0 }: PreviewPaneProps) {
   const { t } = useI18n()
   const isDark = useSettingsStore((s) => s.isDark)
-  const tooLarge = content.length > PREVIEW_LIMIT
   // 核心渲染器 + 插件就绪状态：变化时触发 markdown 重新渲染
   const pluginsReady = useEditorStore((s: any) => s._pluginsReady)
 
@@ -297,11 +294,52 @@ function PreviewPane({ content, active, currentTheme, onContentChange, enabledPl
     if (ids.length === 0) return []
     return [(md: any) => extendMarkdownIt(md, ids, pluginConfigs || {})]
   }, [enabledPlugins, pluginConfigs])
-  // 核心渲染器（数学公式）未就绪时跳过渲染，避免把公式先渲染成源码。
-  const renderedHtml = useMemo(() => {
-    if (!active || tooLarge || !pluginsReady) return ''
-    return renderMarkdown(debouncedContent, pluginExtenders)
-  }, [active, tooLarge, debouncedContent, pluginExtenders, pluginsReady])
+  // 长文档分块渲染：先同步画第一段，其余在空闲时逐段追加，避免一次性
+  // markdown-it.render + 插入大 DOM 把主线程占满。
+  const [renderedChunks, setRenderedChunks] = useState<string[]>([])
+  const [renderVersion, setRenderVersion] = useState(0)
+  const renderToken = useRef(0)
+
+  useEffect(() => {
+    const token = ++renderToken.current
+    if (!active || !pluginsReady) {
+      setRenderedChunks([])
+      return
+    }
+    const parts = splitPreviewChunks(debouncedContent)
+    setRenderedChunks([])
+    let index = 0
+
+    const idle = (next: (deadline?: { timeRemaining(): number }) => void) => {
+      const ric = (window as unknown as {
+        requestIdleCallback?: (
+          cb: (deadline: { timeRemaining(): number }) => void,
+          options?: { timeout: number },
+        ) => number
+      }).requestIdleCallback
+      if (ric) ric((deadline) => next(deadline), { timeout: 120 })
+      else setTimeout(() => next({ timeRemaining: () => 8 }), 16)
+    }
+
+    const step = (deadline?: { timeRemaining(): number }) => {
+      if (token !== renderToken.current) return
+      const batch: string[] = []
+      const started = performance.now()
+      while (index < parts.length && batch.length < 2) {
+        const part = parts[index++]
+        batch.push(renderMarkdown(part.text, pluginExtenders, part.lineOffset))
+        const left = deadline ? deadline.timeRemaining() : 8 - (performance.now() - started)
+        if (left < 4) break
+      }
+      if (batch.length > 0) setRenderedChunks((previous) => [...previous, ...batch])
+      if (index < parts.length) idle(step)
+      else setRenderVersion((value) => value + 1)
+    }
+    step()
+    return () => {
+      renderToken.current++
+    }
+  }, [active, pluginsReady, debouncedContent, pluginExtenders])
   const containerRef = useRef<HTMLDivElement>(null)
 
   // 核心后处理始终执行（公式 / Mermaid）；主题或明暗变化时重渲染 Mermaid。
@@ -312,7 +350,7 @@ function PreviewPane({ content, active, currentTheme, onContentChange, enabledPl
     if (enabledPlugins.length > 0) {
       pluginPostRender(container, enabledPlugins, pluginConfigs || {}).catch(() => {})
     }
-  }, [renderedHtml, currentTheme, isDark, themeRevision, enabledPlugins, pluginConfigs, pluginsReady])
+  }, [renderVersion, currentTheme, isDark, themeRevision, enabledPlugins, pluginConfigs, pluginsReady])
 
   // 监听任务列表 checkbox 点击，同步回源码
   useEffect(() => {
@@ -445,7 +483,7 @@ function PreviewPane({ content, active, currentTheme, onContentChange, enabledPl
           })
       }).catch(() => replaceBrokenImage(img))
     })
-  }, [renderedHtml, docBaseDir])
+  }, [renderVersion, docBaseDir])
 
   // 代码块增强：右上角悬浮「换行 / 复制」，右下角可点击编辑的语言标签（Typora 风格）
   useEffect(() => {
@@ -562,7 +600,7 @@ function PreviewPane({ content, active, currentTheme, onContentChange, enabledPl
         input.addEventListener('blur', () => finish(true))
       })
     })
-  }, [renderedHtml, content, onContentChange])
+  }, [renderVersion, content, onContentChange])
 
   // 目录块右上角：边框/背景显示开关（hover 显现，与实时模式共用同一偏好）
   useEffect(() => {
@@ -571,7 +609,7 @@ function PreviewPane({ content, active, currentTheme, onContentChange, enabledPl
     container.querySelectorAll<HTMLElement>('nav.markdown-toc').forEach((nav) => {
       addTocFrameButton(nav, t('live.toggleTocFrame'))
     })
-  }, [renderedHtml, t])
+  }, [renderVersion, t])
 
   // 标记全空表格：部分主题会把 max-content / auto 的空表格缩成几个字的宽度，
   // 实时模式却是满宽。标在 DOM 上比 CSS :has 更兼容旧 WebKit（同时会带进 HTML/PDF 导出）。
@@ -583,7 +621,7 @@ function PreviewPane({ content, active, currentTheme, onContentChange, enabledPl
         .some((cell) => (cell.innerHTML || '').trim() !== '')
       table.classList.toggle('markdown-empty-table', !hasContent)
     })
-  }, [renderedHtml])
+  }, [renderVersion])
 
   // ===== 脚注引用悬浮预览：hover 上标 → 浮窗显示文末定义（免跳转）；点击仍走锚点跳转 =====
   // 取材：直接克隆文末定义 <li>（预览 DOM 里必然存在），去掉返回链与 id 后注入浮窗。
@@ -629,26 +667,29 @@ function PreviewPane({ content, active, currentTheme, onContentChange, enabledPl
       window.removeEventListener('scroll', onScroll, true)
     }
   }, [])
-  useEffect(() => { setFnPreview(null) }, [renderedHtml])
+  useEffect(() => { setFnPreview(null) }, [renderVersion])
 
   return (
     // 上下留白统一由外壳提供：卡片式主题（liquidglass / facebook）的圆角面板
     // 不会贴着窗口上下边缘，非卡片主题也多一点呼吸感。用 padding 而非 margin：
     // 子元素 .editor-content 是 height:100%，margin 会让它溢出并被滚动容器裁掉。
     <div className="min-h-full bg-[var(--editor-bg)] py-8" ref={containerRef}>
-      {tooLarge ? (
-        <p className="preview-too-large">{t('editor.previewTooLarge')}</p>
-      ) : (
-        <div
-          className={`editor-content prose prose-lg max-w-none theme-${currentTheme}`}
-          // maxWidth 用内联样式是**有意为之**：各主题文件里都有
-          // `.editor-content.theme-x { max-width: 800px }`（特异性 0,2,0），
-          // 会盖掉 globals.css 里同名的低特异性规则；内联样式优先级更高且无需 !important，
-          // 所以用户拖拽出来的宽度才能压过主题自带的固定值。
-          style={{ fontFamily: 'var(--font-preview)', fontSize: 'var(--preview-font-size, var(--font-size-base))', lineHeight: 'var(--preview-line-height, var(--line-height))', maxWidth: 'var(--content-max-width, 900px)' }}
-          dangerouslySetInnerHTML={{ __html: renderedHtml }}
-        />
-      )}
+      <div
+        className={`editor-content prose prose-lg max-w-none theme-${currentTheme}`}
+        // maxWidth 用内联样式是**有意为之**：各主题文件里都有
+        // `.editor-content.theme-x { max-width: 800px }`（特异性 0,2,0），
+        // 会盖掉 globals.css 里同名的低特异性规则；内联样式优先级更高且无需 !important，
+        // 所以用户拖拽出来的宽度才能压过主题自带的固定值。
+        style={{ fontFamily: 'var(--font-preview)', fontSize: 'var(--preview-font-size, var(--font-size-base))', lineHeight: 'var(--preview-line-height, var(--line-height))', maxWidth: 'var(--content-max-width, 900px)' }}
+      >
+        {renderedChunks.map((html, index) => (
+          <div
+            key={index}
+            className="preview-chunk"
+            dangerouslySetInnerHTML={{ __html: html }}
+          />
+        ))}
+      </div>
       {fnPreview && (
         <div
           className={`fn-preview-popover ${fnPreview.placeAbove ? 'place-above' : ''}`}
@@ -2062,14 +2103,6 @@ const Editor = forwardRef<EditorRef, EditorProps>(({ content, onChange, onSearch
       viewRef.current = null
     }
   }, [])
-
-  // 超大文档不要进实时/分栏：两栏都会触发全量渲染。直接退回源码并说明。
-  useEffect(() => {
-    if (content.length <= LARGE_LIVE_CHARS) return
-    if (viewMode !== 'live' && viewMode !== 'split') return
-    useEditorStore.getState().updateViewMode('edit')
-    onToast?.(t('editor.liveTooLarge'))
-  }, [content.length, viewMode, onToast, t])
 
   // 主题设置变更时动态 reconfigure（不重建编辑器）
   // Live mode: click task checkbox to write back to source (same line-based logic as preview).

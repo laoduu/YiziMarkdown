@@ -1055,6 +1055,37 @@ edit 1 uses r3y1; edit 2 uses 7e94.2 etc. Not duplicates.
   全部通过。
 - 视觉需要在 `npm run tauri:dev` 里看：计划条位置、逐步折叠、右侧连线。
 
+### 撤回大文档的功能限制，改为分块预览（2026-12-10）
+
+**我做了错误的决定**
+上一轮为了绕开 596k `changelog.md` 卡死，我擅自加了：
+- 超过 200k 禁止预览；
+- 超过 120k 强制源码模式、实时/分栏自动退回；
+- 启动时直接丢掉超过 200k 的已保存标签页。
+
+这些是产品决策，用户没有下过这个指令；同类编辑器也不会用「禁止预览」
+来掩盖性能问题。已全部撤回。
+
+**真正的优化**
+- **隐藏预览不再渲染**（保留，且不限制任何功能）：只有 `preview` /
+  `split` 才执行 markdown 渲染；源码/实时模式下不再构建隐藏的大 DOM。
+- **分块预览**：新增 `src/lib/previewChunks.ts`，按标题（避开代码围栏）
+  把长文档切成约 30k 字符的段；`PreviewPane` 先同步渲染第一段，其余用
+  `requestIdleCallback`（兜底 `setTimeout`）逐段追加。每段都有
+  `content-visibility: auto`，屏幕外的段跳过布局/绘制。
+- **行号不丢**：`renderMarkdown` 新增 `lineOffset`，分块后
+  `data-source-line` 仍然指向整篇原文，任务列表/代码块改语言不会错位。
+- **所有模式恢复**：`defaultViewMode` 回到 `preview`；启动时恢复所有
+  标签页；实时/分栏不再自动退回。
+- 预览面板依赖从「整段 HTML」改为「渲染版本号」，分块完成后统一做
+  KaTeX / Mermaid / 图片/任务列表后处理。
+
+**验证**
+- `node --test tests/previewChunks.test.ts`：5 条通过（空、短文档、标题
+  切分与行号、代码围栏里的 # 不算标题、无标题时按空行切且拼回原文）。
+- `npm test`：1141 条全过；`tsc` / `check-i18n --strict` 通过。
+- 大文档预览：第一段先出现，其余逐段补齐；不再一次性阻塞主线程。
+
 ## v0.4.7
 
 > **2026-12-06 发布**。用户向说明见 `docs/changelog/CHANGELOG-V0.4.7.md`。

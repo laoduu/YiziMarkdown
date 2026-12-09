@@ -178,8 +178,6 @@ export const sv = {
     replaceOne: 'Ersätt',
     replaceAll: 'Ersätt alla',
     widthHandleHint: 'Håll ned och dra för att justera bredden\nDubbelklicka för att återställa standardbredden',
-    previewTooLarge: 'Dokumentet är för stort för förhandsvisning (över 200 000 tecken). Byt till Källa eller Live.',
-    liveTooLarge: 'Dokumentet är för stort för Live; bytte till Källa.',
   },
   settings: {
     updateTitle: 'Onlineuppdatering',

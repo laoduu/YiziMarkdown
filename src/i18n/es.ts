@@ -178,8 +178,6 @@ export const es = {
     replaceOne: 'Reemplazar',
     replaceAll: 'Reemplazar todo',
     widthHandleHint: 'Mantén pulsado y arrastra para ajustar el ancho\nDoble clic para restablecer el ancho predeterminado',
-    previewTooLarge: 'El documento es demasiado grande para previsualizarlo (más de 200.000 caracteres). Cambia a modo Fuente o En vivo.',
-    liveTooLarge: 'El documento es demasiado grande para el modo En vivo; se cambió a Fuente.',
   },
   settings: {
     updateTitle: 'Actualización en línea',

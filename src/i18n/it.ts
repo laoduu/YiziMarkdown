@@ -178,8 +178,6 @@ export const it = {
     replaceOne: 'Sostituisci',
     replaceAll: 'Sostituisci tutto',
     widthHandleHint: 'Tieni premuto e trascina per regolare la larghezza\nDoppio clic per ripristinare la larghezza predefinita',
-    previewTooLarge: 'Documento troppo grande per l’anteprima (oltre 200.000 caratteri). Passa a Sorgente o Live.',
-    liveTooLarge: 'Documento troppo grande per la modalità Live; passato a Sorgente.',
   },
   settings: {
     updateTitle: 'Aggiornamento online',

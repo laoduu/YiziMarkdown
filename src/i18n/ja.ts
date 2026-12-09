@@ -178,8 +178,6 @@ export const ja = {
     replaceOne: '置換',
     replaceAll: 'すべて置換',
     widthHandleHint: '長押ししてドラッグで幅を調整\nダブルクリックで既定の幅に戻す',
-    previewTooLarge: '文書が大きすぎるため（20 万文字超）プレビューできません。ソースまたはライブモードに切り替えてください。',
-    liveTooLarge: '文書が大きすぎるため、ソースモードに切り替えました。',
   },
   settings: {
     updateTitle: 'オンライン更新',
