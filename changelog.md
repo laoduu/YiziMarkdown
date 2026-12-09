@@ -288,6 +288,62 @@
 - `npx tsc --noEmit`：无错误。
 - 实机：`YIZI_LIVE_KEY=… node --experimental-transform-types scripts/agent-live.mjs mimo`
 
+### 阶段 4：提议管线，改文档要用户点头（2026-12-09）
+
+**问题**
+- 阶段 3 里 `propose_edit` 只产出 `Proposal` 对象，无人渲染、无人落地 ——
+  模型算得再准，用户也看不见、点不了。
+- 现有 `cm-inline-diff.ts` 是「只读预览 + 单独一个按钮」，没有「接受 / 拒绝」
+  的概念，也没有「文档在提议之后变了怎么办」。
+
+**实现**
+- `src/agent/review/pending-edit.ts`：一个 `StateField` 管全部待决定提议
+  - 卡片位置从提议的原文在文档里**重新定位**（`pendingFrom`）：先按提议的
+    提示位置对齐，对不上再全文找唯一一处，多处出现就不显示 ——
+    宁可不显示，也不改错地方。
+  - 文档一变，范围跟着 `mapPos` 移动，同时**再对一次原文**；对不上标
+    `invalid` 并说明原因，**不静默删掉**，让用户看见为什么失效。
+  - 起点取靠右（`1`）、终点也靠右：在起点处插入的文字算在提议之前，
+    范围整体后移；原先取反了，好好的提议被误判成失效。
+- `src/agent/review/decorations.ts`：卡片
+  - 画在段落**末尾之外**，不覆盖正文 —— 用户始终看得见文档。
+  - live 模式里代码块、表格、mermaid 已经各自是 widget，卡片挂在块外，
+    不跟它们抢同一个位置。
+  - 一处改动时不给逐句开关（整体接受就是接受它）；多句时才显示 ✓/✗。
+  - 同一位置只能有一个块级 widget（CodeMirror 会去重），所以同一位置的
+    提议合成一张卡。
+- `src/agent/review/actions.ts`：接受是一个 transaction —— `Ctrl+Z`
+  能整体退回，不会退回一半。落地前最后比对一次原文。
+- `src/agent/review/extension.ts`：把状态、装饰与动作绑成一个扩展，
+  卡片事件由它转给 `acceptEdit` / `rejectEdit` / `decideEdit`。
+- `src/agent/review/pending.css`：卡片样式，跟主题变量走
+  （`--editor-border` / `--editor-surface` / `--accent`）。
+- `Editor.tsx`：挂上扩展与样式，创建 view 时 `trackPendingView(view)`。
+
+**实机验证**
+- 在浏览器里把 widget 的 `toDOM()` 真的渲染出来：理由、两行对照
+  （原文划掉 + 新文并列）、两个逐句开关、Accept / Reject 按钮全在，
+  样式与当前主题协调。
+- `npm run build` 通过，首屏从 2983.9 KB 涨到 2991.0 KB（+7 KB），在预算内。
+
+**过程中修掉的四个问题**
+1. **`mapPos` 的关联方向反了。** 起点用 `-1`（靠左）时，在起点前插入的
+   文字不算进来，切片就少字符 → 提议被误判失效。改成靠右。
+2. **`between` 的回调语义反直觉。** 返回 `true` 是继续遍历、`false` 是停止。
+   我按直觉写反了，测试里永远只数到第一个装饰 —— 测试本身一直在假绿。
+3. **同一位置的块级 widget 会被去重。** 三条落在同一处的提议只画出一个。
+   改成按位置分组、一张卡里渲染多条。
+4. **测试用的样本让前后缀识别介入。** 「第二句。」→「换掉的第二句。」被
+   识别成「只加前缀」，卡片上显示的 before 是空的 —— 那是**正确行为**，
+   是我的测试期望写错，改用毫无共性的新文本。
+
+**验证**
+- `node --test tests/agentPending.test.ts`：18 条通过。
+- `node --test tests/agentPendingCard.test.ts`：10 条通过。
+- `npm test`：1008 条全过（980 + 28 新增）。
+- `npx tsc --noEmit`：无错误。
+- `npm run build`：全部门禁通过，首屏 2991.0 KB / 1089.1 KB gzip。
+
 ## v0.4.7
 
 > **2026-12-06 发布**。用户向说明见 `docs/changelog/CHANGELOG-V0.4.7.md`。

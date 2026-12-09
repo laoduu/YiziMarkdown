@@ -1,0 +1,105 @@
+/* 模型提议的改动：卡片画在段落之后，正文始终可见。 */
+
+.agent-pending {
+  margin: 6px 0 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--editor-border, #d8d8d8);
+  border-left: 3px solid var(--accent, #4a7dd6);
+  border-radius: 6px;
+  background: var(--editor-surface, #fafafa);
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  font-family: var(--ui-font, system-ui, sans-serif);
+}
+
+.agent-pending-invalid {
+  border-left-color: var(--warning, #c98a2e);
+  opacity: 0.9;
+}
+
+.agent-pending-reason {
+  margin-bottom: 6px;
+  color: var(--editor-text-muted, #666);
+  font-size: 0.75rem;
+}
+
+.agent-pending-message {
+  color: var(--editor-text-muted, #666);
+  font-size: 0.75rem;
+  margin-bottom: 6px;
+}
+
+.agent-pending-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.agent-pending-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.agent-pending-before {
+  color: var(--editor-text-muted, #888);
+  text-decoration: line-through;
+  text-decoration-color: rgba(200, 60, 60, 0.55);
+  opacity: 0.85;
+  overflow-wrap: anywhere;
+}
+
+.agent-pending-after {
+  color: var(--accent-strong, #1f6b3a);
+  overflow-wrap: anywhere;
+}
+
+.agent-pending-toggle {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--editor-border, #cfcfcf);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--editor-text-muted, #888);
+  font-size: 0.6875rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.agent-pending-toggle.is-on {
+  border-color: var(--accent-strong, #1f6b3a);
+  color: var(--accent-strong, #1f6b3a);
+}
+
+.agent-pending-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.agent-pending-button {
+  padding: 2px 10px;
+  border: 1px solid var(--editor-border, #cfcfcf);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--editor-text, #333);
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.agent-pending-button:hover {
+  background: var(--editor-hover, rgba(0, 0, 0, 0.04));
+}
+
+.agent-pending-button.is-primary {
+  border-color: var(--accent, #4a7dd6);
+  background: var(--accent, #4a7dd6);
+  color: #fff;
+}
+
+.agent-pending-button.is-primary:hover {
+  filter: brightness(1.06);
+}

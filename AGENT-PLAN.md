@@ -555,28 +555,47 @@ scripts/agent-live.mjs        实机验证脚本（手动跑）
 
 ---
 
-### 阶段 4 — 提议管线（3 天）
+### 阶段 4 — 提议管线（3 天）✅ 已完成
 
 **新建 / 改**
 
 ```
-src/agent/review/pending-edit.ts
-src/agent/review/decorations.ts
-src/agent/review/actions.ts
-src/lib/cm-inline-diff.ts        扩展，不重写
-src/components/Editor.tsx        接 pendingEditField
+src/agent/review/pending-edit.ts     StateField：待决定的提议
+src/agent/review/decorations.ts      卡片 widget
+src/agent/review/actions.ts          接受 / 拒绝 / 逐句取舍
+src/agent/review/extension.ts        绑成 CodeMirror 扩展
+src/agent/review/pending.css         卡片样式
+src/components/Editor.tsx            挂扩展 + trackPendingView
+tests/agentPending.test.ts           18 条
+tests/agentPendingCard.test.ts       10 条
 ```
 
-此阶段只出**整块接受 / 拒绝** UI。句子级数据已经在里面了。
+比计划的「整块接受」多做了一步：逐句开关（✓/✗）已经在卡片上了 ——
+多句改动时显示，单句时不显示。数据模型本来就有，只差这几个按钮。
 
 **验收**
 
-- [ ] 提议出现在正确的块旁边
-- [ ] 接受后文档内容 = `compose(hunks, 全 true)`
-- [ ] 拒绝后文档不变，卡片消失
-- [ ] 用户在提议期间改了该块 → 卡片变"已失效"，不乱改
-- [ ] `Ctrl+Z` 撤销接受的改动，提议回到待决定
-- [ ] `preview` 模式下可见（或点击时切到 `live`）
+- [x] 提议画在段落之后，不覆盖正文
+- [x] 接受后文档内容 = `compose(hunks, 全 true)`，一个 transaction（Ctrl+Z 整体退回）
+- [x] 拒绝后文档不变，卡片消失
+- [x] 文档变了 → 卡片变「已失效」并说明原因，不静默删掉
+- [x] 在提议之前插入文字 → 范围跟着移动，不算失效
+- [x] 同一位置的多条提议合成一张卡（块级 widget 会去重）
+- [x] 找不到原文、或原文出现多处 → 不显示（宁可不显示，不改错地方）
+- [x] 浏览器实机确认卡片渲染、样式与主题协调
+
+**`preview` 模式**：那时 CodeMirror 没挂载，卡片看不到。这条挪到阶段 5
+一起处理 —— 加一条「有 N 条待决定的修改」的提示，点了切到 live。
+
+**过程中修掉的四个问题**
+
+1. `mapPos` 的关联方向反了（起点取 `-1`），在起点前插入的文字不进范围，
+   切片少字符 → 好好的提议被误判失效。
+2. `between` 的回调返回 `true` 是继续、`false` 是停止。按直觉写反了，
+   测试里永远只数到第一个装饰 —— **测试本身一直在假绿**。
+3. 同一位置的块级 widget 会被去重，三条只画出一个。改成按位置分组。
+4. 测试样本让「前后缀识别」介入，卡片上 before 是空的 —— 那是正确行为，
+   是测试期望写错。
 - [ ] 远程文件落地走 `saveRouter` 的 etag 检查
 
 ---
@@ -818,7 +837,7 @@ cd src-tauri && cargo test && cargo clippy
 | 1 传输层 | **完成** | `src-tauri/src/ai_wire.rs`（20 条 Rust 单测）+ `ai_step` 取代 `ai_chat`；`src/lib/aiTurns.ts`、`aiStream.ts` 重写；854 条前端测试 + 218 条 Rust 测试全过；**实机验证**：mimo 与 longcat 的单工具与并行双工具调用均正确 |
 | 2 文档模型 | **完成** | `src/agent/document/{blocks,units,compose,annotate,edit-actions}.ts`；79 条前端测试（933 全过），含「单位拼接逐字节等于原文」性质测试 |
 | 3 工具 | **完成** | `src/agent/tools/{context,document,edit,index}.ts`；47 条测试（980 全过）；**实机**：MiMo 自己完成「搜索 → 读段落 → 提议 → 回复」四步 |
-| 4 提议管线 | 未开始 | |
+| 4 提议管线 | **完成** | `src/agent/review/{pending-edit,decorations,actions,extension}.ts` + `pending.css`；28 条测试（1008 全过）；浏览器里实机确认卡片渲染与样式 |
 | 5 提示词 | 未开始 | |
 | 6 逐句审阅 | 未开始 | |
 | 7 流式落位 | 未开始 | |

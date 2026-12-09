@@ -35,6 +35,8 @@ import { detectSelectionFormats } from '../lib/selectionFormatState'
 import { isRangeStillValid, type DiffLine } from '../lib/inlineAI'
 import { findUniqueRange, pruneHistory, resolveDocKey, withHistory, type InlineAIHistoryRecord } from '../lib/inlineAIHistory'
 import { inlineDiffField, setInlineDiff } from '../lib/cm-inline-diff'
+import { pendingEditsExtension, trackPendingView } from '../agent/review/extension.ts'
+import '../agent/review/pending.css'
 import { frontMatterField, frontMatterLines } from '../lib/cm-frontmatter'
 import { headingFoldExtension } from '../lib/cm-heading-fold'
 import { slashMenuExtension, slashMenuState, showSlashMenu, hideSlashMenu, slashMenuAction } from '../lib/cm-slash-menu'
@@ -1828,6 +1830,8 @@ const Editor = forwardRef<EditorRef, EditorProps>(({ content, onChange, onSearch
         frontMatterField,
         frontMatterLines,
         inlineDiffField,
+        // 模型提议的改动画在这里（v0.5.0）。
+        pendingEditsExtension(),
         // 任务列表回车续写：必须压过 markdownKeymap 自带的 Enter（只补 `- `）
         Prec.highest(keymap.of([{ key: 'Enter', run: taskListEnter }])),
         keymap.of([
@@ -1860,6 +1864,7 @@ const Editor = forwardRef<EditorRef, EditorProps>(({ content, onChange, onSearch
     })
 
     viewRef.current = view
+    trackPendingView(view)
     viewReadyRef.current = true
     lastSyncedFromEditorRef.current = content
     scheduleMarkerNbspFix(view)
