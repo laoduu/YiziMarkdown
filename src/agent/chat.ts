@@ -19,6 +19,7 @@ import {
 } from './route.ts'
 import type { DocContext } from './tools/context.ts'
 import { executeTool, howToRun, newToolEnv, toolSpecs, type ToolEnv } from './tools/index.ts'
+import type { FetchedPage, PageFetcher } from './tools/fetch.ts'
 import { nextPlanItem, planUnfinished, type PlanItem, type PlanState } from './tools/plan.ts'
 import { findingsDigest, type Finding } from './findings.ts'
 import { noThinkingFor } from '../lib/providerBody.ts'
@@ -66,6 +67,8 @@ export interface ChatRequest {
    *  默认走 `ai_step`（Tauri）。测试里换成一个假的，就能在没有网络、
    *  没有 Tauri 的环境里验证循环、取消与提议事件。 */
   transport?: StepTransport
+  /** 抓网页的实现。默认走 Tauri；测试里注入假的。 */
+  fetcher?: PageFetcher
 }
 
 /** 一次模型步骤的传输：给定请求，把流翻译成一个 `StepResult`。
@@ -160,6 +163,7 @@ function stepBrief(env: ToolEnv): string {
 /** 跑一次。`onEvent` 会被调很多次；返回的句柄用来取消。 */
 export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => void): ChatHandle {
   const env = newToolEnv(request.document, MODES[request.mode].canEdit)
+  env.fetcher = request.fetcher ?? defaultPageFetcher
   const room = roomOfWindow(windowFor(request.model))
   // 只有这次真的带上了供应商联网配置，才告诉模型可以联网。
   const webSearch = Boolean(
@@ -555,6 +559,12 @@ function oneStep(
     })
     track(handle)
   })
+}
+
+/** 默认的抓取实现：Rust 的 `fetch_url`（校验、重定向、编码都在那边）。 */
+const defaultPageFetcher: PageFetcher = async (url, maxChars) => {
+  const { invoke } = await import('@tauri-apps/api/core')
+  return invoke<FetchedPage>('fetch_url', { url, maxChars })
 }
 
 /** 默认的传输：`ai_step`，经 Tauri 事件流式回来。

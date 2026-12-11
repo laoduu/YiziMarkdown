@@ -810,6 +810,7 @@ export const de = {
     findingContradicted: 'widersprüchlich',
     findingUnverifiable: 'nicht prüfbar',
     toolFinding: 'Prüfergebnis erfassen',
+    toolFetch: 'Webseite wird gelesen',
     accept: 'Annehmen',
     reject: 'Ablehnen',
   },

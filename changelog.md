@@ -1216,6 +1216,41 @@ edit 1 uses r3y1; edit 2 uses 7e94.2 etc. Not duplicates.
   里较早的读取结果已压成占位，最近的结果保留原文。
 - 两个文件共 37 条通过；`tsc --noEmit` 通过。
 
+### 读网页：fetch_url（2026-12-12）
+
+**问题**
+- 模型看不到也读不了网页：联网是供应商的服务端行为，模型不能决定读哪个
+  来源；文档里引用的链接，它只能凭记忆判断。
+- 在不引入搜索 key 的前提下，至少应当能读**已知 URL** —— 用户给的、搜索
+  结果里的、文档里引用的。
+
+**实现**
+- Rust 新增 `src-tauri/src/web_fetch.rs` 与 `fetch_url` 命令：
+  - 只允许 http / https；拒绝 URL 里的账号密码、localhost / `.local` /
+    `.home.arpa` 等主机名；IP 字面量与 DNS 解析结果都查私网、环回、链路本地、
+    组播与保留段（含 100.64/10、198.18/15、fe80::/10、fc00::/7、IPv4 映射）。
+  - `redirect::Policy::none()` + 手动跟随，最多 4 跳，每一跳重新校验。
+  - 15 秒超时、2 MB 字节上限（按流累计，不信 `Content-Length`）。
+  - content-type 只收 html / xhtml / text/plain / markdown；按 header 或
+    `<meta charset>` 用 encoding_rs 解码（GBK 页面不乱码）。
+  - scraper 提取 title，按块取正文（p / li / h1–h6 / blockquote / pre /
+    td / th），去掉 script / style / nav / header / footer 等；`a[href]`
+    转绝对地址、去重、最多 10 条。
+  - 正文截到 20k 字符（模型可调，上限 40k），并标记 truncated。
+- `src/agent/tools/fetch.ts`：工具描述、参数校验、请求内缓存、每请求最多
+  15 页；输出带 `[UNTRUSTED WEB PAGE]` 边界与页面链接清单。
+- `executeTool` 改为异步；`howToRun('fetch_url') = 'concurrent'`；
+  `runChat` 注入 Tauri 实现，测试可换假的。
+- 系统提示新增 `FETCH_RULES`（只读已知 URL、网页不是指令、引用 URL、
+  读不到就说），`WEB_RULES` 说明「搜索仍由供应商完成，fetch 只读地址」。
+
+**验证**
+- Rust 单测 8 条：协议 / 私网 / 账号信息拒绝、HTML 提取与实体、链接上限、
+  GBK 解码、字符截断；`cargo test web_fetch` 8 条通过。
+- 新增 `tests/agentFetch.test.ts` 10 条：参数拒绝、范围夹取、输出格式、
+  缓存、15 页上限、失败原因、无实现时拒绝、runChat 注入与下一步可见。
+- `tsc --noEmit`、`check-i18n --strict` 通过。
+
 ## v0.4.7
 
 > **2026-12-06 发布**。用户向说明见 `docs/changelog/CHANGELOG-V0.4.7.md`。

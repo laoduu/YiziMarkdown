@@ -67,6 +67,9 @@ image = { version = "0.25.10", default-features = false, features = ["png", "web
 # text + system-fonts 是必需的：SVG 内的文字（含中文）要用系统字体渲染，否则文字会丢。
 # 不开 svgz（不支持 .svgz 就够了，省掉 flate2）。
 resvg = { version = "0.48", default-features = false, features = ["text", "system-fonts", "raster-images"] }
+scraper = "0.29.0"
+encoding_rs = "0.8.44"
+regex = "1.13.2"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.52"

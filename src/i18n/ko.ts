@@ -810,6 +810,7 @@ export const ko = {
     findingContradicted: '모순 있음',
     findingUnverifiable: '확인 불가',
     toolFinding: '검증 결과 기록',
+    toolFetch: '웹 페이지 읽기',
     accept: '수락',
     reject: '거절',
   },

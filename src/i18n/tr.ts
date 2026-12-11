@@ -810,6 +810,7 @@ export const tr = {
     findingContradicted: 'çelişkili',
     findingUnverifiable: 'doğrulanamadı',
     toolFinding: 'Doğrulama kaydediliyor',
+    toolFetch: 'Web sayfası okunuyor',
     accept: 'Kabul et',
     reject: 'Reddet',
   },

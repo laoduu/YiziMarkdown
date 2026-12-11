@@ -828,6 +828,7 @@ export const en = {
     findingContradicted: 'contradicted',
     findingUnverifiable: 'unverified',
     toolFinding: 'Recording a check',
+    toolFetch: 'Reading a web page',
     accept: 'Accept',
     reject: 'Reject',
   },

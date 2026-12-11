@@ -234,9 +234,9 @@ test('计划工具在两种模式下都有，schema 的 required 在对象层', 
   assert.equal(howToRun('update_plan'), 'inOrder')
 })
 
-test('计划工具在只读模式下也能用', () => {
+test('计划工具在只读模式下也能用', async () => {
   const env = newToolEnv(documentOfMarkdown('第一句。'), false)
-  const output = executeTool(env, {
+  const output = await executeTool(env, {
     callId: 'c1',
     name: 'update_plan',
     arguments: JSON.stringify({ steps: [{ title: '查资料', status: 'in_progress' }] }),

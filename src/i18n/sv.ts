@@ -810,6 +810,7 @@ export const sv = {
     findingContradicted: 'motsagd',
     findingUnverifiable: 'ej verifierbar',
     toolFinding: 'Registrerar en kontroll',
+    toolFetch: 'Läser en webbsida',
     accept: 'Acceptera',
     reject: 'Avvisa',
   },

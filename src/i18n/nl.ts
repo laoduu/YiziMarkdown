@@ -810,6 +810,7 @@ export const nl = {
     findingContradicted: 'tegenstrijdig',
     findingUnverifiable: 'niet te verifiëren',
     toolFinding: 'Controle vastleggen',
+    toolFetch: 'Webpagina lezen',
     accept: 'Accepteren',
     reject: 'Weigeren',
   },

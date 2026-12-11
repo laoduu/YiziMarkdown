@@ -40,6 +40,8 @@ mod omml;
 // WebDAV 云端存储（v0.3.0）
 mod remote_cache;
 mod webdav;
+/// v0.5.0：读一个已知 URL 的正文（agent 的 `fetch_url` 工具，Rust 侧）。
+mod web_fetch;
 
 // 文档图片资产：粘贴图片落盘 / 未命名暂存 / 保存迁移（v0.4.3）
 mod doc_assets;
@@ -2676,6 +2678,7 @@ fn main() {
             ai_list_models,
             ai_step,
             ai_cancel,
+            web_fetch::fetch_url,
             // WebDAV 云端存储（v0.3.0）
             webdav_set_credentials,
             webdav_has_credentials,

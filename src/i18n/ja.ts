@@ -810,6 +810,7 @@ export const ja = {
     findingContradicted: '矛盾あり',
     findingUnverifiable: '確認できず',
     toolFinding: '検証結果を記録',
+    toolFetch: 'Web ページを読み取り',
     accept: '承認',
     reject: '拒否',
   },

@@ -809,6 +809,7 @@ export const ru = {
     findingContradicted: 'противоречие',
     findingUnverifiable: 'не удалось проверить',
     toolFinding: 'Запись проверки',
+    toolFetch: 'Чтение веб-страницы',
     accept: 'Принять',
     reject: 'Отклонить',
   },

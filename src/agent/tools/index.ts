@@ -11,6 +11,7 @@ import type { ToolOutput, ToolRun, ToolSpec } from '../types.ts'
 import type { DocContext } from './context.ts'
 import { readDocument, searchDocument } from './document.ts'
 import { newLedger, proposeEdits, proposedOutput, type Proposal, type ProposalLedger } from './edit.ts'
+import { fetchPage, fetchUrlSpec, type PageFetcher } from './fetch.ts'
 import { newFindingState, recordFinding, type FindingState } from '../findings.ts'
 import { newPlanState, updatePlan, type PlanState } from './plan.ts'
 
@@ -27,6 +28,12 @@ export interface ToolEnv {
   findings: FindingState
   /** 只读（`ask` 模式）：不提供改文档的工具。 */
   canEdit: boolean
+  /** 抓网页的实现：应用里走 Tauri，测试里注入假的。 */
+  fetcher?: PageFetcher
+  /** 这次请求已经抓了几页。 */
+  fetches: number
+  /** 同一 URL 只抓一次：缓存的是给模型看的文本。 */
+  fetched: Map<string, string>
 }
 
 export function newToolEnv(document: DocContext, canEdit: boolean): ToolEnv {
@@ -37,11 +44,14 @@ export function newToolEnv(document: DocContext, canEdit: boolean): ToolEnv {
     plan: newPlanState(),
     findings: newFindingState(),
     canEdit,
+    fetches: 0,
+    fetched: new Map(),
   }
 }
 
 const READ_DOCUMENT = 'read_document'
 const SEARCH_DOCUMENT = 'search_document'
+const FETCH_URL = 'fetch_url'
 const RECORD_FINDING = 'record_finding'
 const PROPOSE_EDIT = 'propose_edit'
 const UPDATE_PLAN = 'update_plan'
@@ -80,6 +90,7 @@ export function toolSpecs(canEdit: boolean): ToolSpec[] {
     },
   ]
   specs.push(recordFindingSpec())
+  specs.push(fetchUrlSpec())
   if (canEdit) specs.push(proposeEditSpec())
   specs.push(updatePlanSpec())
   return specs
@@ -259,22 +270,28 @@ function proposeEditSpec(): ToolSpec {
   }
 }
 
-/** 这个工具该怎么跑：只读的并发，其余串行。 */
+/** 这个工具该怎么跑：只读的（文档与网页）并发，其余串行。 */
 export function howToRun(name: string): ToolRun {
-  if (name === READ_DOCUMENT || name === SEARCH_DOCUMENT) return 'concurrent'
+  if (name === READ_DOCUMENT || name === SEARCH_DOCUMENT || name === FETCH_URL) {
+    return 'concurrent'
+  }
   return 'inOrder'
 }
 
-/** 执行一个工具调用。不认识的工具如实告诉模型。 */
-export function executeTool(
+/** 执行一个工具调用。不认识的工具如实告诉模型。
+ *
+ *  `fetch_url` 要走网络，所以整个入口是异步的；文档类工具仍然立即返回。 */
+export async function executeTool(
   env: ToolEnv,
   call: { callId: string; name: string; arguments: string },
-): ToolOutput {
+): Promise<ToolOutput> {
   switch (call.name) {
     case READ_DOCUMENT:
       return readDocument(env.document, call.arguments)
     case SEARCH_DOCUMENT:
       return searchDocument(env.document, call.arguments)
+    case FETCH_URL:
+      return fetchPage(env, call.arguments)
     case RECORD_FINDING:
       return recordFinding(env.findings, env.plan, call.arguments)
     case UPDATE_PLAN:

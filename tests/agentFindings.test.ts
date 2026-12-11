@@ -171,7 +171,7 @@ test('计数行单复数正确', () => {
 
 // ------------------------------------------------------------------ 工具表
 
-test('record_finding 在两种模式下都可用，串行执行', () => {
+test('record_finding 在两种模式下都可用，串行执行', async () => {
   for (const canEdit of [true, false]) {
     const names = toolSpecs(canEdit).map((spec) => spec.name)
     assert.ok(names.includes('record_finding'), names.join(','))
@@ -179,7 +179,7 @@ test('record_finding 在两种模式下都可用，串行执行', () => {
   assert.equal(howToRun('record_finding'), 'inOrder')
 
   const env = newToolEnv(documentOfMarkdown('第一句。'), false)
-  const output = executeTool(env, {
+  const output = await executeTool(env, {
     callId: 'c1',
     name: 'record_finding',
     arguments: JSON.stringify({ claim: 'A', verdict: 'unverifiable' }),

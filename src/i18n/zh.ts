@@ -828,6 +828,7 @@ export const zh = {
     findingContradicted: '有矛盾',
     findingUnverifiable: '无法证实',
     toolFinding: '记录核查结果',
+    toolFetch: '读取网页',
     accept: '接受',
     reject: '拒绝',
   },

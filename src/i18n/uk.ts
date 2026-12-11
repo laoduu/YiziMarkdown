@@ -810,6 +810,7 @@ export const uk = {
     findingContradicted: 'суперечність',
     findingUnverifiable: 'не вдалося перевірити',
     toolFinding: 'Запис результатів перевірки',
+    toolFetch: 'Читання вебсторінки',
     accept: 'Прийняти',
     reject: 'Відхилити',
   },

@@ -826,6 +826,7 @@ export const zhTW = {
     findingContradicted: '有矛盾',
     findingUnverifiable: '無法證實',
     toolFinding: '記錄核查結果',
+    toolFetch: '讀取網頁',
     accept: '接受',
     reject: '拒絕',
   },
