@@ -466,3 +466,73 @@ test('流式文本会按到达顺序报出来', async () => {  const streamy: St
     .join('')
   assert.equal(text, '一二三')
 })
+
+test('计划翻页后，之前读过的长文不再整段重发', async () => {
+  // 一节足够长：一次读取就超过「短结果」阈值（600 字符）。
+  const long = '这是一段需要核对的长文。'.repeat(150)
+  const doc = documentOfMarkdown(
+    `# 标题\n\n## 第一节\n\n${long}\n\n## 第二节\n\n短。`,
+  )
+  const payloads: Parameters<StepTransport>[0][] = []
+  let at = 0
+  const transport: StepTransport = (payload, callbacks) => {
+    payloads.push(payload)
+    at++
+    const step: StepResult =
+      at === 1
+        ? {
+            kind: 'toolCalls',
+            turns: ['a', 'b', 'c', 'd'].map((id) => ({
+              kind: 'toolCall' as const,
+              callId: id,
+              name: 'read_document',
+              arguments: JSON.stringify({ heading: '第一节' }),
+            })),
+          }
+        : at === 2
+          ? {
+              kind: 'toolCalls',
+              turns: [
+                {
+                  kind: 'toolCall',
+                  callId: 'u1',
+                  name: 'update_plan',
+                  arguments: JSON.stringify({
+                    steps: [
+                      { title: '第一节', status: 'done', doneWhen: '第一节读完' },
+                      { title: '第二节', status: 'done', doneWhen: '第二节读完' },
+                    ],
+                  }),
+                },
+              ],
+            }
+          : { kind: 'done', text: '完成。' }
+    queueMicrotask(() => callbacks.onStep(step))
+    return { requestId: 'x', cancel: () => {}, dispose: () => {} }
+  }
+
+  const events: ChatEvent[] = []
+  runChat(
+    { ...request(transport), document: doc, message: '核对第一节和第二节' },
+    (event) => events.push(event),
+  )
+  await settled(events)
+
+  // 第三次请求：四条读取结果 + 一条计划结果，最近三条按规则保留原文，
+  // 较早的两条读取压成占位。
+  const sent = payloads[2].turns ?? []
+  const omitted = sent.filter(
+    (turn) => turn.kind === 'toolResult' && turn.output.includes('result omitted'),
+  )
+  assert.equal(omitted.length, 2)
+  const kept = sent.filter(
+    (turn) => turn.kind === 'toolResult' && turn.output.includes('需要核对的长文'),
+  )
+  assert.equal(kept.length, 2, '最近的结果保留原文')
+  for (const turn of omitted) {
+    assert.ok(turn.kind === 'toolResult' && turn.callId, '占位结果仍要带 callId')
+  }
+  // 界面上的历史没被改：轨迹仍能看到完整结果。
+  const done = events.find((event) => event.type === 'done')
+  assert.equal(done?.type === 'done' ? done.reply : '', '完成。')
+})

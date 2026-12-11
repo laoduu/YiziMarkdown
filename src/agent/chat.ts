@@ -24,7 +24,7 @@ import { findingsDigest, type Finding } from './findings.ts'
 import { noThinkingFor } from '../lib/providerBody.ts'
 import type { Proposal } from './tools/edit.ts'
 import { pendingFrom, type PendingEdit } from './review/pending-edit.ts'
-import { fitHistory, roomOfWindow, windowFor } from './room.ts'
+import { fitHistory, compactHistory, roomOfWindow, windowFor } from './room.ts'
 import {
   metricsOf,
   newTrace,
@@ -245,6 +245,10 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
   let gatedThisStep = false
   /** 当前这一步已经提交了几条 propose_edit：多步计划里一步只做一件事。 */
   let proposedThisStep = 0
+  /** 当前计划项开始时历史的下标：之前的原文读取可以压成一行。 */
+  let pruneBefore = 0
+  /** 上次压缩时计划的 revision，用来识别「翻到下一项」。 */
+  let pruneRevision = 0
 
   const loop = runAgentLoop({
     history: [...fitted.history],
@@ -259,6 +263,13 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
       toolsThisStep = []
       emit({ type: 'step', index: stepIndex, max: MAX_STEPS })
 
+      // 计划翻到下一项：之前那些「读」的原文不必再整段重发，位置记在这里。
+      if (env.plan.revision !== pruneRevision) {
+        pruneRevision = env.plan.revision
+        pruneBefore = turns.length
+      }
+      const sentTurns = compactHistory(turns, pruneBefore)
+
       const routing = !routed
       const planning = !routing && planGate
       const phase: TracePhase = routing ? 'route' : planning ? 'plan' : 'step'
@@ -271,7 +282,7 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
             ? `${system}\n\n${focus}`
             : system
       const startedAt = Date.now()
-      const requestChars = promptChars(systemForStep, turns)
+      const requestChars = promptChars(systemForStep, sentTurns)
 
       const stepRequest = routing
         ? // 第一步只做路由：小提示 + route 工具，不思考，不显示正文。
@@ -279,7 +290,7 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
             request,
             {
               system: systemForStep,
-              turns,
+              turns: sentTurns,
               canEdit: false,
               suppressText: true,
               tools: [routeSpec()],
@@ -296,7 +307,7 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
             request,
             {
               system: systemForStep,
-              turns,
+              turns: sentTurns,
               canEdit: env.canEdit,
               suppressText: planning,
               planningOnly: planning,

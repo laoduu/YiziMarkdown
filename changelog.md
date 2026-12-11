@@ -1190,6 +1190,32 @@ edit 1 uses r3y1; edit 2 uses 7e94.2 etc. Not duplicates.
 - 相关 9 个测试文件共 155 条全过；`tsc --noEmit` 通过；
   `check-i18n --strict` 缺失 0 个键（静态 813）。
 
+### 按计划项裁剪重发的历史（2026-12-12）
+
+**问题**
+- `loop.ts` 把每一步的工具结果原文永久留在 `turns` 里，下一轮再整段发回去。
+  多节核查时，模型每走一步都要重新消化前面几万字符，思考只能越写越长。
+- `fitHistory` 只在超预算时从最老的整条丢弃：要么没超（白付延迟与费用），
+  要么一刀切掉（丢掉了还在用的上下文）。
+
+**实现**
+- `src/agent/room.ts` 新增 `compactHistory(turns, pruneBefore, keep = 3)`：
+  - 只压缩 `read_document` / `search_document` / `fetch_url` 的结果，且只压缩
+    `pruneBefore` 之前的；`propose_edit`、`update_plan` 的结果从不改。
+  - 最近 `keep` 条结果保留原文，短于 600 字符的也保留。
+  - 换成一行占位（工具名 + 原字符数 + 「结论已在 findings」），
+    **保留 `toolCall` / `toolResult` 的配对与 `callId`**：三家接口都要求成对。
+  - 返回副本，不改历史：界面轨迹仍能看到完整结果。
+- `chat.ts` 在计划 `revision` 变化（翻到下一项）时记下 `pruneBefore`；
+  下一次请求用压缩后的副本，提示词字数按压缩后统计。
+
+**验证**
+- `tests/agentRoom.test.ts` 新增 3 条：配对与 callId 保留、写入类不压缩、
+  短结果与 `pruneBefore=0` 原样返回。
+- `tests/agentRunChat.test.ts` 新增 1 条端到端：两节计划翻页后，第三次请求
+  里较早的读取结果已压成占位，最近的结果保留原文。
+- 两个文件共 37 条通过；`tsc --noEmit` 通过。
+
 ## v0.4.7
 
 > **2026-12-06 发布**。用户向说明见 `docs/changelog/CHANGELOG-V0.4.7.md`。

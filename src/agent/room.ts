@@ -257,3 +257,51 @@ function turnText(turn: AgentTurn): string {
       return turn.output
   }
 }
+
+/** 哪些工具的结果在计划项翻页后可以只留一行提示。
+ *
+ *  它们都是「读」：结论应该已经由 `record_finding` 或那一项的编辑消化掉；
+ *  真要原文，模型可以按标题重读一次。写的结果（提议、计划）从不裁。 */
+const COMPACTABLE = new Set(['read_document', 'search_document', 'fetch_url'])
+
+/** 短于这个长度的结果留着：省不下几行，却可能正是下一句要用的原话。 */
+const COMPACT_MIN_CHARS = 600
+
+/** 把「当前计划项之前」的大块读取结果换成一行占位。
+ *
+ *  这是「思考越来越长」的主要治理点：之前每一轮都把前面几万字符的原文
+ *  重新发一遍，模型只能反复消化。占位保留 `toolCall` / `toolResult` 的
+ *  配对与 `callId` —— 三家 wire format 都要求它们成对出现。
+ *
+ *  `pruneBefore` 是当前计划项开始时历史的下标；`keep` 是无论如何都保留
+ *  原文的最近结果数。返回副本，不改原历史（界面轨迹仍完整）。 */
+export function compactHistory(
+  turns: readonly AgentTurn[],
+  pruneBefore: number,
+  keep = 3,
+): AgentTurn[] {
+  if (pruneBefore <= 0) return [...turns]
+  const results = turns
+    .map((turn, index) => ({ turn, index }))
+    .filter(({ turn }) => turn.kind === 'toolResult')
+  const keepFrom = Math.max(0, results.length - keep)
+  const keptIndexes = new Set(results.slice(keepFrom).map(({ index }) => index))
+
+  const names = new Map<string, string>()
+  for (const turn of turns) {
+    if (turn.kind === 'toolCall') names.set(turn.callId, turn.name)
+  }
+
+  return turns.map((turn, index) => {
+    if (turn.kind !== 'toolResult') return turn
+    if (index >= pruneBefore) return turn
+    if (keptIndexes.has(index)) return turn
+    const name = names.get(turn.callId) ?? ''
+    if (!COMPACTABLE.has(name)) return turn
+    if (turn.output.length < COMPACT_MIN_CHARS) return turn
+    return {
+      ...turn,
+      output: `[${name} result omitted from the re-sent history: ${turn.output.length.toLocaleString()} characters from an earlier plan step. Its conclusion is in the findings; read that section again only if you need the exact wording.]`,
+    }
+  })
+}

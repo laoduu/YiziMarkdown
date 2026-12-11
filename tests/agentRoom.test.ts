@@ -12,6 +12,7 @@ import {
   HISTORY_MOST,
   UNKNOWN_WINDOW,
   UNITS_PER_TOKEN,
+  compactHistory,
   fitDocument,
   fitHistory,
   roomOfWindow,
@@ -193,4 +194,63 @@ test('工具结果也计入预算', () => {
   ]
   const fitted = fitHistory(history, 100)
   assert.ok(fitted.dropped > 0, '五百字的工具结果该把预算撑爆')
+})
+
+// ------------------------------------------------------------------ 计划项裁剪
+
+/** 一段带一个读取和一条结果的对话。 */
+function withRead(callId: string, name: string, output: string): AgentTurn[] {
+  return [
+    { kind: 'toolCall', callId, name, arguments: '{"heading":"第一节"}' },
+    { kind: 'toolResult', callId, output },
+  ]
+}
+
+test('翻到下一项后，之前的读取结果只留一行占位，配对与 callId 仍在', () => {
+  const turns: AgentTurn[] = [
+    { kind: 'user', text: '核对全文' },
+    ...withRead('a', 'read_document', 'x'.repeat(5000)),
+    ...withRead('b', 'search_document', 'y'.repeat(2000)),
+    ...withRead('c', 'read_document', 'z'.repeat(3000)),
+    ...withRead('d', 'read_document', 'w'.repeat(3000)),
+    ...withRead('e', 'read_document', 'v'.repeat(3000)),
+  ]
+  // pruneBefore 覆盖前两条结果；最近 3 条保留原文。
+  const compacted = compactHistory(turns, 5, 3)
+
+  const resultA = compacted.find(
+    (turn) => turn.kind === 'toolResult' && turn.callId === 'a',
+  )
+  assert.ok(resultA && resultA.kind === 'toolResult')
+  assert.equal(resultA.kind === 'toolResult' ? resultA.callId : '', 'a')
+  assert.match(resultA.kind === 'toolResult' ? resultA.output : '', /read_document result omitted/)
+  assert.ok(
+    compacted.some((turn) => turn.kind === 'toolCall' && turn.callId === 'a'),
+    'toolCall 不能丢：配对坏了三家接口都会报错',
+  )
+  assert.equal(compacted.length, turns.length, '只换内容，不改条数')
+
+  const last = compacted[compacted.length - 1]
+  assert.equal(last.kind === 'toolResult' ? last.output.length : 0, 3000, '最近的结果保留原文')
+})
+
+test('写入类工具的结果从不压缩', () => {
+  const turns: AgentTurn[] = [
+    ...withRead('p', 'propose_edit', 'q'.repeat(5000)),
+    ...withRead('r', 'read_document', 'x'.repeat(5000)),
+  ]
+  const compacted = compactHistory(turns, 4, 0)
+  const proposal = compacted.find(
+    (turn) => turn.kind === 'toolResult' && turn.callId === 'p',
+  )
+  assert.equal(proposal?.kind === 'toolResult' ? proposal.output.length : 0, 5000)
+})
+
+test('短结果不压缩，pruneBefore 为 0 时原样返回', () => {
+  const turns: AgentTurn[] = [...withRead('a', 'read_document', 'short')]
+  assert.equal(compactHistory(turns, 2, 0)[0], turns[0], '短结果该原样保留')
+  assert.deepEqual(compactHistory(turns, 0, 0), turns)
+
+  const copy = compactHistory(turns, 0, 0)
+  assert.notEqual(copy, turns, '返回副本，不改历史')
 })
