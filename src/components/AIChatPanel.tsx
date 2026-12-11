@@ -20,6 +20,7 @@ import {
   type ChatMessage,
 } from '../agent/panel-helpers.ts'
 import { applyChatEvent } from '../agent/panel-steps.ts'
+import { historyFromMessages } from '../agent/panel-history.ts'
 import AgentTrace from './AgentTrace'
 
 
@@ -552,14 +553,7 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
       : null
     if (activeSkill && skillPrompt) skillPromptCache.current[activeSkill.file] = skillPrompt
 
-    const history = messages
-      .filter((m) => m.content.trim() && !m.error)
-      .slice(-(aiContextTurns * 2))
-      .map((m) =>
-        m.role === 'assistant'
-          ? ({ kind: 'assistant', text: m.content } as const)
-          : ({ kind: 'user', text: m.content } as const),
-      )
+    const history = historyFromMessages(messages, aiContextTurns)
 
     const handle = runChat(
       {
@@ -592,6 +586,7 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
             finishReply(
               finish,
               lastAssistant?.kind === 'assistant' ? lastAssistant.text : event.reply,
+              event.turns,
             )
             break
           }

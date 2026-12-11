@@ -1290,6 +1290,39 @@ edit 1 uses r3y1; edit 2 uses 7e94.2 etc. Not duplicates.
   22 条通过；`npm test` 1187 条全过；`tsc --noEmit` 通过。
 - 滚动 / 缩放时仍只重算位置，不改文档；`has-revisions` 留白逻辑保持不变。
 
+### 连续对话的历史与网络重试（2026-12-12）
+
+**问题**
+- 连续对话时，界面只把「role + content」当历史交给模型，一轮 agent 跑完的
+  工具调用与结果在 `done` 之后就丢了。用户追问一句「？」，模型看不到自己
+  刚才读过哪几节、提过哪些修改，于是把整件事重做一遍。
+- LongCat 偶尔报 `openai request failed: error sending request for url (...)`：
+  这句话没有带 `source` 链，看不出是 DNS、连接超时还是 TLS；连接层的一次
+  偶发失败也会直接让整轮对话失败，没有重试。
+
+**实现**
+- 新增 `src/agent/panel-history.ts`（纯逻辑）：
+  - 助手消息带 `turns` 时整段回放（用户话已经在里面，不会重复）；
+  - 没有 `turns` 的旧消息退回 `role + content`；
+  - 连续的 user turn 合并、结尾未获回答的 user turn 丢掉，保证角色交替；
+  - 轮数限制按消息取，展开后仍是完整的一轮。
+- `ChatMessage.turns` 保存 `done` 带回的完整记录；`finishReply()` 收尾时
+  一并写入。`AIChatPanel` 的历史构建改用 `historyFromMessages()`。
+- Rust `ai_proxy.rs`：
+  - 新增 `send_request()`：`is_connect() || is_timeout()` 时补一次 400ms 后的
+    重试（只重试「还没拿到响应」的请求，不会重复已产生的内容）；
+  - 新增 `network_error()`：沿 `std::error::Error::source()` 链拼出真正原因；
+  - openai / anthropic / ollama 三条发送路径统一走这两个函数。
+
+**验证**
+- 新增 `tests/agentPanelHistory.test.ts` 7 条：整段回放不重复用户话、旧消息
+  回退、错误消息跳过与连续用户合并、结尾用户丢弃、轮数 0、按轮截取、空列表；
+  `tests/agentChat.test.ts` 新增 1 条：收尾把 turns 存进消息。
+- `npm test` 1195 条全过；`tsc --noEmit` 通过；`cargo check` 通过（仅原有
+  `anthropic_body` 未使用警告）。
+- 网络错误文案现在形如
+  `openai request failed: error sending request for url (...): tcp connect error: ...`。
+
 ## v0.4.7
 
 > **2026-12-06 发布**。用户向说明见 `docs/changelog/CHANGELOG-V0.4.7.md`。

@@ -734,6 +734,44 @@ fn http_client() -> Result<reqwest::Client, String> {
         .map_err(|e| format!("http client init failed: {e}"))
 }
 
+/// 连接层失败补一次重试：偶发的连接重置 / 超时不该让整轮对话失败。
+///
+/// 只重试「还没拿到响应」的请求 —— 重试不会重复已经产生的内容。
+/// 其余错误直接报出完整原因链（DNS / TLS / 代理 / 连接被拒），
+/// 而不是一句看不出所以然的 `error sending request`。
+async fn send_request(
+    provider: &str,
+    request: reqwest::RequestBuilder,
+) -> Result<reqwest::Response, String> {
+    let retry = request.try_clone();
+    match request.send().await {
+        Ok(response) => Ok(response),
+        Err(error) => {
+            let transient = error.is_connect() || error.is_timeout();
+            let Some(retry) = retry.filter(|_| transient) else {
+                return Err(network_error(provider, error));
+            };
+            tokio::time::sleep(Duration::from_millis(400)).await;
+            retry
+                .send()
+                .await
+                .map_err(|second| network_error(provider, second))
+        }
+    }
+}
+
+/// 把 reqwest 的 `source` 链一路拼出来：真正的原因在第二、三层。
+fn network_error(provider: &str, error: reqwest::Error) -> String {
+    let mut text = error.to_string();
+    let mut cause = std::error::Error::source(&error);
+    while let Some(next) = cause {
+        text.push_str(": ");
+        text.push_str(&next.to_string());
+        cause = next.source();
+    }
+    format!("{provider} request failed: {text}")
+}
+
 /// 流中断时给用户一句能行动的话，而不是裸的
 /// `error decoding response body`。
 fn stream_error(provider: &str, error: reqwest::Error) -> String {
@@ -905,12 +943,13 @@ async fn run_openai(
     );
 
     let client = http_client()?;
-    let resp = with_provider_auth(client.post(&url), &req.provider, api_key)
-        .header("content-type", "application/json")
-        .json(&body)
-        .send()
-        .await
-        .map_err(|e| format!("openai request failed: {e}"))?;
+    let resp = send_request(
+        "openai",
+        with_provider_auth(client.post(&url), &req.provider, api_key)
+            .header("content-type", "application/json")
+            .json(&body),
+    )
+    .await?;
 
     if !resp.status().is_success() {
         let status = resp.status();
@@ -998,11 +1037,7 @@ async fn run_anthropic(
     if !api_key.is_empty() {
         rb = rb.bearer_auth(api_key);
     }
-    let resp = rb
-        .json(&body)
-        .send()
-        .await
-        .map_err(|e| format!("anthropic request failed: {e}"))?;
+    let resp = send_request("anthropic", rb.json(&body)).await?;
 
     if !resp.status().is_success() {
         let status = resp.status();
@@ -1079,12 +1114,7 @@ async fn run_ollama(
     let body = ai_wire::openai_body(&req.model, &req.turns, &req.tools, req.system.as_deref());
 
     let client = http_client()?;
-    let resp = client
-        .post(&url)
-        .json(&body)
-        .send()
-        .await
-        .map_err(|e| format!("ollama request failed: {e}"))?;
+    let resp = send_request("ollama", client.post(&url).json(&body)).await?;
 
     if !resp.status().is_success() {
         let status = resp.status();

@@ -17,6 +17,9 @@ export interface ChatMessage {
   trace?: import('./trace.ts').TraceMetrics
   /** 这次请求记下的核查结论。 */
   findings?: import('./findings.ts').Finding[]
+  /** agent 这一轮真实发过的对话（含工具调用与结果）：下一轮接着用，
+   *  否则用户只发一个「？」，模型会把整件事重做一遍。 */
+  turns?: import('./types.ts').AgentTurn[]
   error?: boolean
 }
 
@@ -41,14 +44,25 @@ export type Finish = (update: (previous: ChatMessage[]) => ChatMessage[]) => voi
 
 /** 一次请求结束：以最终文本为准，自愈个别片段丢失导致的截断。
  *
+ *  `turns` 是这一轮 agent 的完整记录：存下来，下一次请求才能看到自己
+ *  读过什么、提过什么。普通补全（没有工具）不传。
+ *
  *  消息列表可能已经被清空（用户在请求中途点了「清空」）——
  *  那时没有一条助手消息可写，什么都不做。 */
-export function finishReply(finish: Finish, fullText: string): void {
+export function finishReply(
+  finish: Finish,
+  fullText: string,
+  turns?: import('./types.ts').AgentTurn[],
+): void {
   finish((previous) => {
     const last = previous[previous.length - 1]
     if (!last || last.role !== 'assistant') return previous
     const next = [...previous]
-    next[next.length - 1] = { ...last, content: fullText }
+    next[next.length - 1] = {
+      ...last,
+      content: fullText,
+      ...(turns && turns.length > 0 ? { turns } : {}),
+    }
     return next
   })
 }

@@ -17,6 +17,7 @@ import {
 import { buildSystemPrompt, MODES } from '../src/agent/prompt.ts'
 import { applyChatEvent, stepActivity } from '../src/agent/panel-steps.ts'
 import { documentOfMarkdown } from '../src/agent/tools/document.ts'
+import type { AgentTurn } from '../src/agent/types.ts'
 
 /** 造一个 setMessages，按 React 的方式串起来。 */
 function store(initial: ChatMessage[]) {
@@ -76,6 +77,18 @@ test('收尾以最终文本为准，覆盖掉流式累积的内容', () => {
   finishReply(finish, '后端给的完整文本。')
   assert.ok(done)
   assert.equal(s.get()[1].content, '后端给的完整文本。')
+})
+
+test('收尾时把这一轮的完整记录存进消息，供下一轮接着用', () => {
+  const s = store(withReply('流式中'))
+  const turns: AgentTurn[] = [
+    { kind: 'user', text: '核对第二节' },
+    { kind: 'toolCall', callId: 'c1', name: 'read_document', arguments: '{}' },
+    { kind: 'toolResult', callId: 'c1', output: '正文' },
+    { kind: 'assistant', text: '核对完了。' },
+  ]
+  finishReply((update) => s.set(update), '核对完了。', turns)
+  assert.deepEqual(s.get()[1].turns, turns)
 })
 
 test('出错时显示错误文案并标红', () => {
