@@ -86,6 +86,7 @@ function updatePlanSpec(): ToolSpec {
     description:
       'Set or update the plan for this request. Use it when the task needs more than one action — several sections, or reading before editing — and skip it for a single-passage edit. ' +
       'Send the FULL list every time, 3-6 concrete steps, one action each. Mark exactly one step `in_progress`; mark a step `done` as soon as its work is finished. ' +
+      'Every step of a multi-part plan needs a `scope` (the heading it covers) and a `doneWhen` (what can be checked to call it finished). ' +
       'Work on one step at a time: do that step\'s reads and edits, then update the plan. The request does not end while steps remain open.',
     parameters: {
       type: 'object',
@@ -99,6 +100,16 @@ function updatePlanSpec(): ToolSpec {
               title: {
                 type: 'string',
                 description: 'One short action, in the language of your reply',
+              },
+              scope: {
+                type: 'string',
+                description:
+                  'The one section this step covers, copied from the document outline (a heading), or a line range. Not a category across the whole document.',
+              },
+              doneWhen: {
+                type: 'string',
+                description:
+                  'The observable check that means this step is finished, e.g. "every date in this section matches its cited source, or is marked unverifiable". Not "check it".',
               },
               status: {
                 type: 'string',

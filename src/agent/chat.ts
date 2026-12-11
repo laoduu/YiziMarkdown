@@ -132,7 +132,9 @@ function planFocus(plan: PlanState): string {
   if (plan.items.length <= 1) return ''
   const next = nextPlanItem(plan)
   if (!next) return ''
-  return `[Current plan step: "${next.title}". Work on only this step's section now. Do not read, verify or edit other sections; they have their own steps. Call update_plan when this step is done and the next one in progress.]`
+  const scope = next.scope ? ` — section: "${next.scope}"` : ''
+  const doneWhen = next.doneWhen ? ` — done when: ${next.doneWhen}` : ''
+  return `[Current plan step: "${next.title}"${scope}${doneWhen}. Work on only this step's section now. Do not read, verify or edit other sections; they have their own steps. Mark it done only when the done-when can be checked against what you read. Call update_plan when this step is done and the next one in progress.]`
 }
 
 /** 跑一次。`onEvent` 会被调很多次；返回的句柄用来取消。 */

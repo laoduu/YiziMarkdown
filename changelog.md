@@ -6,37 +6,6 @@
 >
 > **更新重点**：AI 助手从「prompt 拼接」改造为工具调用 Agent —— 按块／句子定位的结构化编辑、逐句接受或拒绝的提议审阅、多步推理。计划见仓库根目录 `AGENT-PLAN.md`。
 
-### 阶段 0：给 agent 装上仪表（2026-12-12）
-
-**问题**
-- agent 的「傻、慢、死脑筋」此前只能靠体感判断：不知道一次请求走了几步、
-  每步思考了多少字、读了哪一节几次、哪一步被拒。改一处提示词，无法回答
-  「比上次好在哪」，也无法定位「从哪一步开始偏」。
-- 循环里的工具结果原文全部留在 `turns` 里，模型每一步都在重新消化前面的
-  全文，思考自然越写越长；但没有数据之前，不能确认这是主因。
-
-**实现**
-- 新增 `src/agent/trace.ts`（纯逻辑）：`Trace` / `TraceStep` / `TraceTool`、
-  `promptChars()`、`toolTarget()`、`metricsOf()`。指标包括总步数、工具调用数、
-  思考字符数与其单步最大值、首末提示词字符数、被拒次数、重复读取次数
-  （读/搜/抓同一目标的多余次数）、重试次数。
-- `chat.ts` 接线：所有事件改走 `emit()` 顺带计数；每一步记录
-  phase（route/plan/step）、提示词大小、思考与输出字数、工具明细与耗时；
-  路由步、计划步、执行步分开统计。`settle()` 先发 `trace` 再发 `done/error`。
-- `LoopEvent.retry` 计入 `retries`；计划门、单步单编辑等「未执行即拒绝」的
-  调用也记成被拒工具，便于看模型在哪一步被卡。
-- 新增 `ChatEvent { type: 'trace' }`，落到 `ChatMessage.trace`；
-  `AgentTrace` 末尾显示一行「本次运行」：步数、工具、思考、耗时、提示词
-  前后大小、被拒、重复读取，可一键复制为 JSON。
-- 16 个语言文件新增 10 个键（`ai.trace*`）。
-
-**验证**
-- 新增 `tests/agentMetrics.test.ts` 5 条：提示词字数、目标识别（含坏 JSON）、
-  汇总与重复读取、空请求、`runChat` 先 trace 后 done。
-- `node --test tests/agentTrace.test.ts tests/agentMetrics.test.ts`：22 条全过
-  （原有 17 条轨迹测试 + 新增 5 条）。
-- `npx tsc --noEmit` 通过；`node scripts/check-i18n.mjs --strict` 缺失 0 个键。
-
 ### AI 助手改造：计划文档与 agent 循环骨架（2026-12-09）
 
 **问题**
@@ -1132,6 +1101,65 @@ edit 1 uses r3y1; edit 2 uses 7e94.2 etc. Not duplicates.
   切分与行号、代码围栏里的 # 不算标题、无标题时按空行切且拼回原文）。
 - `npm test`：1141 条全过；`tsc` / `check-i18n --strict` 通过。
 - 大文档预览：第一段先出现，其余逐段补齐；不再一次性阻塞主线程。
+
+### 阶段 0：给 agent 装上仪表（2026-12-12）
+
+**问题**
+- agent 的「傻、慢、死脑筋」此前只能靠体感判断：不知道一次请求走了几步、
+  每步思考了多少字、读了哪一节几次、哪一步被拒。改一处提示词，无法回答
+  「比上次好在哪」，也无法定位「从哪一步开始偏」。
+- 循环里的工具结果原文全部留在 `turns` 里，模型每一步都在重新消化前面的
+  全文，思考自然越写越长；但没有数据之前，不能确认这是主因。
+
+**实现**
+- 新增 `src/agent/trace.ts`（纯逻辑）：`Trace` / `TraceStep` / `TraceTool`、
+  `promptChars()`、`toolTarget()`、`metricsOf()`。指标包括总步数、工具调用数、
+  思考字符数与其单步最大值、首末提示词字符数、被拒次数、重复读取次数
+  （读/搜/抓同一目标的多余次数）、重试次数。
+- `chat.ts` 接线：所有事件改走 `emit()` 顺带计数；每一步记录
+  phase（route/plan/step）、提示词大小、思考与输出字数、工具明细与耗时；
+  路由步、计划步、执行步分开统计。`settle()` 先发 `trace` 再发 `done/error`。
+- `LoopEvent.retry` 计入 `retries`；计划门、单步单编辑等「未执行即拒绝」的
+  调用也记成被拒工具，便于看模型在哪一步被卡。
+- 新增 `ChatEvent { type: 'trace' }`，落到 `ChatMessage.trace`；
+  `AgentTrace` 末尾显示一行「本次运行」：步数、工具、思考、耗时、提示词
+  前后大小、被拒、重复读取，可一键复制为 JSON。
+- 16 个语言文件新增 10 个键（`ai.trace*`）。
+
+**验证**
+- 新增 `tests/agentMetrics.test.ts` 5 条：提示词字数、目标识别（含坏 JSON）、
+  汇总与重复读取、空请求、`runChat` 先 trace 后 done。
+- `node --test tests/agentTrace.test.ts tests/agentMetrics.test.ts`：22 条全过
+  （原有 17 条轨迹测试 + 新增 5 条）。
+- `npx tsc --noEmit` 通过；`node scripts/check-i18n.mjs --strict` 缺失 0 个键。
+
+### 计划项长出完成标准（2026-12-12）
+
+**问题**
+- `PlanItem` 只有 `title + status`：模型不知道「这一项做到什么程度算完成」，
+  只能凭感觉打勾，计划退化成进度条。执行时也没有结构化的范围，仍然
+  可能把整篇都塞进一步。
+- 一个请求里反复用「检查完了 / 确认无误」当完成标准时，循环无法分辨
+  真做完还是表演。
+
+**实现**
+- `PlanItem` 增加 `scope`（覆盖的章节/有界段落）与 `doneWhen`（可观察的
+  完成标准），并预留 `evidence`（下一步由 `record_finding` 填充）。
+- `update_plan` schema 增加这两个字段；首次多步计划若缺 `doneWhen` 或只写
+  「完成 / 检查完毕 / 确认无误」这类空话，拒绝一次并给出正确例子；
+  `PlanState.reminded` 保证同一请求只拒一次，之后放行并附提醒。
+  只对「第一次出计划」生效：后续进度更新不再因缺字段被拒。
+- 计划返回文本带 `Current step: "标题" — section: … — done when: …`；
+  `planFocus()` 同步带上 scope 与 doneWhen，执行步知道这一项何时算完。
+- 计划步提示词要求按节写 `scope`、写可检查的 `doneWhen`。
+- `PlanDock` 展开时在每个标题下显示 scope 与 doneWhen（小字、弱化）。
+
+**验证**
+- `tests/agentPlan.test.ts` 新增 3 条：缺完成标准先拒后放行、空话被拒、
+  单步计划不要求；原有计划用例补上 `doneWhen`。
+- `tests/agentPlanning.test.ts` / `agentRoute.test.ts` 的首个计划补上
+  `doneWhen`，计划门与 plan_fast 的行为不变。
+- 相关 7 个测试文件共 126 条全过；`tsc --noEmit` 通过。
 
 ## v0.4.7
 

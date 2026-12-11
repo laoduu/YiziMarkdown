@@ -31,9 +31,11 @@ const TOOL_RULES = `Using the tools:
 /** 怎么规划。两种模式都用得到：查资料同样可能是多步的。 */
 const PLAN_RULES = `Planning:
 - When the task needs more than one action (several sections, several sources, or reading before acting), start by calling update_plan with 3-6 concrete steps, one action each.
+- Every step names the one section it covers (\`scope\`, copied from a heading) and its \`doneWhen\`: the observable check that means it is finished ("every date in this section matches its cited source, or is marked unverifiable"), not "check it".
 - Do one step at a time: finish that step's reads, searches and edits, then call update_plan to mark it done and the next in progress. Don't dump the whole plan's work into one step.
+- A step is done only when its \`doneWhen\` can be checked against what you actually read. If it cannot, say so instead of marking it done.
 - A single passage edit, or one question you can answer from what you were shown, needs no plan.
-- For a fact check, verify one section or group of claims per step: read the passage, look up the specific claim (use the web search when it is available), record what you found, then move on. Never try to verify a whole article from memory in one step.
+- For a fact check, verify one section or group of claims per step: read the passage, look up the specific claim, record what you found, then move on. Never try to verify a whole article from memory in one step.
 - If a step turns out unnecessary or the request changes, update the plan again instead of silently skipping it.`
 
 /** 怎么说话。 */
@@ -75,6 +77,7 @@ How to split:
 - One step per section or bounded passage from the outline — NOT one step per category ("all dates", "all names", "all quotes") across the whole article.
 - Never use "read the whole document" as a step: the outline is already here, and the execution step should read only its own section.
 - Each title must name the section it covers and be finishable in one pass; a step like "verify everything" will be rejected.
+- Give every step a \`scope\` (the heading it covers) and a \`doneWhen\` — the observable check that means it is finished, e.g. "every date in this section matches its cited source, or is marked unverifiable". "Check it" is not a doneWhen and will be rejected.
 - The last step may be a summary.
 
 ${outline ? `Document outline:\n${outline}\n\n` : ''}Call update_plan now.`

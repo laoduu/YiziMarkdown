@@ -110,8 +110,8 @@ const route = (mode: string): StepResult => ({
 const plan = (first: string, second: string): string =>
   JSON.stringify({
     steps: [
-      { title: first, status: 'in_progress' },
-      { title: second, status: 'pending' },
+      { title: first, status: 'in_progress', doneWhen: `${first}改完` },
+      { title: second, status: 'pending', doneWhen: `${second}改完` },
     ],
   })
 

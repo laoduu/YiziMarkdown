@@ -28,9 +28,9 @@ test('完整计划原样收下，并报出进度', () => {
     plan,
     JSON.stringify({
       steps: [
-        { title: '读第一节', status: 'done' },
-        { title: '改第一节', status: 'in_progress' },
-        { title: '改第二节', status: 'pending' },
+        { title: '读第一节', status: 'done', doneWhen: '第一节读完' },
+        { title: '改第一节', status: 'in_progress', doneWhen: '第一节改完' },
+        { title: '改第二节', status: 'pending', doneWhen: '第二节改完' },
       ],
     }),
   )
@@ -39,7 +39,7 @@ test('完整计划原样收下，并报出进度', () => {
   assert.equal(plan.items.length, 3)
   assert.equal(plan.revision, 1)
   assert.match(output.text, /1\/3 done/)
-  assert.match(output.text, /Current step: 改第一节/)
+  assert.match(output.text, /Current step: "改第一节"/)
   assert.equal(nextPlanItem(plan)?.title, '改第一节')
   assert.equal(planUnfinished(plan), true)
 })
@@ -50,9 +50,9 @@ test('没有进行中的步骤时，自动把第一个待做标成进行中', ()
     plan,
     JSON.stringify({
       steps: [
-        { title: '一', status: 'done' },
-        { title: '二', status: 'pending' },
-        { title: '三', status: 'pending' },
+        { title: '一', status: 'done', doneWhen: '第一节改完' },
+        { title: '二', status: 'pending', doneWhen: '第二节改完' },
+        { title: '三', status: 'pending', doneWhen: '第三节改完' },
       ],
     }),
   )
@@ -66,8 +66,8 @@ test('多个进行中只留第一个，其余退回待做', () => {
     plan,
     JSON.stringify({
       steps: [
-        { title: '一', status: 'in_progress' },
-        { title: '二', status: 'in_progress' },
+        { title: '一', status: 'in_progress', doneWhen: '第一节改完' },
+        { title: '二', status: 'in_progress', doneWhen: '第二节改完' },
       ],
     }),
   )
@@ -81,8 +81,8 @@ test('全部做完时明确让模型收尾', () => {
     plan,
     JSON.stringify({
       steps: [
-        { title: '一', status: 'done' },
-        { title: '二', status: 'done' },
+        { title: '一', status: 'done', doneWhen: '第一节改完' },
+        { title: '二', status: 'done', doneWhen: '第二节改完' },
       ],
     }),
   )
@@ -133,6 +133,72 @@ test('计划项太宽会被拒绝，要求按节命名', () => {
     }),
   )
   assert.ok(!fine.refused, fine.text)
+})
+
+test('多步计划缺完成标准：先拒一次并给出例子，再放行', () => {
+  const plan = newPlanState()
+  const steps = [
+    { title: '第一节：核查日期', status: 'in_progress' },
+    { title: '第二节：核查人物', status: 'pending' },
+  ]
+  const first = updatePlan(plan, JSON.stringify({ steps }))
+  assert.equal(first.refused, true)
+  assert.match(first.text, /needs a `doneWhen`/)
+  assert.match(first.text, /Example:/)
+  assert.equal(plan.items.length, 0)
+
+  // 同一个请求里只拒一次：再撞同一堵墙只会把步数烧在计划上。
+  const second = updatePlan(plan, JSON.stringify({ steps }))
+  assert.ok(!second.refused, second.text)
+  assert.equal(plan.items.length, 2)
+  assert.match(second.text, /Accepted this time/)
+})
+
+test('「检查完毕」这种空话完成标准被拒，换成可检查的才收下', () => {
+  const plan = newPlanState()
+  const vague = updatePlan(
+    plan,
+    JSON.stringify({
+      steps: [
+        { title: '第一节：核查日期', status: 'in_progress', doneWhen: '检查完毕' },
+        { title: '第二节：核查人物', status: 'pending', doneWhen: '确认无误' },
+      ],
+    }),
+  )
+  assert.equal(vague.refused, true)
+  assert.match(vague.text, /too vague/)
+
+  const good = updatePlan(
+    plan,
+    JSON.stringify({
+      steps: [
+        {
+          title: '第一节：核查日期',
+          status: 'in_progress',
+          scope: '第一节 早年',
+          doneWhen: '这一节每个年份都能在引用的来源里找到',
+        },
+        {
+          title: '第二节：核查人物',
+          status: 'pending',
+          scope: '第二节 晚年',
+          doneWhen: '这一节每个人物都能在引用的来源里找到',
+        },
+      ],
+    }),
+  )
+  assert.ok(!good.refused, good.text)
+  assert.equal(plan.items[0].scope, '第一节 早年')
+  assert.match(good.text, /done when: 这一节每个年份/)
+})
+
+test('单步计划不必写完成标准', () => {
+  const plan = newPlanState()
+  const output = updatePlan(
+    plan,
+    JSON.stringify({ steps: [{ title: '改这一句', status: 'in_progress' }] }),
+  )
+  assert.ok(!output.refused, output.text)
 })
 
 test('未知状态按待做算，不整条失败', () => {
@@ -314,8 +380,8 @@ test('计划事件会送到面板，并在全部做完后收尾', async () => {
             name: 'update_plan',
             arguments: JSON.stringify({
               steps: [
-                { title: '第一节', status: 'in_progress' },
-                { title: '第二节', status: 'pending' },
+                { title: '第一节', status: 'in_progress', doneWhen: '第一节改完' },
+                { title: '第二节', status: 'pending', doneWhen: '第二节改完' },
               ],
             }),
           },

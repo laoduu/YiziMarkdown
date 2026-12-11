@@ -15,13 +15,24 @@ export type PlanStatus = 'pending' | 'in_progress' | 'done'
 /** 计划里的一步。 */
 export interface PlanItem {
   title: string
+  /** 它覆盖的章节标题（或一段有界的行范围）。文档类计划必须落到一节，
+   *  否则执行时又会变成「整篇一起做」。 */
+  scope: string
+  /** 可观察的完成标准：「这一节里每个年份都与引文一致」，而不是
+   *  「检查完毕」。没有它，打勾只是表演。 */
+  doneWhen: string
   status: PlanStatus
+  /** 这一步记下的核查结论（`record_finding` 的 id）。 */
+  evidence: string[]
 }
 
 /** 一次请求的计划。`revision` 用来让界面知道它变了。 */
 export interface PlanState {
   items: PlanItem[]
   revision: number
+  /** 已经提醒过一次「这一项缺完成标准」：同一个请求里只拒一次，
+   *  否则模型会反复撞同一堵墙，把步数全烧在计划上。 */
+  reminded?: boolean
 }
 
 /** 一条计划的步数上限：多了模型自己也记不住，界面上也放不下。 */
@@ -116,7 +127,35 @@ export function updatePlan(plan: PlanState, argumentsJson: string): ToolOutput {
         refused: true,
       }
     }
-    items.push({ title, status: statusOf((entry as { status?: unknown }).status) })
+    items.push({
+      title,
+      scope: textField(entry, 'scope'),
+      doneWhen: textField(entry, 'doneWhen'),
+      status: statusOf((entry as { status?: unknown }).status),
+      evidence: [],
+    })
+  }
+
+  // 多步计划必须有可观察的完成标准。缺了先拒一次并给出例子；同一个请求
+  // 里只拒一次 —— 模型反复撞同一堵墙会把步数全烧在计划上，比没有标准更糟。
+  const weak = items
+    .map((item, index) => ({ index, why: doneWhenProblem(item) }))
+    .filter((entry): entry is { index: number; why: string } => entry.why !== null)
+  const warn = weak.length > 0
+  // 只在「第一次出计划」时拒：之后的进度更新通常是同一份计划，重发时
+  // 少写字段很常见，再拒一次没有收益，只会多耗一步。
+  if (warn && items.length > 1 && plan.items.length === 0 && plan.reminded !== true) {
+    plan.reminded = true
+    const list = weak.map(({ index, why }) => `  step ${index + 1}: ${why}`).join('\n')
+    return {
+      text:
+        'Not applied: a multi-part plan needs a `doneWhen` per step — the observable check that says the step is finished.\n' +
+        `${list}\n` +
+        'Example: {"title": "核对第二节的年份", "scope": "第二节 早年", "doneWhen": "这一节每个年份都能在引用的来源里找到，或标为无法证实"}. ' +
+        'Send the full plan again with it.',
+      settled: false,
+      refused: true,
+    }
   }
 
   // 只留一个「进行中」：多个会让界面同时转两个圈，模型也会分心。
@@ -137,6 +176,9 @@ export function updatePlan(plan: PlanState, argumentsJson: string): ToolOutput {
   plan.revision += 1
 
   const { done, total, remaining } = planProgress(plan)
+  const warning = warn
+    ? '\n(Accepted this time, but add `doneWhen` on the next update — a step without an observable check tends to be ticked off without being done.)'
+    : ''
   if (remaining === 0) {
     return {
       text: `Plan updated — all ${total} step${total === 1 ? '' : 's'} done. Give your final reply now.`,
@@ -147,10 +189,40 @@ export function updatePlan(plan: PlanState, argumentsJson: string): ToolOutput {
   return {
     text:
       `Plan updated — ${done}/${total} done. ` +
-      `Current step: ${next?.title ?? 'the next one'}. ` +
-      'Do its work now, then mark it done and the next one in progress.',
+      `Current step: ${stepLine(next)}. ` +
+      'Do its work now, then mark it done and the next one in progress.' +
+      warning,
     settled: false,
   }
+}
+
+/** 一步的完整说明，交给模型与界面。 */
+function stepLine(item: PlanItem | undefined): string {
+  if (!item) return 'the next one'
+  const parts = [`"${item.title}"`]
+  if (item.scope) parts.push(`section: ${item.scope}`)
+  if (item.doneWhen) parts.push(`done when: ${item.doneWhen}`)
+  return parts.join(' — ')
+}
+
+/** 读一个字符串字段。 */
+function textField(entry: unknown, key: string): string {
+  const value = (entry as Record<string, unknown> | null)?.[key]
+  return typeof value === 'string' ? value.trim() : ''
+}
+
+/** 空话式完成标准：长度很短、只说了「检查 / 完成 / 确认」。 */
+const VAGUE_DONE =
+  /^(完成|做完|检查|检查完|检查完毕|确认|确认无误|核对|核对完|整理|处理|ok|done|finished?|complete[d]?|checked?|verified?|looks good|reviewed?)[。.!！\s]*$/i
+
+/** 这一项的完成标准有什么问题；没问题返回 `null`。 */
+function doneWhenProblem(item: PlanItem): string | null {
+  if (item.doneWhen === '') return 'missing `doneWhen`'
+  if (item.doneWhen.length > 300) return '`doneWhen` is longer than 300 characters'
+  if (VAGUE_DONE.test(item.doneWhen)) {
+    return `too vague ("${item.doneWhen}") — name what can be checked`
+  }
+  return null
 }
 
 /** 未知状态按 `pending` 算，不让一个拼错的状态整条失败。 */
