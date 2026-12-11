@@ -1,0 +1,59 @@
+/**
+ * 右侧修订卡片的排布与连线：先按改动所在行对齐，位置冲突就往下让。
+ *
+ * 纯函数，不碰 DOM、不碰 CodeMirror，`node --test` 能直接跑：
+ * 卡片高度由调用方测量后传进来，这里只负责「谁在谁下面」。
+ */
+
+/** 一张卡片的锚点：它想对齐到哪一行。 */
+export interface RailAnchor {
+  /** 稳定的卡片 id（`PendingEdit.callId`，一次调用里的每条编辑都不同）。 */
+  id: string
+  /** 改动行顶端的纵坐标（相对修订栏）。 */
+  anchorTop: number
+}
+
+/** 两张卡片之间至少留多少像素。 */
+export const CARD_GAP = 8
+
+/** 卡片高度还没量到时按这个估：只影响首帧，`useLayoutEffect` 会在绘制前校正。 */
+export const CARD_FALLBACK_HEIGHT = 96
+
+/** 每张卡片的最终 `top`：不早于自己的锚点，也不压住上一张。
+ *
+ *  `anchors` 必须按文档顺序给（`pendingEdits` 就是），第二张卡只会被
+ *  推得更低，不会往上跳 —— 上方的改动永远可点。 */
+export function stackTops(
+  anchors: readonly RailAnchor[],
+  heights: ReadonlyMap<string, number>,
+  gap = CARD_GAP,
+): Map<string, number> {
+  const tops = new Map<string, number>()
+  let bottom = Number.NEGATIVE_INFINITY
+  for (const anchor of anchors) {
+    const height = heights.get(anchor.id) ?? CARD_FALLBACK_HEIGHT
+    const top = Math.max(anchor.anchorTop, bottom + gap)
+    tops.set(anchor.id, top)
+    bottom = top + height
+  }
+  return tops
+}
+
+/** 连线：从正文右侧的空白出发，先横着走到卡片左边，再折到卡片顶端。
+ *
+ *  画成折线而不是直线：卡片被往下让开之后，直线会斜穿到别的卡片上；
+ *  折线的竖段走在卡片左侧的窄槽里，永远指着正确的那一张。 */
+export function linkPath(
+  startX: number,
+  startY: number,
+  cardX: number,
+  cardY: number,
+): string {
+  // 竖段落在卡片左侧的槽里；起点太靠右时退回起点附近，避免线折回穿字。
+  const midX = Math.min(Math.max(startX + 8, cardX - 18), cardX - 4)
+  return `M ${round(startX)} ${round(startY)} H ${round(midX)} V ${round(cardY)} H ${round(cardX)}`
+}
+
+function round(value: number): number {
+  return Math.round(value * 10) / 10
+}

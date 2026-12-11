@@ -1251,6 +1251,37 @@ edit 1 uses r3y1; edit 2 uses 7e94.2 etc. Not duplicates.
   缓存、15 页上限、失败原因、无实现时拒绝、runChat 注入与下一步可见。
 - `tsc --noEmit`、`check-i18n --strict` 通过。
 
+### 修订卡片避让与连线（2026-12-12）
+
+**问题**
+- 两处修订挨得近时，卡片叠在一起，上面一张的「接受 / 拒绝」被盖住、点不到。
+  `RevisionRail` 原来用固定值 240 估算上一张的高度，实际卡片（理由 + 多行
+  对照 + 按钮）常常更高，下一张按 `top + 6` 落位就直接压上去了。
+- 正文到卡片的连线一直看不见。连线是修订栏的子元素，`left` 却按整个编辑区
+  的坐标算，被 `overflow: hidden` 裁掉；同时正文右侧只留 260px，文字右缘与
+  卡片之间几乎没有可以画线的空槽。
+
+**实现**
+- 新增 `src/agent/review/rail-layout.ts`（纯逻辑）：
+  - `stackTops()`：按文档顺序取 `top = max(本行锚点, 上一张底部 + 8)`，
+    高度用实测值；没量到之前用估算值，仍然保证不重叠。
+  - `linkPath()`：正文页边 → 卡片左侧窄槽 → 卡片顶端的折线；卡片被往下
+    让开时，竖段走在卡片左侧，不会斜穿到别的卡片上。
+- `RevisionRail`：
+  - 修订栏改为覆盖整个编辑区（`inset: 0`），所有坐标统一相对修订栏；
+  - `useLayoutEffect` 在绘制前测量卡片真实高度并重排，看不到「先叠再弹开」；
+  - 连线改成一个 `<svg>` 里的 `<path>`，每张卡片一条；失效提议用警示色；
+  - 800ms 兜底同时补测高度，字体加载 / 切语言后也能重排。
+- 正文右侧留白从 260px 调到 300px，给连线留出可见的槽；卡片贴右 8px。
+- CSS：修订栏与连线 `pointer-events: none`，不挡正文点击与选择。
+
+**验证**
+- 新增 `tests/agentRailLayout.test.ts` 7 条：贴近时按实测高度推开、间距足够
+  时不乱推、三张连续冲突逐张下移、高度未知仍不重叠、折线几何与贴边起点。
+- `node --test tests/agentRailLayout.test.ts tests/agentPendingCard.test.ts`
+  17 条通过；`npm test` 1182 条全过；`tsc --noEmit` 通过。
+- 滚动 / 缩放时仍只重算位置，不改文档；`has-revisions` 留白逻辑保持不变。
+
 ## v0.4.7
 
 > **2026-12-06 发布**。用户向说明见 `docs/changelog/CHANGELOG-V0.4.7.md`。

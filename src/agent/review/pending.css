@@ -21,21 +21,38 @@
   padding: 0 1px;
 }
 
-/* 右侧修订栏：不占文档流，卡片按行坐标定位 */
+/* 右侧修订栏：覆盖整个编辑区（连线要走到正文页边），卡片贴右 */
 .agent-revision-rail {
   position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: 260px;
+  inset: 0;
   pointer-events: none;
   z-index: 5;
-  overflow: hidden;
+}
+
+.agent-revision-links {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.agent-revision-link {
+  fill: none;
+  stroke: var(--accent, #4a7dd6);
+  stroke-width: 1;
+  opacity: 0.5;
+}
+
+.agent-revision-link.is-invalid {
+  stroke: var(--warning, #c98a2e);
+  opacity: 0.55;
 }
 
 .agent-revision-card {
   position: absolute;
-  right: 0;
+  right: 8px;
   width: 250px;
   pointer-events: auto;
 }
@@ -45,16 +62,9 @@
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
 }
 
-.agent-revision-line {
-  position: absolute;
-  height: 1px;
-  background: var(--accent, #4a7dd6);
-  opacity: 0.45;
-}
-
-/* 有修订时给正文右侧留出卡片的位置 */
+/* 有修订时给正文右侧留出卡片与连线的位置：卡片 250 + 边距，其余是连线槽 */
 .has-revisions .cm-scroller {
-  padding-right: 260px;
+  padding-right: 300px;
 }
 
 .agent-pending {

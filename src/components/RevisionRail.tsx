@@ -1,17 +1,21 @@
 /**
  * 右侧修订卡片：正文里只留修订标记，卡片按改动所在行对齐，排到文档右侧，
- * 用一条细线连到改动处。
+ * 用一条折线连到改动行。
  *
  * 位置不写进文档流：用 `coordsAtPos` 把改动行映射到容器坐标，滚动/缩放时
  * 重算。这样卡片不会把正文撑开，也不会跟着段落一起被重排。
+ *
+ * 两张卡片挤在一起时**往下让**，不叠在一起：上一张永远可点。让开的距离
+ * 用实测高度算（`rail-layout.ts`），不是拍一个常数。
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { EditorView } from '@codemirror/view'
 import type { PendingEdit } from '../agent/review/pending-edit.ts'
 import { changeRows, choices } from '../agent/review/pending-edit.ts'
 import { acceptEdit, decideEdit, dismissEdit, rejectEdit } from '../agent/review/actions.ts'
 import { pendingEdits } from '../agent/review/extension.ts'
+import { linkPath, stackTops } from '../agent/review/rail-layout.ts'
 
 interface RevisionRailProps {
   view: EditorView | null
@@ -20,81 +24,114 @@ interface RevisionRailProps {
   t: (key: string, values?: Record<string, string>) => string
 }
 
-interface Placed {
+/** 一张卡片想贴着哪一行。 */
+interface Anchor {
   edit: PendingEdit
-  top: number
-  lineTop: number
-  lineLeft: number
-  lineWidth: number
+  /** 改动行顶端（相对修订栏）。 */
+  anchorTop: number
+  /** 连线在正文一侧的起点。 */
+  lineX: number
+  /** 连线起点的高度：改动行的中线。 */
+  lineY: number
 }
 
-const RAIL_WIDTH = 260
+const CARD_WIDTH = 250
+const CARD_MARGIN = 8
+/** 折线在卡片顶端下方多少像素接入。 */
+const LINE_INSET = 14
+/** 正文右侧的留白（与 `.has-revisions .cm-scroller` 的 padding-right 同源）。 */
+const RAIL_PAD = 300
 
 export default function RevisionRail({ view, tick, t }: RevisionRailProps) {
   const railRef = useRef<HTMLDivElement>(null)
-  const [placed, setPlaced] = useState<Placed[]>([])
+  const [anchors, setAnchors] = useState<Anchor[]>([])
+  const [width, setWidth] = useState(0)
+  /** 实测的卡片高度：先渲染再量，量到之后重排。 */
+  const heights = useRef(new Map<string, number>())
+  /** 只用来在高度变化后触发一次重渲染。 */
+  const [, setLayoutVersion] = useState(0)
   const lastKey = useRef('')
 
   const measure = useCallback(() => {
     const rail = railRef.current
-    const host = rail?.parentElement
-    if (!view || !rail || !host) return
-    const hostRect = host.getBoundingClientRect()
-    if (hostRect.width <= 0) return
+    if (!view || !rail) return
+    const railRect = rail.getBoundingClientRect()
+    if (railRect.width <= 0) return
+    setWidth((previous) =>
+      Math.abs(previous - railRect.width) > 0.5 ? railRect.width : previous,
+    )
 
-    // 直接读编辑器里的 pendingField：不依赖 React 侧是否及时同步。
-    const edits = pendingEdits(view)
-    const cardLeft = Math.max(0, hostRect.width - RAIL_WIDTH - 8)
-    const next: Placed[] = []
-    let lastBottom = -Infinity
+    const cardLeft = Math.max(0, railRect.width - CARD_WIDTH - CARD_MARGIN)
+    // 正文区域的右缘：从这里起笔，线不会横穿文字（活页模式下正文可能居中）。
+    // 右留白生效前 `contentDOM` 还是宽的，所以再和「留白后的位置」取小值，
+    // 第一帧就不会画成一段贴着卡片的短线。
+    const contentRight = view.contentDOM.getBoundingClientRect().right - railRect.left
+    const gutterRight = Math.min(contentRight, railRect.width - RAIL_PAD)
+    const lineX = clamp(gutterRight + 2, 0, Math.max(0, cardLeft - 4))
 
-    for (const edit of edits) {
+    const next: Anchor[] = []
+    for (const edit of pendingEdits(view)) {
       if (edit.status !== 'pending' && edit.status !== 'invalid') continue
       const coords = view.coordsAtPos(edit.from, 1)
       // 改动不在可见区域就不画：宁可等它滚进来，也不要把卡片堆在顶部。
-      if (!coords || coords.bottom < hostRect.top || coords.top > hostRect.bottom) continue
+      if (!coords || coords.bottom < railRect.top || coords.top > railRect.bottom) continue
 
-      let top = Math.max(0, coords.top - hostRect.top)
-      if (top < lastBottom + 6) top = lastBottom + 6
-
-      // 连线从这一行的右端出发，而不是改动文字的起点；否则线会横穿正文。
-      const lineEnd = view.state.doc.lineAt(edit.from).to
-      const endCoords = view.coordsAtPos(lineEnd, -1) ?? coords
-      const lineLeft = Math.max(
-        0,
-        Math.min(cardLeft - 8, endCoords.right - hostRect.left),
-      )
       next.push({
         edit,
-        top,
-        lineTop: top + 10,
-        lineLeft,
-        lineWidth: Math.max(0, cardLeft - lineLeft),
+        anchorTop: Math.max(0, coords.top - railRect.top),
+        lineX,
+        lineY: Math.max(0, (coords.top + coords.bottom) / 2 - railRect.top),
       })
-      lastBottom = top + 240
     }
+
     const key = next
       .map(
         (item) =>
-          `${item.edit.callId}:${item.edit.status}:${item.top}:${item.lineWidth}:${JSON.stringify(item.edit.take)}`,
+          `${item.edit.callId}:${item.edit.status}:${item.anchorTop}:${item.lineX}:${item.lineY}:${JSON.stringify(item.edit.take)}`,
       )
       .join('|')
     if (key === lastKey.current) return
     lastKey.current = key
-    setPlaced(next)
+    setAnchors(next)
   }, [view])
+
+  /** 量卡片真实高度。卡片内容变了（逐句取舍）或字体加载完，都要重排。 */
+  const syncHeights = useCallback(() => {
+    const rail = railRef.current
+    if (!rail) return
+    let changed = false
+    for (const element of rail.querySelectorAll<HTMLElement>('[data-revision-card]')) {
+      const id = element.dataset.revisionCard
+      if (!id) continue
+      const height = element.getBoundingClientRect().height
+      const before = heights.current.get(id) ?? 0
+      if (Math.abs(height - before) > 1) {
+        heights.current.set(id, height)
+        changed = true
+      }
+    }
+    if (changed) setLayoutVersion((value) => value + 1)
+  }, [])
 
   // 提议或文档变化时重算。
   useEffect(() => {
     measure()
   }, [measure, tick])
 
+  // 绘制之前量高度并重排：用户看不到「先叠一下再弹开」。
+  useLayoutEffect(() => {
+    syncHeights()
+  }, [anchors, tick, width, syncHeights])
+
   // 兜底：即使某次 effect 漏了（HMR / 外部 dispatch），也能在 800ms 内补上。
   useEffect(() => {
     if (!view) return
-    const id = setInterval(measure, 800)
+    const id = setInterval(() => {
+      measure()
+      syncHeights()
+    }, 800)
     return () => clearInterval(id)
-  }, [view, measure])
+  }, [view, measure, syncHeights])
 
   // 有提议时给正文右侧留出空间；按 pendingField 的总数算，不按可见卡片算，
   // 否则滚出视口时 padding 消失，正文会突然变宽、跳一下。
@@ -103,7 +140,7 @@ export default function RevisionRail({ view, tick, t }: RevisionRailProps) {
     if (!host) return
     const count = view ? pendingEdits(view).length : 0
     host.classList.toggle('has-revisions', count > 0)
-  }, [view, placed.length, tick])
+  }, [view, anchors.length, tick])
 
   // 编辑器滚动、窗口缩放时只重算位置，不动文档。
   useEffect(() => {
@@ -128,23 +165,45 @@ export default function RevisionRail({ view, tick, t }: RevisionRailProps) {
     }
   }, [view, measure])
 
-  if (placed.length === 0) return <div ref={railRef} className="agent-revision-rail" />
+  const tops = stackTops(
+    anchors.map((anchor) => ({ id: anchor.edit.callId, anchorTop: anchor.anchorTop })),
+    heights.current,
+  )
+  const cardLeft = Math.max(0, width - CARD_WIDTH - CARD_MARGIN)
 
   return (
     <div ref={railRef} className="agent-revision-rail" aria-label="Revisions">
-      {placed.map((item) => (
-        <div key={item.edit.callId}>
+      <svg className="agent-revision-links" aria-hidden="true">
+        {anchors.map((anchor) => {
+          const top = tops.get(anchor.edit.callId) ?? anchor.anchorTop
+          return (
+            <path
+              key={anchor.edit.callId}
+              className={`agent-revision-link${anchor.edit.status === 'invalid' ? ' is-invalid' : ''}`}
+              d={linkPath(anchor.lineX, anchor.lineY, cardLeft, top + LINE_INSET)}
+            />
+          )
+        })}
+      </svg>
+      {anchors.map((item) => {
+        const top = tops.get(item.edit.callId) ?? item.anchorTop
+        return (
           <div
-            className="agent-revision-line"
-            style={{ top: item.lineTop, left: item.lineLeft, width: item.lineWidth }}
-          />
-          <div className="agent-revision-card" style={{ top: item.top }}>
+            key={item.edit.callId}
+            className="agent-revision-card"
+            data-revision-card={item.edit.callId}
+            style={{ top }}
+          >
             <Card edit={item.edit} view={view!} t={t} onChanged={measure} />
           </div>
-        </div>
-      ))}
+        )
+      })}
     </div>
   )
+}
+
+function clamp(value: number, low: number, high: number): number {
+  return Math.max(low, Math.min(high, value))
 }
 
 function Card({
