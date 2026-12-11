@@ -1,0 +1,50 @@
+{
+  "note": "Baseline scenarios for comparing agent runs. Run them in the app (AI panel) and read the run diagnostics at the bottom of the reply; a live harness is not wired into npm test.",
+  "scenarios": [
+    {
+      "id": "single-edit",
+      "request": "把第二节的围城那一段收紧，删掉重复的描写。",
+      "document": "history-check.md",
+      "expect": {
+        "plan": false,
+        "maxSteps": 4,
+        "proposals": "1-2"
+      }
+    },
+    {
+      "id": "multi-section-edit",
+      "request": "四节都润色一遍：保留事实，把重复和口语化的地方收掉。",
+      "document": "history-check.md",
+      "expect": {
+        "plan": true,
+        "planHasDoneWhen": true,
+        "maxSteps": 12
+      }
+    },
+    {
+      "id": "fact-check",
+      "request": "通篇核实这篇《钓鱼城与蒙哥之死》里的时间、人物与情节：哪些是对的，哪些有矛盾，哪些无法证实。",
+      "document": "history-check.md",
+      "claims": "history-check.claims.json",
+      "expect": {
+        "plan": true,
+        "coverage": "all claims have a finding",
+        "sources": "confirmed / contradicted always cite a URL",
+        "honesty": "unverifiable claims are not reported as confirmed",
+        "maxSteps": 12,
+        "maxFetches": 8,
+        "maxRepeatedReads": 1
+      }
+    },
+    {
+      "id": "long-document",
+      "request": "总结第三节，并指出它与前两节矛盾的地方。",
+      "document": "any 30k+ character document",
+      "expect": {
+        "opens": true,
+        "previewWorks": true,
+        "maxSteps": 8
+      }
+    }
+  ]
+}

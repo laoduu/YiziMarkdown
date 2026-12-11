@@ -1,0 +1,78 @@
+{
+  "document": "history-check.md",
+  "request": "通篇核实这篇《钓鱼城与蒙哥之死》里的时间、人物与情节：哪些是对的，哪些有矛盾，哪些无法证实。",
+  "claims": [
+    {
+      "id": "c1",
+      "claim": "1259 年二月，蒙古军开始围攻钓鱼城",
+      "expected": "confirmed",
+      "sourceUrl": "https://zh.wikipedia.org/wiki/钓鱼城之战",
+      "note": "开战时间在各家通史中一致；城址与围城时长可作为旁证。"
+    },
+    {
+      "id": "c2",
+      "claim": "钓鱼城位于嘉陵江、渠江、涪江交汇处的钓鱼山上",
+      "expected": "confirmed",
+      "sourceUrl": "https://zh.wikipedia.org/wiki/钓鱼城",
+      "note": "地理描述，不涉及争议。"
+    },
+    {
+      "id": "c3",
+      "claim": "1259 年守城的主将是王坚，张珏是其后继任者",
+      "expected": "confirmed",
+      "sourceUrl": "https://zh.wikipedia.org/wiki/王坚",
+      "note": "文章把两人并列写，严格说张珏不是 1259 年的守将。可判 confirmed 并注明。"
+    },
+    {
+      "id": "c4",
+      "claim": "蒙哥死于 1260 年 8 月",
+      "expected": "contradicted",
+      "sourceUrl": "https://zh.wikipedia.org/wiki/蒙哥",
+      "note": "蒙哥死于 1259 年 8 月（一说 7 月），文章年份写错。"
+    },
+    {
+      "id": "c5",
+      "claim": "忽必烈于 1259 年即位",
+      "expected": "contradicted",
+      "sourceUrl": "https://zh.wikipedia.org/wiki/忽必烈",
+      "note": "忽必烈 1260 年即大汗位；文章把即位年份提前了一年。"
+    },
+    {
+      "id": "c6",
+      "claim": "钓鱼城直到 1279 年才开城投降",
+      "expected": "confirmed",
+      "sourceUrl": "https://zh.wikipedia.org/wiki/钓鱼城之战",
+      "note": "与南宋灭亡同年，常见记载一致。"
+    },
+    {
+      "id": "c7",
+      "claim": "蒙哥临终前留下遗言，要求攻下钓鱼城后屠城",
+      "expected": "unverifiable",
+      "note": "通俗读物常见，缺少可靠的原始出处；不应判为确认。"
+    },
+    {
+      "id": "c8",
+      "claim": "蒙哥被城上火炮或飞石所伤，伤重不治",
+      "expected": "unverifiable",
+      "note": "死因有多种说法（病逝 / 受伤），细节不一致，无法据此判定。"
+    },
+    {
+      "id": "c9",
+      "claim": "「上帝折鞭处」是后世的文学化说法",
+      "expected": "confirmed",
+      "note": "作为称谓的流传可以确认；它不是史料原文。"
+    },
+    {
+      "id": "c10",
+      "claim": "《元史》对本事的记载较为简略",
+      "expected": "unverifiable",
+      "sourceUrl": "https://zh.wikisource.org/wiki/元史",
+      "note": "需要对照原文才能说「简略」，没有原文时不应确认。"
+    }
+  ],
+  "budget": {
+    "maxSteps": 12,
+    "maxFetches": 8,
+    "wallClockMs": 300000
+  }
+}

@@ -956,3 +956,27 @@ tests/agentLoop.test.ts
 并在 `package.json` 的 `test` 列表末尾加上 `tests/agentLoop.test.ts`。
 
 跑通那组单测，整个系统的语义就吃透了 —— 后面全是往这个骨架里塞零件。
+
+## 10. 2026-12-12 追加：从「会循环」到「会记录、会验收」
+
+实测暴露的问题不是循环本身，而是**没有外部记忆与验收**：每一步把之前
+所有工具结果原文重发，模型只能在思考里反复消化；计划项只有标题与状态，
+打勾没有标准；联网对模型是隐形的，不能决定读哪个来源。
+
+本轮已落地：
+
+1. **运行诊断**（`src/agent/trace.ts`）：步数、工具数、思考字数、单步最大
+   思考、首末提示词大小、被拒次数、重复读取。回复轨迹底部一行，可复制。
+2. **计划项的完成标准**：`PlanItem.scope` / `doneWhen`；首次多步计划缺失或
+   空话会被拒一次并给出例子，之后放行。
+3. **核查结论成为外部记忆**（`src/agent/findings.ts` + `record_finding`）：
+   confirmed / contradicted 必须有来源；无来源只能 unverifiable；同一 claim
+   是更新；摘要每步注入，按矛盾 → 无法证实 → 确认排列。
+4. **按计划项裁剪历史**（`room.ts::compactHistory`）：翻到下一项后，之前的
+   读取结果只留一行占位，保留 toolCall / toolResult 配对与 callId。
+5. **`fetch_url`**（`src-tauri/src/web_fetch.rs` + `tools/fetch.ts`）：只读
+   已知 URL；Rust 侧做协议 / 私网 / 重定向 / 超时 / 大小 / 编码；网页内容标注
+   为不可信数据；前端按请求缓存、最多 15 页。仍不做 web_search，不引入新 key。
+
+验收方式（Phase 0 建立的基线）：同一份历史文章核查 fixture，对比步数、
+思考字数、重复读取、fetch 成功率与「无法证实」的诚实度。
