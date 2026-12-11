@@ -802,6 +802,8 @@ export const uk = {
     traceElapsed: 'Час',
     traceTokens: 'Токени (вх./вих.)',
     traceCache: 'Влучання кешу',
+    traceNoUsage: 'постачальник не повідомив',
+    traceForced: 'Досягнуто ліміту контексту — завершено раніше',
     traceRefused: 'Відхилено',
     traceRepeats: 'Повторні читання',
     tracePrompt: 'Промпт',

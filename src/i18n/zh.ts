@@ -820,6 +820,8 @@ export const zh = {
     traceElapsed: '耗时',
     traceTokens: 'Token（进/出）',
     traceCache: '缓存命中',
+    traceNoUsage: '供应商未报告',
+    traceForced: '上下文到顶，已提前收尾',
     traceRefused: '被拒',
     traceRepeats: '重复读取',
     tracePrompt: '提示词',

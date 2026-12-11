@@ -802,6 +802,8 @@ export const tr = {
     traceElapsed: 'Süre',
     traceTokens: 'Token (giriş/çıkış)',
     traceCache: 'Önbellek isabeti',
+    traceNoUsage: 'sağlayıcı bildirmedi',
+    traceForced: 'Bağlam sınırına ulaşıldı — erken bitirildi',
     traceRefused: 'Reddedilen',
     traceRepeats: 'Tekrarlanan okumalar',
     tracePrompt: 'İstem',

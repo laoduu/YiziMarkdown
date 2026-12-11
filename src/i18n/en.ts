@@ -820,6 +820,8 @@ export const en = {
     traceElapsed: 'Time',
     traceTokens: 'Tokens (in/out)',
     traceCache: 'Cache hit',
+    traceNoUsage: 'not reported by provider',
+    traceForced: 'Context limit reached — finished early',
     traceRefused: 'Refused',
     traceRepeats: 'Repeated reads',
     tracePrompt: 'Prompt',

@@ -802,6 +802,8 @@ export const nl = {
     traceElapsed: 'Tijd',
     traceTokens: 'Tokens (in/uit)',
     traceCache: 'Cachetreffer',
+    traceNoUsage: 'niet gemeld door provider',
+    traceForced: 'Contextlimiet bereikt — vroegtijdig afgerond',
     traceRefused: 'Geweigerd',
     traceRepeats: 'Herhaald lezen',
     tracePrompt: 'Prompt',

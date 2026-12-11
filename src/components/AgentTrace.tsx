@@ -90,9 +90,10 @@ function TraceMetricsBlock({
       t('ai.traceTokens'),
       `${formatChars(metrics.inputTokens)} / ${formatChars(metrics.outputTokens)}`,
     ])
-    if (metrics.cachedTokens > 0) {
-      rows.push([t('ai.traceCache'), `${Math.round(metrics.cacheHitRate * 100)}%`])
-    }
+    // 命中 0 也要显示：藏起来会让人以为「没有统计」。
+    rows.push([t('ai.traceCache'), `${Math.round(metrics.cacheHitRate * 100)}%`])
+  } else if (metrics.steps > 0) {
+    rows.push([t('ai.traceTokens'), t('ai.traceNoUsage')])
   }
 
   return (
@@ -104,6 +105,11 @@ function TraceMetricsBlock({
             {label} {value}
           </span>
         ))}
+        {metrics.forcedDelivery && (
+          <span className="whitespace-nowrap text-[var(--editor-warning,#c98a2e)]">
+            {t('ai.traceForced')}
+          </span>
+        )}
         <button
           type="button"
           onClick={() => {

@@ -801,6 +801,8 @@ export const ru = {
     traceElapsed: 'Время',
     traceTokens: 'Токены (вход/выход)',
     traceCache: 'Попадания в кэш',
+    traceNoUsage: 'поставщик не сообщил',
+    traceForced: 'Достигнут лимит контекста — завершено раньше',
     traceRefused: 'Отклонено',
     traceRepeats: 'Повторные чтения',
     tracePrompt: 'Промпт',

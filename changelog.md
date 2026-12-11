@@ -1366,6 +1366,35 @@ edit 1 uses r3y1; edit 2 uses 7e94.2 etc. Not duplicates.
   4 条通过。
 - `npm test` 1197 条全过；`tsc --noEmit` 通过；`check-i18n --strict` 缺失 0 键。
 
+### 停止原因可见，长任务不再被 10 分钟掐断（2026-12-12）
+
+**问题**
+- 真实使用（LongCat-2.5，上下文轮数 20）里，核查类任务跑到一半就停：
+  前端整体时限仍是 10 分钟，而推理模型一步就要几十秒，10 步左右就被掐断。
+- 出错或被取消时，`finishError` 直接替换整条助手消息，把已经跑出来的
+  `steps` / `plan` / `findings` / `trace` 全部丢掉。用户只看到一行红字，
+  看不到停在哪、用了多少 token —— 这也是「没有 tokens 数据」的直接原因。
+- 缓存命中为 0 时，诊断行把「缓存命中」整个藏起来，看起来像没统计。
+- MiMo 的默认模型 `mimo-v2.5` 已不在服务端模型列表里，选中它的请求直接
+  400 `Unsupported model`。
+
+**实现**
+- 单次请求时限 10 → **20 分钟**，超时文案写明是 20 分钟上限。
+- `finishError()` 保留 `steps / plan / findings / trace / turns`，只替换
+  `content` 与 `error`：失败或取消后仍能看到执行到哪一步、token 与缓存。
+- 诊断行：有 usage 就显示「缓存命中」，**0% 也显示**；一步都没拿到 usage
+  时显示「供应商未报告」。
+- `trace.forced` 记录「上下文到顶、提前收尾」，诊断行用警示色标出，不再
+  静默变成一次「没做完」。
+- MiMo 默认模型改为 `mimo-v2.6-pro`，提示更新为
+  `mimo-v2.6-pro · mimo-v2.6-flash · mimo-v2.6-pro-ultraspeed`。
+
+**验证**
+- 直接对 LongCat-2.5 发流式请求：`stream_options.include_usage` 返回
+  `prompt_tokens_details.cached_tokens`，重复前缀命中 1408/1454（约 97%）。
+- 新增测试：`finishError` 保留轨迹与 trace；`forcedDelivery` 进入指标。
+- `npm test` 1199 条全过；`tsc --noEmit` 通过。
+
 ## v0.4.7
 
 > **2026-12-06 发布**。用户向说明见 `docs/changelog/CHANGELOG-V0.4.7.md`。

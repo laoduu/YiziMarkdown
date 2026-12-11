@@ -802,6 +802,8 @@ export const fr = {
     traceElapsed: 'Temps',
     traceTokens: 'Jetons (entrée/sortie)',
     traceCache: 'Cache',
+    traceNoUsage: 'non fourni par le fournisseur',
+    traceForced: 'Limite de contexte atteinte — terminé plus tôt',
     traceRefused: 'Refusés',
     traceRepeats: 'Lectures répétées',
     tracePrompt: 'Prompt',

@@ -802,6 +802,8 @@ export const ko = {
     traceElapsed: '시간',
     traceTokens: '토큰(입력/출력)',
     traceCache: '캐시 적중',
+    traceNoUsage: '공급자 미보고',
+    traceForced: '컨텍스트 한도 도달 — 조기 종료',
     traceRefused: '거부됨',
     traceRepeats: '중복 읽기',
     tracePrompt: '프롬프트',

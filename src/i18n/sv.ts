@@ -802,6 +802,8 @@ export const sv = {
     traceElapsed: 'Tid',
     traceTokens: 'Tokens (in/ut)',
     traceCache: 'Cacheträffar',
+    traceNoUsage: 'rapporteras inte av leverantören',
+    traceForced: 'Kontextgränsen nådd — avslutades tidigare',
     traceRefused: 'Nekade',
     traceRepeats: 'Upprepade läsningar',
     tracePrompt: 'Prompt',

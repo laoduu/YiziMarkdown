@@ -112,6 +112,14 @@ test('汇总按工具计数，重复读同一节算重复工作', () => {
   assert.equal(metrics.retries, 1)
 })
 
+test('上下文到顶的提前收尾会记录在指标里', () => {
+  const trace = newTrace(0)
+  trace.forced = true
+  const metrics = metricsOf(trace, 10)
+  assert.equal(metrics.forcedDelivery, true)
+  assert.equal(newTrace(0).forced, false)
+})
+
 test('空请求的汇总是零，不是 NaN', () => {
   const metrics = metricsOf(newTrace(500), 500)
   assert.equal(metrics.elapsedMs, 0)

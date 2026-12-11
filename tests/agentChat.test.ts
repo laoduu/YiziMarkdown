@@ -113,6 +113,24 @@ test('用户主动取消不算错误：留空、不标红', () => {
   assert.equal(s.get()[1].error, undefined)
 })
 
+test('出错时保留已经跑出来的轨迹与用量', () => {
+  const s = store([
+    { role: 'user', content: '问' },
+    {
+      role: 'assistant',
+      content: '',
+      steps: [{ index: 1, thinking: '想了', output: '', tools: [], proposed: false }],
+      trace: { steps: 1, inputTokens: 10, cacheHitRate: 0.5 } as never,
+    },
+  ])
+  finishError((update) => s.set(update), s.set, 'boom', (key) => key)
+
+  const last = s.get()[1]
+  assert.equal(last.error, true)
+  assert.equal(last.steps?.length, 1, '轨迹不该被错误文案顶掉')
+  assert.deepEqual(last.trace, { steps: 1, inputTokens: 10, cacheHitRate: 0.5 })
+})
+
 // ------------------------------------------------------------------ 列表被清空
 
 test('面板被清空后收尾不崩、也不复活旧消息', () => {

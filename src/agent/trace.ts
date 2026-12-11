@@ -51,6 +51,8 @@ export interface Trace {
   steps: TraceStep[]
   /** A garbled step was asked for again. */
   retries: number
+  /** 上下文到顶，已撤掉工具并要求模型收尾。 */
+  forced: boolean
 }
 
 /** What the panel shows and what a comparison reads. */
@@ -72,6 +74,8 @@ export interface TraceMetrics {
   /** Reads/searches/fetches of a target already visited. */
   repeatedWork: number
   retries: number
+  /** 因为上下文到顶而提前收尾。 */
+  forcedDelivery: boolean
   /** Token 用量与缓存命中（只统计供应商报告了 usage 的步骤）。 */
   inputTokens: number
   outputTokens: number
@@ -82,7 +86,7 @@ export interface TraceMetrics {
 }
 
 export function newTrace(startedAt: number): Trace {
-  return { startedAt, steps: [], retries: 0 }
+  return { startedAt, steps: [], retries: 0, forced: false }
 }
 
 /** Append a finished step. */
@@ -187,6 +191,7 @@ export function metricsOf(trace: Trace, finishedAt: number): TraceMetrics {
     refused: tools.filter((tool) => tool.refused).length,
     repeatedWork,
     retries: trace.retries,
+    forcedDelivery: trace.forced,
     inputTokens,
     outputTokens,
     cachedTokens,

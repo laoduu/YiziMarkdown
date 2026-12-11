@@ -802,6 +802,8 @@ export const ja = {
     traceElapsed: '時間',
     traceTokens: 'トークン（入力/出力）',
     traceCache: 'キャッシュヒット',
+    traceNoUsage: 'プロバイダー未報告',
+    traceForced: 'コンテキスト上限に達し、早期に終了',
     traceRefused: '拒否',
     traceRepeats: '重複読み取り',
     tracePrompt: 'プロンプト',

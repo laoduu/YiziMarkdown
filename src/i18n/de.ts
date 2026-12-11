@@ -802,6 +802,8 @@ export const de = {
     traceElapsed: 'Zeit',
     traceTokens: 'Tokens (ein/aus)',
     traceCache: 'Cache-Treffer',
+    traceNoUsage: 'vom Anbieter nicht gemeldet',
+    traceForced: 'Kontextlimit erreicht – vorzeitig beendet',
     traceRefused: 'Abgelehnt',
     traceRepeats: 'Wiederholtes Lesen',
     tracePrompt: 'Prompt',

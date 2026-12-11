@@ -818,6 +818,8 @@ export const zhTW = {
     traceElapsed: '耗時',
     traceTokens: 'Token（進/出）',
     traceCache: '快取命中',
+    traceNoUsage: '供應商未回報',
+    traceForced: '上下文到頂，已提前收尾',
     traceRefused: '被拒',
     traceRepeats: '重複讀取',
     tracePrompt: '提示詞',

@@ -82,8 +82,10 @@ export function finishError(
     // 列表已被清空：没有可写的地方，保持清空。
     if (!last || last.role !== 'assistant') return previous
     const next = [...previous]
+    // 出错时保留已经跑出来的轨迹、计划与结论：用户要能看到停在哪、
+    // 花了多少 token，而不是只剩一行红字。
     next[next.length - 1] = {
-      role: 'assistant',
+      ...last,
       content: message === 'cancelled' ? '' : t('ai.error', { msg: message }),
       ...(message === 'cancelled' ? {} : { error: true }),
     }

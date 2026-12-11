@@ -129,9 +129,11 @@ export interface ChatHandle {
   dispose: () => void
 }
 
-/** 一次请求最多跑多久。20 步 × 单步 200 秒的上限加起来是 66 分钟，
- *  那对用户来说就是「卡死」。到这里就收尾并说清楚。 */
-const REQUEST_DEADLINE_MS = 10 * 60_000
+/** 一次请求最多跑多久。20 步 × 单步 1 分钟左右，10 分钟对长任务太紧：
+ *  LongCat / MiMo 这类推理模型一步就要几十秒，核查类任务经常跑到第 10 步
+ *  就被掐断，用户看到的是「没做完就停了」。放宽到 20 分钟，由 MAX_STEPS
+ *  和窗口守卫控制成本；用户随时可以手动停止。 */
+const REQUEST_DEADLINE_MS = 20 * 60_000
 
 /** 上下文到顶时的收尾提示：不再读、不再查，把已有结果交出来。 */
 const DELIVER_NOW =
@@ -202,7 +204,7 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
     cancelled = true
     inflight?.dispose()
     inflight = null
-    settle({ type: 'error', message: 'timeout' })
+    settle({ type: 'error', message: 'timeout after 20 minutes' })
   }, REQUEST_DEADLINE_MS)
 
   /** 报一次收尾，且只报一次。 */
@@ -230,7 +232,7 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
   if (fitted.dropped > 0) emit({ type: 'forgot', dropped: fitted.dropped })
 
   // 计划可能有多步：每个步骤一次 update_plan + 读/改的往返，12 步不够
-  // 走完 5-6 项。整体时限仍然是 10 分钟，防止真的跑飞。
+  // 走完 5-6 项。整体时限 20 分钟，防止真的跑飞。
   const MAX_STEPS = 20
   /** 走到第几步了：界面用它告诉用户「还在跑，第 2 步」。 */
   let stepIndex = 0
@@ -270,7 +272,10 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
       // 不裁剪历史 —— 裁剪会打碎前缀缓存，也会让模型忘掉刚读到的原文。
       if (!routing && !planning && !forceDeliver) {
         const budget = room.document + room.history
-        if (promptUnits(system, turns) > budget) forceDeliver = true
+        if (promptUnits(system, turns) > budget) {
+          forceDeliver = true
+          trace.forced = true
+        }
       }
 
       // 提示只追加在末尾（且只在上下文到顶时用一次），system 全程不变：

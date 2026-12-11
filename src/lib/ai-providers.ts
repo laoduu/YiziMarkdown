@@ -192,9 +192,9 @@ export const PROVIDERS: ProviderConfig[] = [
     label: 'Xiaomi MiMo',
     i18nKey: 'providerMimo',
     apiFormat: 'openai',
-    defaultModel: 'mimo-v2.5',
+    defaultModel: 'mimo-v2.6-pro',
     defaultBaseUrl: 'https://api.xiaomimimo.com/v1',
-    modelHint: 'mimo-v2.5 · mimo-v2.5-pro',
+    modelHint: 'mimo-v2.6-pro · mimo-v2.6-flash · mimo-v2.6-pro-ultraspeed',
     signupUrl: 'https://platform.xiaomimimo.com/#/console/api-keys',
   },
   {
