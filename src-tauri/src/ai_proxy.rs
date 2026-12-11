@@ -1013,6 +1013,23 @@ fn drain_utf8(pending: &mut Vec<u8>) -> String {
     out
 }
 
+/// 发一次 OpenAI 兼容请求：统一带上认证、重试与连接层错误说明。
+async fn openai_request(
+    client: &reqwest::Client,
+    req: &StepRequest,
+    api_key: &str,
+    url: &str,
+    body: &Value,
+) -> Result<reqwest::Response, String> {
+    send_request(
+        "openai",
+        with_provider_auth(client.post(url), &req.provider, api_key)
+            .header("content-type", "application/json")
+            .json(body),
+    )
+    .await
+}
+
 /// --- OpenAI Chat Completions（含 DeepSeek/Qwen/GLM/Kimi/豆包等兼容端点） ---
 async fn run_openai(
     sink: &dyn StepSink,
@@ -1038,13 +1055,22 @@ async fn run_openai(
     }
 
     let client = http_client()?;
-    let resp = send_request(
-        "openai",
-        with_provider_auth(client.post(&url), &req.provider, api_key)
-            .header("content-type", "application/json")
-            .json(&body),
-    )
-    .await?;
+    let mut resp = openai_request(&client, req, api_key, &url, &body).await?;
+
+    // 少数网关不认 `stream_options`：报 4xx 且点名这个字段时去掉重发一次，
+    // 仍然拿不到 usage 也不影响对话本身。
+    if !resp.status().is_success() && body.get("stream_options").is_some() {
+        let status = resp.status();
+        let text = resp.text().await.unwrap_or_default();
+        if status.is_client_error() && text.contains("stream_options") {
+            if let Value::Object(fields) = &mut body {
+                fields.remove("stream_options");
+            }
+            resp = openai_request(&client, req, api_key, &url, &body).await?;
+        } else {
+            return Err(format!("openai {status}: {text}"));
+        }
+    }
 
     if !resp.status().is_success() {
         let status = resp.status();

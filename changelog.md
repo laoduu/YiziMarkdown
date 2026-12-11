@@ -1348,7 +1348,8 @@ edit 1 uses r3y1; edit 2 uses 7e94.2 etc. Not duplicates.
 - 解析 usage，进诊断：
   - OpenAI / DeepSeek / MiMo / LongCat 等：对确认支持的服务附带
     `stream_options.include_usage`，读 `prompt_tokens_details.cached_tokens`
-    或 `prompt_cache_hit_tokens`；
+    或 `prompt_cache_hit_tokens`；若网关不认这个字段（4xx 且点名它），
+    自动去掉重发一次，不影响对话；
   - Anthropic：`message_start` 的 `cache_read_input_tokens` /
     `cache_creation_input_tokens`，`message_delta` 的 `output_tokens`；
   - Ollama：`prompt_eval_count` / `eval_count`。
