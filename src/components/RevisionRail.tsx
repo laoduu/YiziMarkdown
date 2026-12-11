@@ -15,7 +15,7 @@ import type { PendingEdit } from '../agent/review/pending-edit.ts'
 import { changeRows, choices } from '../agent/review/pending-edit.ts'
 import { acceptEdit, decideEdit, dismissEdit, rejectEdit } from '../agent/review/actions.ts'
 import { pendingEdits } from '../agent/review/extension.ts'
-import { linkPath, stackTops } from '../agent/review/rail-layout.ts'
+import { linkPath, fitTops, stackTops } from '../agent/review/rail-layout.ts'
 
 interface RevisionRailProps {
   view: EditorView | null
@@ -45,7 +45,8 @@ const RAIL_PAD = 300
 export default function RevisionRail({ view, tick, t }: RevisionRailProps) {
   const railRef = useRef<HTMLDivElement>(null)
   const [anchors, setAnchors] = useState<Anchor[]>([])
-  const [width, setWidth] = useState(0)
+  /** 修订栏的尺寸：卡片的落位与向上让位都要用它。 */
+  const [size, setSize] = useState({ width: 0, height: 0 })
   /** 实测的卡片高度：先渲染再量，量到之后重排。 */
   const heights = useRef(new Map<string, number>())
   /** 只用来在高度变化后触发一次重渲染。 */
@@ -57,8 +58,11 @@ export default function RevisionRail({ view, tick, t }: RevisionRailProps) {
     if (!view || !rail) return
     const railRect = rail.getBoundingClientRect()
     if (railRect.width <= 0) return
-    setWidth((previous) =>
-      Math.abs(previous - railRect.width) > 0.5 ? railRect.width : previous,
+    setSize((previous) =>
+      Math.abs(previous.width - railRect.width) > 0.5 ||
+      Math.abs(previous.height - railRect.height) > 0.5
+        ? { width: railRect.width, height: railRect.height }
+        : previous,
     )
 
     const cardLeft = Math.max(0, railRect.width - CARD_WIDTH - CARD_MARGIN)
@@ -121,7 +125,7 @@ export default function RevisionRail({ view, tick, t }: RevisionRailProps) {
   // 绘制之前量高度并重排：用户看不到「先叠一下再弹开」。
   useLayoutEffect(() => {
     syncHeights()
-  }, [anchors, tick, width, syncHeights])
+  }, [anchors, tick, size, syncHeights])
 
   // 兜底：即使某次 effect 漏了（HMR / 外部 dispatch），也能在 800ms 内补上。
   useEffect(() => {
@@ -165,11 +169,17 @@ export default function RevisionRail({ view, tick, t }: RevisionRailProps) {
     }
   }, [view, measure])
 
-  const tops = stackTops(
-    anchors.map((anchor) => ({ id: anchor.edit.callId, anchorTop: anchor.anchorTop })),
-    heights.current,
-  )
-  const cardLeft = Math.max(0, width - CARD_WIDTH - CARD_MARGIN)
+  const anchorList = anchors.map((anchor) => ({
+    id: anchor.edit.callId,
+    anchorTop: anchor.anchorTop,
+  }))
+  const stacked = stackTops(anchorList, heights.current)
+  // 最后一张掉出视口时，整列往上让；仍放不下就靠正文底部的滚动空间。
+  const tops =
+    size.height > 0
+      ? fitTops(anchorList, stacked, heights.current, size.height).tops
+      : stacked
+  const cardLeft = Math.max(0, size.width - CARD_WIDTH - CARD_MARGIN)
 
   return (
     <div ref={railRef} className="agent-revision-rail" aria-label="Revisions">

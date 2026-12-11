@@ -54,6 +54,44 @@ export function linkPath(
   return `M ${round(startX)} ${round(startY)} H ${round(midX)} V ${round(cardY)} H ${round(cardX)}`
 }
 
+/** 一列卡片排完之后的结果。 */
+export interface RailFit {
+  tops: Map<string, number>
+  /** 让不开、仍然超出视口的高度；0 表示全部可见。 */
+  overflow: number
+}
+
+/** 整列卡片放不下时，向上整体让位。
+ *
+ *  `stackTops` 只保证卡片不互相压住；最后一张仍可能掉出视口底部，按钮点
+ *  不到。这里把整列往上推 `min(超出量, 第一张的 top)` —— 第一张不越过
+ *  顶边，超出多少就推多少。推完仍然放不下（卡片比视口还高）时返回剩余的
+ *  `overflow`，由界面给文档补一段可滚动空间。
+ */
+export function fitTops(
+  anchors: readonly RailAnchor[],
+  stacked: ReadonlyMap<string, number>,
+  heights: ReadonlyMap<string, number>,
+  viewportHeight: number,
+): RailFit {
+  if (anchors.length === 0) return { tops: new Map(), overflow: 0 }
+
+  let bottom = 0
+  for (const anchor of anchors) {
+    const top = stacked.get(anchor.id) ?? anchor.anchorTop
+    const height = heights.get(anchor.id) ?? CARD_FALLBACK_HEIGHT
+    bottom = Math.max(bottom, top + height)
+  }
+  const firstTop = stacked.get(anchors[0].id) ?? anchors[0].anchorTop
+  const overflow = Math.max(0, bottom - viewportHeight)
+  const shift = Math.min(overflow, Math.max(0, firstTop))
+  if (shift <= 0) return { tops: new Map(stacked), overflow }
+
+  const tops = new Map<string, number>()
+  for (const [id, top] of stacked) tops.set(id, top - shift)
+  return { tops, overflow: overflow - shift }
+}
+
 function round(value: number): number {
   return Math.round(value * 10) / 10
 }

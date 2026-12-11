@@ -62,9 +62,11 @@
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
 }
 
-/* 有修订时给正文右侧留出卡片与连线的位置：卡片 250 + 边距，其余是连线槽 */
+/* 有修订时给正文右侧留出卡片与连线的位置：卡片 250 + 边距，其余是连线槽。
+   底部再留一段可滚动空间：最后一张卡片比视口还高时，至少能把正文滚上去看全。 */
 .has-revisions .cm-scroller {
   padding-right: 300px;
+  padding-bottom: min(50vh, 420px);
 }
 
 .agent-pending {

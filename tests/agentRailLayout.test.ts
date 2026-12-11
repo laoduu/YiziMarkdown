@@ -10,6 +10,7 @@ import assert from 'node:assert/strict'
 import {
   CARD_FALLBACK_HEIGHT,
   CARD_GAP,
+  fitTops,
   linkPath,
   stackTops,
 } from '../src/agent/review/rail-layout.ts'
@@ -72,6 +73,57 @@ test('高度还没量到时按估算值排，仍然互不重叠', () => {
 test('不会把卡片推到负坐标：锚点本身不会小于 0', () => {
   const tops = stackTops([{ id: 'a', anchorTop: 0 }], heights({ a: 120 }))
   assert.equal(tops.get('a'), 0)
+})
+
+// ------------------------------------------------------------------ 放不下时上移
+
+test('最后一张掉出视口时，整张往上让到刚好可见', () => {
+  const anchors = [{ id: 'a', anchorTop: 500 }]
+  const stacked = stackTops(anchors, heights({ a: 150 }))
+  const fit = fitTops(anchors, stacked, heights({ a: 150 }), 640)
+  assert.equal(fit.overflow, 0)
+  assert.equal(fit.tops.get('a'), 640 - 150)
+})
+
+test('两张都靠下时一起上移，不拆散顺序也不互相压住', () => {
+  const anchors = [
+    { id: 'a', anchorTop: 400 },
+    { id: 'b', anchorTop: 558 },
+  ]
+  const hs = heights({ a: 150, b: 150 })
+  const stacked = stackTops(anchors, hs)
+  const fit = fitTops(anchors, stacked, hs, 640)
+  assert.equal(fit.overflow, 0)
+  assert.equal(fit.tops.get('a'), 332)
+  assert.equal(fit.tops.get('b'), 490)
+  assert.ok((fit.tops.get('b') ?? 0) + 150 <= 640)
+})
+
+test('第一张已经贴顶、整列仍放不下时，只让到 0 并报出剩余溢出', () => {
+  const anchors = [
+    { id: 'a', anchorTop: 20 },
+    { id: 'b', anchorTop: 178 },
+  ]
+  const hs = heights({ a: 150, b: 600 })
+  const stacked = stackTops(anchors, hs)
+  const fit = fitTops(anchors, stacked, hs, 640)
+  assert.equal(fit.tops.get('a'), 0, '不能推出顶边')
+  assert.ok(fit.overflow > 0, '放不下的部分要报出来')
+  assert.equal(fit.overflow, 118)
+})
+
+test('都放得下时原样返回，不做无意义位移', () => {
+  const anchors = [{ id: 'a', anchorTop: 100 }]
+  const hs = heights({ a: 150 })
+  const fit = fitTops(anchors, stackTops(anchors, hs), hs, 640)
+  assert.equal(fit.overflow, 0)
+  assert.equal(fit.tops.get('a'), 100)
+})
+
+test('空列表不崩', () => {
+  const fit = fitTops([], new Map(), new Map(), 640)
+  assert.equal(fit.overflow, 0)
+  assert.equal(fit.tops.size, 0)
 })
 
 // ------------------------------------------------------------------ 连线
