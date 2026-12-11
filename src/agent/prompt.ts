@@ -38,6 +38,13 @@ const PLAN_RULES = `Planning:
 - For a fact check, verify one section or group of claims per step: read the passage, look up the specific claim, record what you found, then move on. Never try to verify a whole article from memory in one step.
 - If a step turns out unnecessary or the request changes, update the plan again instead of silently skipping it.`
 
+/** 核查结论要落到工具上，而不是留在思考里。 */
+const FINDING_RULES = `Recording findings:
+- While fact-checking, record each claim with record_finding as soon as it is checked: one call per claim, with the verdict and the source.
+- \`confirmed\` and \`contradicted\` need a source; a claim you could not check against one is \`unverifiable\`. Never confirm from memory.
+- Do not re-check what the findings list already holds, and do not restate recorded results in your thinking — the list is sent with every step.
+- The final reply sums up the findings and the proposed changes; it does not repeat every detail.`
+
 /** 怎么说话。 */
 const REPLY_RULES = `Replies: short and plain. Start with the answer itself, or with what you proposed — never with a remark on what kind of request it was, or how you will answer it. No headings, and bullets or bold only for genuinely separate points. Don't mention your tools, steps, line numbers or proposal count. Don't quote the new text back or list what you kept.
 
@@ -100,7 +107,7 @@ export function buildSystemPrompt(
   const parts = [ROLE]
   const canEdit = MODES[mode].canEdit
   if (canEdit) parts.push(TOOL_RULES)
-  parts.push(PLAN_RULES, intentRules(canEdit), REPLY_RULES)
+  parts.push(PLAN_RULES, FINDING_RULES, intentRules(canEdit), REPLY_RULES)
   if (webSearch) parts.push(WEB_RULES)
   parts.push(documentSection(document, budget))
   parts.push(`The user's interface language is ${uiLanguage}. Write the document in the language it already uses; reply in the language they wrote to you in.`)

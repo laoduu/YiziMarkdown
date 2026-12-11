@@ -130,6 +130,9 @@ export function applyTo(message: ChatMessage, event: ChatEvent): ChatMessage {
     case 'trace':
       return { ...message, trace: event.metrics }
 
+    case 'findings':
+      return { ...message, findings: event.findings }
+
     case 'route':
     case 'forgot':
     case 'done':
@@ -192,6 +195,7 @@ export function stepActivity(step: ChatStep): StepActivity {
 export function toolTextKey(name: string): string {
   if (name === 'read_document') return 'ai.toolRead'
   if (name === 'search_document') return 'ai.toolSearch'
+  if (name === 'record_finding') return 'ai.toolFinding'
   if (name === 'propose_edit') return 'ai.toolEdit'
   if (name === 'update_plan') return 'ai.toolPlan'
   if (name === 'route') return 'ai.toolRoute'

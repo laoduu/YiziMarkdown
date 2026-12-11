@@ -67,6 +67,11 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
     messages[messages.length - 1]?.role === 'assistant'
       ? messages[messages.length - 1].plan
       : undefined
+  /** 同一条回复的核查结论：与计划一起停在输入框上方。 */
+  const latestFindings =
+    messages[messages.length - 1]?.role === 'assistant'
+      ? messages[messages.length - 1].findings
+      : undefined
   /** 当前这条流：取消与卸载时用它释放监听。 */
   const streamHandleRef = useRef<{ cancel: () => void; dispose: () => void } | null>(null)
 
@@ -720,7 +725,7 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
       </div>
 
       {/* 计划悬浮在输入框上方：默认展开，可收折。 */}
-      <PlanDock plan={latestPlan} t={t} />
+      <PlanDock plan={latestPlan} findings={latestFindings} t={t} />
 
       {/* 操作行：技能（闪电）+ 引用文档 */}
       <div className="relative flex items-center gap-3 px-4 py-1.5 border-t border-[var(--editor-border)] shrink-0" ref={skillMenuRef}>

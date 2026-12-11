@@ -11,6 +11,7 @@ import type { ToolOutput, ToolRun, ToolSpec } from '../types.ts'
 import type { DocContext } from './context.ts'
 import { readDocument, searchDocument } from './document.ts'
 import { newLedger, proposeEdits, proposedOutput, type Proposal, type ProposalLedger } from './edit.ts'
+import { newFindingState, recordFinding, type FindingState } from '../findings.ts'
 import { newPlanState, updatePlan, type PlanState } from './plan.ts'
 
 /** 一个请求里工具要用的东西。 */
@@ -22,6 +23,8 @@ export interface ToolEnv {
   proposals: Proposal[]
   /** 这次请求的计划：模型列出步骤，循环据此判断是否继续。 */
   plan: PlanState
+  /** 这次请求记下的核查结论：外部记忆，下一步读摘要。 */
+  findings: FindingState
   /** 只读（`ask` 模式）：不提供改文档的工具。 */
   canEdit: boolean
 }
@@ -32,12 +35,14 @@ export function newToolEnv(document: DocContext, canEdit: boolean): ToolEnv {
     ledger: newLedger(),
     proposals: [],
     plan: newPlanState(),
+    findings: newFindingState(),
     canEdit,
   }
 }
 
 const READ_DOCUMENT = 'read_document'
 const SEARCH_DOCUMENT = 'search_document'
+const RECORD_FINDING = 'record_finding'
 const PROPOSE_EDIT = 'propose_edit'
 const UPDATE_PLAN = 'update_plan'
 
@@ -74,9 +79,52 @@ export function toolSpecs(canEdit: boolean): ToolSpec[] {
       },
     },
   ]
+  specs.push(recordFindingSpec())
   if (canEdit) specs.push(proposeEditSpec())
   specs.push(updatePlanSpec())
   return specs
+}
+
+/** `record_finding` 的 schema：一条 claim 一个结论，带来源。 */
+function recordFindingSpec(): ToolSpec {
+  return {
+    name: RECORD_FINDING,
+    description:
+      'Record one checked claim, so it does not have to be held in your head or restated later. ' +
+      'Use it while fact-checking: one call per claim, with the verdict and the source. ' +
+      '`confirmed` and `contradicted` need a source (link, citation or document id); a claim you cannot check against one is `unverifiable` — never confirmed from memory. ' +
+      'Recording the same claim again updates it. The list is shown to you at every step.',
+    parameters: {
+      type: 'object',
+      properties: {
+        claim: {
+          type: 'string',
+          description: 'The one fact you checked, in a sentence (the language of the document).',
+        },
+        verdict: {
+          type: 'string',
+          enum: ['confirmed', 'contradicted', 'unverifiable'],
+          description:
+            '`confirmed` (the source says the same), `contradicted` (the source says otherwise), `unverifiable` (no source could be checked).',
+        },
+        source: {
+          type: 'string',
+          description:
+            'Where you checked it: a link, a citation, or the document id. Required unless `unverifiable`.',
+        },
+        confidence: {
+          type: 'string',
+          enum: ['high', 'medium', 'low'],
+          description: 'How sure the check is; defaults to `medium`.',
+        },
+        note: {
+          type: 'string',
+          description: 'One sentence on the difference or the exact wording, when it matters.',
+        },
+      },
+      required: ['claim', 'verdict'],
+    },
+  }
 }
 
 /** `update_plan` 的 schema：完整步骤列表，每步一个状态。 */
@@ -211,10 +259,9 @@ function proposeEditSpec(): ToolSpec {
   }
 }
 
-/** 这个工具该怎么跑：只读的并发，提议的串行。 */
+/** 这个工具该怎么跑：只读的并发，其余串行。 */
 export function howToRun(name: string): ToolRun {
   if (name === READ_DOCUMENT || name === SEARCH_DOCUMENT) return 'concurrent'
-  if (name === PROPOSE_EDIT) return 'inOrder'
   return 'inOrder'
 }
 
@@ -228,6 +275,8 @@ export function executeTool(
       return readDocument(env.document, call.arguments)
     case SEARCH_DOCUMENT:
       return searchDocument(env.document, call.arguments)
+    case RECORD_FINDING:
+      return recordFinding(env.findings, env.plan, call.arguments)
     case UPDATE_PLAN:
       return updatePlan(env.plan, call.arguments)
     case PROPOSE_EDIT: {

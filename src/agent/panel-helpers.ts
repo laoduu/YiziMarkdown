@@ -15,6 +15,8 @@ export interface ChatMessage {
   plan?: import('./tools/plan.ts').PlanItem[]
   /** 这次请求的测量结果：步数、思考字数、重复读取、被拒次数。 */
   trace?: import('./trace.ts').TraceMetrics
+  /** 这次请求记下的核查结论。 */
+  findings?: import('./findings.ts').Finding[]
   error?: boolean
 }
 

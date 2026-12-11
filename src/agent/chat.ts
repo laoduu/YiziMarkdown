@@ -18,8 +18,9 @@ import {
   type RouteMode,
 } from './route.ts'
 import type { DocContext } from './tools/context.ts'
-import { executeTool, howToRun, newToolEnv, toolSpecs } from './tools/index.ts'
+import { executeTool, howToRun, newToolEnv, toolSpecs, type ToolEnv } from './tools/index.ts'
 import { nextPlanItem, planUnfinished, type PlanItem, type PlanState } from './tools/plan.ts'
+import { findingsDigest, type Finding } from './findings.ts'
 import { noThinkingFor } from '../lib/providerBody.ts'
 import type { Proposal } from './tools/edit.ts'
 import { pendingFrom, type PendingEdit } from './review/pending-edit.ts'
@@ -112,6 +113,8 @@ export type ChatEvent =
   | { type: 'forgot'; dropped: number }
   /** 这次请求的测量结果：步数、思考字数、重复读取、被拒次数。 */
   | { type: 'trace'; metrics: TraceMetrics }
+  /** 核查结论有变化：界面据此列出「已确认 / 有矛盾 / 无法证实」。 */
+  | { type: 'findings'; findings: Finding[] }
   /** 一次请求结束。 */
   | { type: 'done'; turns: AgentTurn[]; reply: string }
   /** 出错了。 */
@@ -135,6 +138,23 @@ function planFocus(plan: PlanState): string {
   const scope = next.scope ? ` — section: "${next.scope}"` : ''
   const doneWhen = next.doneWhen ? ` — done when: ${next.doneWhen}` : ''
   return `[Current plan step: "${next.title}"${scope}${doneWhen}. Work on only this step's section now. Do not read, verify or edit other sections; they have their own steps. Mark it done only when the done-when can be checked against what you read. Call update_plan when this step is done and the next one in progress.]`
+}
+
+/** 执行步的开场提示：当前计划项 + 已记下的核查结论。
+ *
+ *  结论放在这里而不是让模型重读：这正是「把长思考搬到外部记忆」的落点。 */
+function stepBrief(env: ToolEnv): string {
+  const parts: string[] = []
+  const focus = planFocus(env.plan)
+  if (focus) parts.push(focus)
+  if (env.findings.items.length > 0) {
+    parts.push(
+      `[Findings recorded so far — use them; do not re-check or restate them:\n${findingsDigest(
+        env.findings,
+      )}]`,
+    )
+  }
+  return parts.join('\n\n')
 }
 
 /** 跑一次。`onEvent` 会被调很多次；返回的句柄用来取消。 */
@@ -242,7 +262,7 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
       const routing = !routed
       const planning = !routing && planGate
       const phase: TracePhase = routing ? 'route' : planning ? 'plan' : 'step'
-      const focus = planning || routing ? '' : planFocus(env.plan)
+      const focus = planning || routing ? '' : stepBrief(env)
       const systemForStep = routing
         ? buildRoutingPrompt(request.document)
         : planning
@@ -323,6 +343,7 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
     executeTool: async (call) => {
       const before = env.proposals.length
       const planBefore = env.plan.revision
+      const findingsBefore = env.findings.revision
       const toolStartedAt = Date.now()
       let output: ToolOutput
       if (!routed && call.name === ROUTE_TOOL) {
@@ -374,6 +395,10 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
       // 计划变了：把最新的完整列表交给界面。
       if (env.plan.revision !== planBefore) {
         emit({ type: 'plan', steps: env.plan.items.map((item) => ({ ...item })) })
+      }
+      // 核查结论变了：界面列出结果，最终回答不必逐条复述。
+      if (env.findings.revision !== findingsBefore) {
+        emit({ type: 'findings', findings: env.findings.items.map((item) => ({ ...item })) })
       }
       // 被拒绝时把原因说给用户听：否则他看到的是「跑了很久、什么也没有」。
       if (output.refused === true) emit({ type: 'refused', name: call.name, text: output.text })

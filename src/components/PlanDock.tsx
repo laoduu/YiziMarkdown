@@ -2,27 +2,47 @@
  * 计划悬浮条：放在输入框上方，默认展开，可收折。
  *
  * 计划跟着最新一条回复走；收起时也保留「当前步骤 + 进度」，
- * 用户随时能看到跑到哪了。
+ * 用户随时能看到跑到哪了。核查结论列在它下面：一条 claim 一行，
+ * 结果是「已确认 / 有矛盾 / 无法证实」，不是一长段思考。
  */
 
 import { useState } from 'react'
-import { Check, ChevronDown, Circle, ListChecks, Loader2 } from 'lucide-react'
+import { Check, ChevronDown, Circle, ListChecks, Loader2, ShieldCheck, X } from 'lucide-react'
+import type { Finding } from '../agent/findings.ts'
 import type { PlanItem } from '../agent/tools/plan.ts'
 
 interface PlanDockProps {
   plan?: readonly PlanItem[]
+  findings?: readonly Finding[]
   t: (key: string, values?: Record<string, string>) => string
 }
 
-export default function PlanDock({ plan, t }: PlanDockProps) {
-  const [open, setOpen] = useState(true)
-  if (!plan || plan.length === 0) return null
+export default function PlanDock({ plan, findings, t }: PlanDockProps) {
+  const hasPlan = !!plan && plan.length > 0
+  const hasFindings = !!findings && findings.length > 0
+  if (!hasPlan && !hasFindings) return null
 
+  return (
+    <div className="mx-3 mb-1 space-y-1">
+      {hasPlan && <PlanBox plan={plan} t={t} />}
+      {hasFindings && <FindingsBox findings={findings} t={t} />}
+    </div>
+  )
+}
+
+function PlanBox({
+  plan,
+  t,
+}: {
+  plan: readonly PlanItem[]
+  t: (key: string, values?: Record<string, string>) => string
+}) {
+  const [open, setOpen] = useState(true)
   const done = plan.filter((item) => item.status === 'done').length
   const current = plan.find((item) => item.status === 'in_progress')
 
   return (
-    <div className="mx-3 mb-1 overflow-hidden rounded-lg border border-[var(--editor-border)] bg-[var(--editor-surface)] shadow-sm">
+    <div className="overflow-hidden rounded-lg border border-[var(--editor-border)] bg-[var(--editor-surface)] shadow-sm">
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
@@ -76,4 +96,78 @@ export default function PlanDock({ plan, t }: PlanDockProps) {
       )}
     </div>
   )
+}
+
+/** 核查结论：默认收折 —— 十几条 claim 全展开会把输入框顶走。 */
+function FindingsBox({
+  findings,
+  t,
+}: {
+  findings: readonly Finding[]
+  t: (key: string, values?: Record<string, string>) => string
+}) {
+  const [open, setOpen] = useState(false)
+  const contradicted = findings.filter((item) => item.verdict === 'contradicted').length
+  const unverifiable = findings.filter((item) => item.verdict === 'unverifiable').length
+
+  return (
+    <div className="overflow-hidden rounded-lg border border-[var(--editor-border)] bg-[var(--editor-surface)] shadow-sm">
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        aria-expanded={open}
+        className="flex w-full items-center gap-1.5 px-2.5 py-1.5 text-left text-[0.6875rem] text-[var(--sidebar-text)] hover:bg-[var(--editor-hover)]"
+      >
+        <ShieldCheck size={12} className="shrink-0" />
+        <span className="shrink-0 font-medium">{t('ai.findingsTitle')}</span>
+        <span className="opacity-60">{findings.length}</span>
+        {contradicted > 0 && (
+          <span className="text-[var(--editor-warning,#c98a2e)]">
+            · {contradicted} {t('ai.findingContradicted')}
+          </span>
+        )}
+        {unverifiable > 0 && (
+          <span className="opacity-60">
+            · {unverifiable} {t('ai.findingUnverifiable')}
+          </span>
+        )}
+        <ChevronDown
+          size={12}
+          className={`ml-auto shrink-0 transition-transform ${open ? '' : '-rotate-90'}`}
+        />
+      </button>
+      {open && (
+        <ul className="max-h-48 space-y-1 overflow-y-auto border-t border-[var(--editor-border)] px-2.5 py-1.5">
+          {findings.map((finding) => (
+            <li
+              key={finding.id}
+              className="flex items-start gap-1.5 text-[0.6875rem] leading-relaxed text-[var(--sidebar-text)]"
+            >
+              <VerdictIcon verdict={finding.verdict} />
+              <span className="min-w-0">
+                <span>{finding.claim}</span>
+                {finding.source && (
+                  <span className="block truncate text-[0.625rem] opacity-55">
+                    {finding.source}
+                  </span>
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+function VerdictIcon({ verdict }: { verdict: Finding['verdict'] }) {
+  if (verdict === 'contradicted') {
+    return (
+      <X size={11} className="mt-0.5 shrink-0 text-[var(--editor-warning,#c98a2e)]" />
+    )
+  }
+  if (verdict === 'unverifiable') {
+    return <Circle size={11} className="mt-0.5 shrink-0 opacity-40" />
+  }
+  return <Check size={11} className="mt-0.5 shrink-0 text-[var(--editor-accent)]" />
 }

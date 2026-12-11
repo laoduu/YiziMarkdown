@@ -56,16 +56,16 @@ function lastParagraphOf(document: ReturnType<typeof documentOfMarkdown>) {
 
 // ------------------------------------------------------------------ 清单
 
-test('只读模式下没有 propose_edit，但有计划工具', () => {
+test('只读模式下没有 propose_edit，但有核查与计划工具', () => {
   const names = toolSpecs(false).map((spec) => spec.name)
-  assert.deepEqual(names, ['read_document', 'search_document', 'update_plan'])
+  assert.deepEqual(names, ['read_document', 'search_document', 'record_finding', 'update_plan'])
 })
 
-test('可编辑模式下四个工具都在，schema 是对象', () => {
+test('可编辑模式下五个工具都在，schema 是对象', () => {
   const specs = toolSpecs(true)
   assert.deepEqual(
     specs.map((spec) => spec.name),
-    ['read_document', 'search_document', 'propose_edit', 'update_plan'],
+    ['read_document', 'search_document', 'record_finding', 'propose_edit', 'update_plan'],
   )
   for (const spec of specs) {
     assert.equal((spec.parameters as { type: string }).type, 'object', spec.name)

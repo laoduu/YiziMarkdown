@@ -1161,6 +1161,35 @@ edit 1 uses r3y1; edit 2 uses 7e94.2 etc. Not duplicates.
   `doneWhen`，计划门与 plan_fast 的行为不变。
 - 相关 7 个测试文件共 126 条全过；`tsc --noEmit` 通过。
 
+### 核查结论成为外部记忆（2026-12-12）
+
+**问题**
+- 事实核查类请求里，模型把「第 18 条确认、第 19 条有矛盾……」全写在思考里：
+  没有地方可记，下一步只能重新想一遍。思考因此越来越长、越来越机械。
+- 完成标准有了（见上一节），但「这一步到底查到了什么」仍然不可见、不可验收。
+
+**实现**
+- 新增 `src/agent/findings.ts`（纯逻辑）：`Finding`（id / claim / verdict /
+  source / confidence / note）、`FindingState`、`recordFinding()`、
+  `findingsDigest()`、`countsLine()`。
+  - `confirmed` / `contradicted` 必须有 `source`，否则拒绝并要求改记
+    `unverifiable` —— 不允许凭记忆「确认」。
+  - 同一条 claim（忽略大小写与空白）再记一次是更新，编号不变。
+  - 新记录自动挂到当前计划项的 `evidence` 上。
+- 新工具 `record_finding`（两种模式都有，串行执行），schema 与描述用英文。
+- 执行步的提示词改为 `stepBrief()`：当前计划项（含 scope / doneWhen）+
+  已有结论摘要；摘要按「矛盾 → 无法证实 → 确认」排列，超预算压成数量。
+- 新增 `ChatEvent { type: 'findings' }`，落到 `ChatMessage.findings`；
+  `PlanDock` 增加「核查结果」折叠条：条数、矛盾数、无法证实数，展开逐条
+  显示 claim 与来源；16 个语言文件新增 5 个键。
+- 系统提示新增 `FINDING_RULES`：边查边记、不得复述、不得重查。
+
+**验证**
+- 新增 `tests/agentFindings.test.ts` 12 条：缺来源拒绝、verdict 校验、
+  更新去重、证据挂载、摘要排序与预算、工具表、findings 事件与下一步注入。
+- 相关 9 个测试文件共 155 条全过；`tsc --noEmit` 通过；
+  `check-i18n --strict` 缺失 0 个键（静态 813）。
+
 ## v0.4.7
 
 > **2026-12-06 发布**。用户向说明见 `docs/changelog/CHANGELOG-V0.4.7.md`。
