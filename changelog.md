@@ -6,6 +6,37 @@
 >
 > **更新重点**：AI 助手从「prompt 拼接」改造为工具调用 Agent —— 按块／句子定位的结构化编辑、逐句接受或拒绝的提议审阅、多步推理。计划见仓库根目录 `AGENT-PLAN.md`。
 
+### 阶段 0：给 agent 装上仪表（2026-12-12）
+
+**问题**
+- agent 的「傻、慢、死脑筋」此前只能靠体感判断：不知道一次请求走了几步、
+  每步思考了多少字、读了哪一节几次、哪一步被拒。改一处提示词，无法回答
+  「比上次好在哪」，也无法定位「从哪一步开始偏」。
+- 循环里的工具结果原文全部留在 `turns` 里，模型每一步都在重新消化前面的
+  全文，思考自然越写越长；但没有数据之前，不能确认这是主因。
+
+**实现**
+- 新增 `src/agent/trace.ts`（纯逻辑）：`Trace` / `TraceStep` / `TraceTool`、
+  `promptChars()`、`toolTarget()`、`metricsOf()`。指标包括总步数、工具调用数、
+  思考字符数与其单步最大值、首末提示词字符数、被拒次数、重复读取次数
+  （读/搜/抓同一目标的多余次数）、重试次数。
+- `chat.ts` 接线：所有事件改走 `emit()` 顺带计数；每一步记录
+  phase（route/plan/step）、提示词大小、思考与输出字数、工具明细与耗时；
+  路由步、计划步、执行步分开统计。`settle()` 先发 `trace` 再发 `done/error`。
+- `LoopEvent.retry` 计入 `retries`；计划门、单步单编辑等「未执行即拒绝」的
+  调用也记成被拒工具，便于看模型在哪一步被卡。
+- 新增 `ChatEvent { type: 'trace' }`，落到 `ChatMessage.trace`；
+  `AgentTrace` 末尾显示一行「本次运行」：步数、工具、思考、耗时、提示词
+  前后大小、被拒、重复读取，可一键复制为 JSON。
+- 16 个语言文件新增 10 个键（`ai.trace*`）。
+
+**验证**
+- 新增 `tests/agentMetrics.test.ts` 5 条：提示词字数、目标识别（含坏 JSON）、
+  汇总与重复读取、空请求、`runChat` 先 trace 后 done。
+- `node --test tests/agentTrace.test.ts tests/agentMetrics.test.ts`：22 条全过
+  （原有 17 条轨迹测试 + 新增 5 条）。
+- `npx tsc --noEmit` 通过；`node scripts/check-i18n.mjs --strict` 缺失 0 个键。
+
 ### AI 助手改造：计划文档与 agent 循环骨架（2026-12-09）
 
 **问题**

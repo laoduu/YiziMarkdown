@@ -24,6 +24,16 @@ import { noThinkingFor } from '../lib/providerBody.ts'
 import type { Proposal } from './tools/edit.ts'
 import { pendingFrom, type PendingEdit } from './review/pending-edit.ts'
 import { fitHistory, roomOfWindow, windowFor } from './room.ts'
+import {
+  metricsOf,
+  newTrace,
+  promptChars,
+  pushStep,
+  toolTarget,
+  type TraceMetrics,
+  type TracePhase,
+  type TraceTool,
+} from './trace.ts'
 import type { AIStepHandle, AIStepRequest } from '../lib/aiStream.ts'
 
 /** 一次请求要什么。 */
@@ -100,6 +110,8 @@ export type ChatEvent =
   | { type: 'proposal'; edit: PendingEdit }
   /** 对话太长，最早的几条没有发给模型：它看不到那部分了。 */
   | { type: 'forgot'; dropped: number }
+  /** 这次请求的测量结果：步数、思考字数、重复读取、被拒次数。 */
+  | { type: 'trace'; metrics: TraceMetrics }
   /** 一次请求结束。 */
   | { type: 'done'; turns: AgentTurn[]; reply: string }
   /** 出错了。 */
@@ -143,6 +155,18 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
   const extra = request.instructions?.trim()
   const system = extra ? `${base}\n\n${extra}` : base
   const fitted = fitHistory(request.history, room.history)
+  /** 这次请求的测量记录：哪一步慢、想了多少、重复读了什么。 */
+  const trace = newTrace(Date.now())
+  /** 当前这一步的计数，随 `step()` 重置。 */
+  let thinkingThisStep = 0
+  let outputThisStep = 0
+  let toolsThisStep: TraceTool[] = []
+  /** 所有事件都从这里走：测量顺手记下流过去的思考与正文。 */
+  const emit = (event: ChatEvent) => {
+    if (event.type === 'thinking') thinkingThisStep += event.text.length
+    else if (event.type === 'stepText') outputThisStep += event.text.length
+    onEvent(event)
+  }
   let cancelled = false
   /** 这次请求是否已经报过收尾（done / error）。 */
   let settled = false
@@ -164,7 +188,9 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
     settled = true
     inflight = null
     clearTimeout(deadline)
-    onEvent(event)
+    // 先交测量再交收尾：面板拿到 done 时诊断已经可以显示。
+    emit({ type: 'trace', metrics: metricsOf(trace, Date.now()) })
+    emit(event)
   }
 
   const cancelAll = () => {
@@ -178,7 +204,7 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
   }
 
   // 历史超预算时丢掉最早的几条：模型看不到那部分了，告诉界面一声。
-  if (fitted.dropped > 0) onEvent({ type: 'forgot', dropped: fitted.dropped })
+  if (fitted.dropped > 0) emit({ type: 'forgot', dropped: fitted.dropped })
 
   // 计划可能有多步：每个步骤一次 update_plan + 读/改的往返，12 步不够
   // 走完 5-6 项。整体时限仍然是 10 分钟，防止真的跑飞。
@@ -206,58 +232,96 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
       stepIndex++
       proposedThisStep = 0
       gatedThisStep = planGate
-      onEvent({ type: 'step', index: stepIndex, max: MAX_STEPS })
+      thinkingThisStep = 0
+      outputThisStep = 0
+      toolsThisStep = []
+      emit({ type: 'step', index: stepIndex, max: MAX_STEPS })
 
-      // 第一步只做路由：小提示 + route 工具，不思考，不显示正文。
-      if (!routed) {
-        return oneStep(
-          request,
-          {
-            system: buildRoutingPrompt(request.document),
-            turns,
-            canEdit: false,
-            suppressText: true,
-            tools: [routeSpec()],
-            serverTools: [],
-            extraBody: noThinkingFor(request.provider) ?? undefined,
-          },
-          onEvent,
-          () => cancelled,
-          (handle) => {
-            inflight = handle
-          },
-        )
-      }
+      const routing = !routed
+      const planning = !routing && planGate
+      const phase: TracePhase = routing ? 'route' : planning ? 'plan' : 'step'
+      const focus = planning || routing ? '' : planFocus(env.plan)
+      const systemForStep = routing
+        ? buildRoutingPrompt(request.document)
+        : planning
+          ? buildPlanningPrompt(request.document)
+          : focus
+            ? `${system}\n\n${focus}`
+            : system
+      const startedAt = Date.now()
+      const requestChars = promptChars(systemForStep, turns)
 
-      const planning = planGate
-      const focus = planning ? '' : planFocus(env.plan)
-      const systemForStep = planning
-        ? buildPlanningPrompt(request.document)
-        : focus
-          ? `${system}\n\n${focus}`
-          : system
-      return oneStep(
-        request,
-        {
-          system: systemForStep,
-          turns,
-          canEdit: env.canEdit,
-          suppressText: planning,
-          planningOnly: planning,
-          planningFast: planning && planningFast,
-          serverTools: request.serverTools,
-          extraBody: request.extraBody,
+      const stepRequest = routing
+        ? // 第一步只做路由：小提示 + route 工具，不思考，不显示正文。
+          oneStep(
+            request,
+            {
+              system: systemForStep,
+              turns,
+              canEdit: false,
+              suppressText: true,
+              tools: [routeSpec()],
+              serverTools: [],
+              extraBody: noThinkingFor(request.provider) ?? undefined,
+            },
+            emit,
+            () => cancelled,
+            (handle) => {
+              inflight = handle
+            },
+          )
+        : oneStep(
+            request,
+            {
+              system: systemForStep,
+              turns,
+              canEdit: env.canEdit,
+              suppressText: planning,
+              planningOnly: planning,
+              planningFast: planning && planningFast,
+              serverTools: request.serverTools,
+              extraBody: request.extraBody,
+            },
+            emit,
+            () => cancelled,
+            (handle) => {
+              inflight = handle
+            },
+          )
+
+      return stepRequest.then(
+        (result) => {
+          pushStep(trace, {
+            index: stepIndex,
+            phase,
+            promptChars: requestChars,
+            thinkingChars: thinkingThisStep,
+            outputChars: outputThisStep,
+            outcome: result.kind === 'done' ? 'done' : 'toolCalls',
+            tools: toolsThisStep,
+            ms: Date.now() - startedAt,
+          })
+          return result
         },
-        onEvent,
-        () => cancelled,
-        (handle) => {
-          inflight = handle
+        (error: unknown) => {
+          pushStep(trace, {
+            index: stepIndex,
+            phase,
+            promptChars: requestChars,
+            thinkingChars: thinkingThisStep,
+            outputChars: outputThisStep,
+            outcome: 'error',
+            tools: toolsThisStep,
+            ms: Date.now() - startedAt,
+          })
+          throw error
         },
       )
     },
     executeTool: async (call) => {
       const before = env.proposals.length
       const planBefore = env.plan.revision
+      const toolStartedAt = Date.now()
       let output: ToolOutput
       if (!routed && call.name === ROUTE_TOOL) {
         const decision = parseRouteArguments(call.arguments)
@@ -265,7 +329,7 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
         routed = true
         planGate = routeMode !== 'direct'
         planningFast = routeMode === 'plan_fast'
-        onEvent({ type: 'route', mode: routeMode, reason: decision?.reason ?? '' })
+        emit({ type: 'route', mode: routeMode, reason: decision?.reason ?? '' })
         output = { text: `Route: ${routeMode}.`, settled: false }
       } else if (gatedThisStep && call.name !== 'update_plan') {
         output = {
@@ -286,11 +350,20 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
           refused: true,
         }
       } else {
-        output = executeTool(env, call)
+        output = await executeTool(env, call)
       }
+      // 测量：这次调用指向哪里、要了多久、回了多少字。
+      toolsThisStep.push({
+        name: call.name,
+        target: toolTarget(call.name, call.arguments),
+        argumentsChars: call.arguments.length,
+        resultChars: output.text.length,
+        refused: output.refused === true,
+        ms: Date.now() - toolStartedAt,
+      })
       if (call.name === 'propose_edit' && output.refused !== true) proposedThisStep++
       if (call.name === 'update_plan' && env.plan.items.length > 0) planGate = false
-      onEvent({
+      emit({
         type: 'toolResult',
         name: call.name,
         text: output.text,
@@ -298,15 +371,15 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
       })
       // 计划变了：把最新的完整列表交给界面。
       if (env.plan.revision !== planBefore) {
-        onEvent({ type: 'plan', steps: env.plan.items.map((item) => ({ ...item })) })
+        emit({ type: 'plan', steps: env.plan.items.map((item) => ({ ...item })) })
       }
       // 被拒绝时把原因说给用户听：否则他看到的是「跑了很久、什么也没有」。
-      if (output.refused === true) onEvent({ type: 'refused', name: call.name, text: output.text })
+      if (output.refused === true) emit({ type: 'refused', name: call.name, text: output.text })
       // 这次调用新产出的提议：定位到文档里，交给界面画卡片。
       if (env.proposals.length > before) {
         const fresh = env.proposals.slice(before)
         for (const edit of pendingFromProposals(fresh, request.document.text)) {
-          onEvent({ type: 'proposal', edit })
+          emit({ type: 'proposal', edit })
         }
       }
       return output
@@ -318,7 +391,7 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
     onEvent: (event: LoopEvent) => {
       // 工具调用在流式阶段就报过了（见 oneStep 的 onToolStart），
       // 这里再报一次会让轨迹里出现两个同样的工具。
-      void event
+      if (event.type === 'retry') trace.retries++
     },
     cancelled: () => cancelled,
   })

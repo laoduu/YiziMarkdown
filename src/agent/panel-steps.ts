@@ -127,6 +127,9 @@ export function applyTo(message: ChatMessage, event: ChatEvent): ChatMessage {
     case 'plan':
       return { ...message, plan: event.steps }
 
+    case 'trace':
+      return { ...message, trace: event.metrics }
+
     case 'route':
     case 'forgot':
     case 'done':

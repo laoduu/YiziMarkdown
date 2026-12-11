@@ -6,18 +6,22 @@
  */
 
 import { useEffect, useRef, useState } from 'react'
-import { Check, ChevronRight, Loader2 } from 'lucide-react'
+import { Check, ChevronRight, Copy, Loader2 } from 'lucide-react'
 import type { ChatStep, ToolRun } from '../agent/panel-steps.ts'
 import { stepActivity, toolTextKey } from '../agent/panel-steps.ts'
+import type { TraceMetrics } from '../agent/trace.ts'
+import { writeClipboardText } from '../lib/clipboard'
 
 interface AgentTraceProps {
   steps: readonly ChatStep[]
   /** 这条回复还在跑：小结行跟着最后一步走，光标也在闪。 */
   streaming: boolean
+  /** 这次请求的测量结果：跑完才有。 */
+  metrics?: TraceMetrics
   t: (key: string, values?: Record<string, string>) => string
 }
 
-export default function AgentTrace({ steps, streaming, t }: AgentTraceProps) {
+export default function AgentTrace({ steps, streaming, metrics, t }: AgentTraceProps) {
   const [open, setOpen] = useState(streaming)
 
   // 跑起来时自动展开，跑完自动收折；用户手动开关后不再被下一次渲染抢走。
@@ -53,9 +57,74 @@ export default function AgentTrace({ steps, streaming, t }: AgentTraceProps) {
             t={t}
           />
         ))}
+        {metrics && <TraceMetricsBlock metrics={metrics} t={t} />}
       </div>
     </details>
   )
+}
+
+/** 一次请求的测量：步数、工具、思考、耗时、重复读取。
+ *
+ *  这不是给最终用户的「功能」，而是评价 agent 的依据 —— 所以只放在
+ *  轨迹的末尾，默认不抢注意力，可以一键复制给开发者。 */
+function TraceMetricsBlock({
+  metrics,
+  t,
+}: {
+  metrics: TraceMetrics
+  t: (key: string, values?: Record<string, string>) => string
+}) {
+  const [copied, setCopied] = useState(false)
+  const rows: [string, string][] = [
+    [t('ai.traceSteps'), String(metrics.steps)],
+    [t('ai.traceTools'), String(metrics.toolCalls)],
+    [t('ai.traceThinking'), formatChars(metrics.thinkingChars)],
+    [t('ai.traceElapsed'), formatMs(metrics.elapsedMs)],
+    [t('ai.tracePrompt'), `${formatChars(metrics.firstPromptChars)} → ${formatChars(metrics.lastPromptChars)}`],
+  ]
+  if (metrics.refused > 0) rows.push([t('ai.traceRefused'), String(metrics.refused)])
+  if (metrics.repeatedWork > 0) rows.push([t('ai.traceRepeats'), String(metrics.repeatedWork)])
+
+  return (
+    <div className="space-y-1 border-t border-[var(--editor-border)] pt-1.5">
+      <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[0.625rem] text-[var(--sidebar-text)] opacity-80">
+        <span className="font-medium">{t('ai.traceDiagnostics')}</span>
+        {rows.map(([label, value]) => (
+          <span key={label} className="whitespace-nowrap">
+            {label} {value}
+          </span>
+        ))}
+        <button
+          type="button"
+          onClick={() => {
+            void writeClipboardText(JSON.stringify(metrics, null, 2)).then((ok) => {
+              if (!ok) return
+              setCopied(true)
+              setTimeout(() => setCopied(false), 1500)
+            })
+          }}
+          className="ml-auto flex items-center gap-1 hover:text-[var(--editor-text)]"
+          title={t('ai.traceCopy')}
+        >
+          <Copy size={10} />
+          <span>{copied ? t('ai.traceCopied') : t('ai.traceCopy')}</span>
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** 10.4k / 934 */
+function formatChars(chars: number): string {
+  if (chars < 1000) return String(chars)
+  return `${(chars / 1000).toFixed(1)}k`
+}
+
+/** 8s / 1m40s */
+function formatMs(ms: number): string {
+  const seconds = Math.max(0, Math.round(ms / 1000))
+  if (seconds < 60) return `${seconds}s`
+  return `${Math.floor(seconds / 60)}m${String(seconds % 60).padStart(2, '0')}s`
 }
 
 /** 一步：标题 + 可折叠的思考 + 结果概要 + 工具。 */

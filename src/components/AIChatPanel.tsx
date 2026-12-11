@@ -662,6 +662,7 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
               <AgentTrace
                 steps={m.steps ?? []}
                 streaming={!!streamingId && i === messages.length - 1}
+                metrics={m.trace}
                 t={t}
               />
             )}

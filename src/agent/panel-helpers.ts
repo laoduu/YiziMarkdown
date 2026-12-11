@@ -13,6 +13,8 @@ export interface ChatMessage {
   steps?: import('./panel-steps.ts').ChatStep[]
   /** 这条回复的任务计划，逐项打勾。 */
   plan?: import('./tools/plan.ts').PlanItem[]
+  /** 这次请求的测量结果：步数、思考字数、重复读取、被拒次数。 */
+  trace?: import('./trace.ts').TraceMetrics
   error?: boolean
 }
 
