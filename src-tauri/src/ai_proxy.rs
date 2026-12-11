@@ -225,6 +225,18 @@ struct ChunkEvent {
     chunk: String,
 }
 
+/// 一次 agent 步骤消耗的 token：缓存命中由供应商在 usage 里报告。
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TokenUsage {
+    input_tokens: u64,
+    output_tokens: u64,
+    /// 命中前缀缓存的输入 token。
+    cached_tokens: u64,
+    /// 写入缓存的输入 token（Anthropic 才有）。
+    cache_write_tokens: u64,
+}
+
 /// 一次 agent 步骤结束：整步的结果。前端拿它推进循环，
 /// 不再靠 `full_text` 拼字符串。
 #[derive(Debug, Clone, Serialize)]
@@ -233,6 +245,9 @@ struct StepDoneEvent {
     step: ai_wire::StepResult,
     #[serde(default)]
     full_thinking: String,
+    /// 这一步的 token 用量；供应商没报就省略。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    usage: Option<TokenUsage>,
 }
 
 /// 模型打开了一个工具调用；它的参数随后以 `ToolArgsEvent` 到达。
@@ -632,7 +647,7 @@ pub(crate) fn prepare(request: &StepRequest) -> Result<String, String> {
 pub(crate) async fn step_without_app(
     request: &StepRequest,
     sink: &dyn StepSink,
-) -> Result<(ai_wire::StepResult, String), String> {
+) -> Result<(ai_wire::StepResult, String, Option<TokenUsage>), String> {
     let api_key = prepare(request)?;
     let cancel = Arc::new(AtomicBool::new(false));
     match format_of(request).as_str() {
@@ -682,13 +697,14 @@ pub async fn ai_step(app: AppHandle, request: StepRequest) -> Result<String, Str
         };
 
         match result {
-            Ok((step, full_thinking)) => {
+            Ok((step, full_thinking, usage)) => {
                 let _ = app_clone.emit(
                     "yizi://ai-step-done",
                     StepDoneEvent {
                         request_id: id_for_task.clone(),
                         step,
                         full_thinking,
+                        usage,
                     },
                 );
             }
@@ -770,6 +786,80 @@ fn network_error(provider: &str, error: reqwest::Error) -> String {
         cause = next.source();
     }
     format!("{provider} request failed: {text}")
+}
+
+/// 供应商的 usage 字段 → 统一结构。
+fn token_count(value: Option<&Value>) -> Option<u64> {
+    value.and_then(Value::as_u64)
+}
+
+/// OpenAI 兼容端点的 usage（最后一帧）。
+///
+/// DeepSeek 用 `prompt_cache_hit_tokens`；OpenAI 用
+/// `prompt_tokens_details.cached_tokens`。两者都认。
+fn openai_usage(json: &Value) -> Option<TokenUsage> {
+    let usage = json.get("usage")?;
+    if usage.is_null() {
+        return None;
+    }
+    let input = token_count(usage.get("prompt_tokens"))
+        .or_else(|| token_count(usage.get("input_tokens")))
+        .unwrap_or(0);
+    let output = token_count(usage.get("completion_tokens"))
+        .or_else(|| token_count(usage.get("output_tokens")))
+        .unwrap_or(0);
+    if input == 0 && output == 0 {
+        return None;
+    }
+    let cached = token_count(usage.pointer("/prompt_tokens_details/cached_tokens"))
+        .or_else(|| token_count(usage.get("prompt_cache_hit_tokens")))
+        .unwrap_or(0);
+    Some(TokenUsage {
+        input_tokens: input,
+        output_tokens: output,
+        cached_tokens: cached,
+        cache_write_tokens: 0,
+    })
+}
+
+/// Anthropic 把用量拆在 `message_start` 与 `message_delta` 里。
+fn apply_anthropic_usage(json: &Value, usage: &mut TokenUsage) {
+    match json.get("type").and_then(Value::as_str) {
+        Some("message_start") => {
+            if let Some(found) = json.pointer("/message/usage") {
+                usage.input_tokens = token_count(found.get("input_tokens")).unwrap_or(0);
+                usage.output_tokens = token_count(found.get("output_tokens")).unwrap_or(0);
+                usage.cached_tokens =
+                    token_count(found.get("cache_read_input_tokens")).unwrap_or(0);
+                usage.cache_write_tokens =
+                    token_count(found.get("cache_creation_input_tokens")).unwrap_or(0);
+            }
+        }
+        Some("message_delta") => {
+            if let Some(output) = token_count(json.pointer("/usage/output_tokens")) {
+                usage.output_tokens = output;
+            }
+        }
+        _ => {}
+    }
+}
+
+/// 用量全为 0 时当成「供应商没报」，避免界面显示 0%。
+fn finish_usage(usage: TokenUsage) -> Option<TokenUsage> {
+    if usage.input_tokens == 0 && usage.output_tokens == 0 {
+        None
+    } else {
+        Some(usage)
+    }
+}
+
+/// 这些 OpenAI 兼容端点接受 `stream_options.include_usage`，能拿到缓存命中数。
+/// 自定义端点不加：字段不认识时可能直接 400。
+fn wants_stream_usage(provider: &str) -> bool {
+    matches!(
+        provider,
+        "openai" | "deepseek" | "qwen" | "mimo" | "longcat" | "groq" | "xai" | "mistral"
+    )
 }
 
 /// 流中断时给用户一句能行动的话，而不是裸的
@@ -929,11 +1019,11 @@ async fn run_openai(
     req: &StepRequest,
     api_key: &str,
     cancel: Arc<AtomicBool>,
-) -> Result<(ai_wire::StepResult, String), String> {
+) -> Result<(ai_wire::StepResult, String, Option<TokenUsage>), String> {
     let base = openai_base(&req.provider, req.base_url.as_deref());
     let url = format!("{base}/chat/completions");
 
-    let body = ai_wire::openai_body_with(
+    let mut body = ai_wire::openai_body_with(
         &req.model,
         &req.turns,
         &req.tools,
@@ -941,6 +1031,11 @@ async fn run_openai(
         &req.server_tools,
         req.extra_body.as_ref(),
     );
+    // 不请求 usage 就永远不知道缓存命中率；只对确认支持的服务加，
+    // 自定义端点保持原样，免得因为不认识的字段直接 400。
+    if wants_stream_usage(&req.provider) {
+        body["stream_options"] = serde_json::json!({ "include_usage": true });
+    }
 
     let client = http_client()?;
     let resp = send_request(
@@ -960,6 +1055,7 @@ async fn run_openai(
     let mut full = String::new();
     let mut thinking = String::new();
     let mut calls = ai_wire::CallAccumulator::default();
+    let mut usage: Option<TokenUsage> = None;
     let mut buf = String::new();
     let mut pending: Vec<u8> = Vec::new();
     let mut stream = resp.bytes_stream();
@@ -986,19 +1082,22 @@ async fn run_openai(
                     None => continue,
                 };
                 if payload == "[DONE]" {
-                    return Ok((calls.into_step(full), thinking));
+                    return Ok((calls.into_step(full), thinking, usage));
                 }
                 let json: Value = match serde_json::from_str(payload) {
                     Ok(v) => v,
                     Err(_) => continue,
                 };
+                if let Some(found) = openai_usage(&json) {
+                    usage = Some(found);
+                }
                 for delta in ai_wire::openai_deltas(&json) {
                     forward_delta(sink, &delta, &mut full, &mut thinking, &mut calls);
                 }
             }
         }
     }
-    Ok((calls.into_step(full), thinking))
+    Ok((calls.into_step(full), thinking, usage))
 }
 
 /// --- Anthropic Messages API ---
@@ -1007,7 +1106,7 @@ async fn run_anthropic(
     req: &StepRequest,
     api_key: &str,
     cancel: Arc<AtomicBool>,
-) -> Result<(ai_wire::StepResult, String), String> {
+) -> Result<(ai_wire::StepResult, String, Option<TokenUsage>), String> {
     let base = req
         .base_url
         .as_ref()
@@ -1048,6 +1147,7 @@ async fn run_anthropic(
     let mut full = String::new();
     let mut thinking = String::new();
     let mut calls = ai_wire::CallAccumulator::default();
+    let mut usage = TokenUsage::default();
     let mut buf = String::new();
     let mut pending: Vec<u8> = Vec::new();
     let mut stream = resp.bytes_stream();
@@ -1077,6 +1177,7 @@ async fn run_anthropic(
                     Ok(v) => v,
                     Err(_) => continue,
                 };
+                apply_anthropic_usage(&json, &mut usage);
                 if json.get("type").and_then(|t| t.as_str()) == Some("error") {
                     let msg = json
                         .get("error")
@@ -1086,7 +1187,7 @@ async fn run_anthropic(
                     return Err(msg.to_string());
                 }
                 if json.get("type").and_then(|t| t.as_str()) == Some("message_stop") {
-                    return Ok((calls.into_step(full), thinking));
+                    return Ok((calls.into_step(full), thinking, finish_usage(usage)));
                 }
                 for delta in ai_wire::anthropic_deltas(&json) {
                     forward_delta(sink, &delta, &mut full, &mut thinking, &mut calls);
@@ -1094,7 +1195,7 @@ async fn run_anthropic(
             }
         }
     }
-    Ok((calls.into_step(full), thinking))
+    Ok((calls.into_step(full), thinking, finish_usage(usage)))
 }
 
 /// --- Ollama（本地，无需密钥） ---
@@ -1102,7 +1203,7 @@ async fn run_ollama(
     sink: &dyn StepSink,
     req: &StepRequest,
     cancel: Arc<AtomicBool>,
-) -> Result<(ai_wire::StepResult, String), String> {
+) -> Result<(ai_wire::StepResult, String, Option<TokenUsage>), String> {
     let base = req
         .base_url
         .as_ref()
@@ -1150,11 +1251,17 @@ async fn run_ollama(
                 forward_delta(sink, &delta, &mut full, &mut thinking, &mut calls);
             }
             if json.get("done").and_then(|d| d.as_bool()).unwrap_or(false) {
-                return Ok((calls.into_step(full), thinking));
+                let usage = TokenUsage {
+                    input_tokens: token_count(json.get("prompt_eval_count")).unwrap_or(0),
+                    output_tokens: token_count(json.get("eval_count")).unwrap_or(0),
+                    cached_tokens: 0,
+                    cache_write_tokens: 0,
+                };
+                return Ok((calls.into_step(full), thinking, finish_usage(usage)));
             }
         }
     }
-    Ok((calls.into_step(full), thinking))
+    Ok((calls.into_step(full), thinking, None))
 }
 
 #[cfg(test)]
@@ -1205,5 +1312,56 @@ mod tests {
             ]
         });
         assert_eq!(model_ids_from_body(&body), vec!["a", "b", "c"]);
+    }
+
+    #[test]
+    fn openai_usage_reads_cache_hits_from_both_shapes() {
+        let openai = serde_json::json!({
+            "usage": {
+                "prompt_tokens": 1200,
+                "completion_tokens": 80,
+                "prompt_tokens_details": { "cached_tokens": 900 }
+            }
+        });
+        let usage = openai_usage(&openai).expect("usage");
+        assert_eq!(usage.input_tokens, 1200);
+        assert_eq!(usage.cached_tokens, 900);
+
+        let deepseek = serde_json::json!({
+            "usage": {
+                "prompt_tokens": 500,
+                "completion_tokens": 20,
+                "prompt_cache_hit_tokens": 400
+            }
+        });
+        assert_eq!(openai_usage(&deepseek).unwrap().cached_tokens, 400);
+        assert!(openai_usage(&serde_json::json!({"usage": null})).is_none());
+    }
+
+    #[test]
+    fn anthropic_usage_spans_start_and_delta() {
+        let mut usage = TokenUsage::default();
+        apply_anthropic_usage(
+            &serde_json::json!({
+                "type": "message_start",
+                "message": {
+                    "usage": {
+                        "input_tokens": 900,
+                        "output_tokens": 1,
+                        "cache_read_input_tokens": 600,
+                        "cache_creation_input_tokens": 100
+                    }
+                }
+            }),
+            &mut usage,
+        );
+        apply_anthropic_usage(
+            &serde_json::json!({"type": "message_delta", "usage": {"output_tokens": 42}}),
+            &mut usage,
+        );
+        assert_eq!(usage.input_tokens, 900);
+        assert_eq!(usage.cached_tokens, 600);
+        assert_eq!(usage.cache_write_tokens, 100);
+        assert_eq!(usage.output_tokens, 42);
     }
 }

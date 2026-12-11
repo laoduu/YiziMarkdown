@@ -800,6 +800,8 @@ export const uk = {
     traceTools: 'Виклики інструментів',
     traceThinking: 'Міркування',
     traceElapsed: 'Час',
+    traceTokens: 'Токени (вх./вих.)',
+    traceCache: 'Влучання кешу',
     traceRefused: 'Відхилено',
     traceRepeats: 'Повторні читання',
     tracePrompt: 'Промпт',

@@ -51,6 +51,7 @@ interface StepDonePayload {
   request_id: string
   step: AgentStepResult
   full_thinking?: string
+  usage?: import('../agent/types.ts').TokenUsage
 }
 
 interface ErrorPayload {
@@ -174,7 +175,12 @@ export async function startAIStep(
     }))
     unlisteners.push(await listen<StepDonePayload>(EVT_STEP_DONE, (e) => {
       if (e.payload.request_id !== requestId) return
-      settle(() => callbacks.onStep(e.payload.step, e.payload.full_thinking ?? ''))
+      settle(() =>
+        callbacks.onStep(
+          { ...e.payload.step, usage: e.payload.usage },
+          e.payload.full_thinking ?? '',
+        ),
+      )
     }))
     unlisteners.push(await listen<ErrorPayload>(EVT_ERROR, (e) => {
       if (e.payload.request_id !== requestId) return

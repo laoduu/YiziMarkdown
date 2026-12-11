@@ -818,6 +818,8 @@ export const zh = {
     traceTools: '工具调用',
     traceThinking: '思考',
     traceElapsed: '耗时',
+    traceTokens: 'Token（进/出）',
+    traceCache: '缓存命中',
     traceRefused: '被拒',
     traceRepeats: '重复读取',
     tracePrompt: '提示词',

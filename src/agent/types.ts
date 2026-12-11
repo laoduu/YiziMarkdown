@@ -53,8 +53,20 @@ export interface ToolOutput {
  *  calls. Calls may end with an assistant turn carrying the prose written
  *  with them, which becomes the reply when every call is settled. */
 export type StepResult =
-  | { kind: 'done'; text: string }
-  | { kind: 'toolCalls'; turns: AgentTurn[] }
+  | { kind: 'done'; text: string; usage?: TokenUsage }
+  | { kind: 'toolCalls'; turns: AgentTurn[]; usage?: TokenUsage }
+
+/** 一步的 token 用量。缓存命中由供应商在 usage 里报告：
+ *  OpenAI/DeepSeek 看 `cached_tokens` / `prompt_cache_hit_tokens`，
+ *  Anthropic 看 `cache_read_input_tokens`。 */
+export interface TokenUsage {
+  inputTokens: number
+  outputTokens: number
+  /** 命中前缀缓存的输入 token。 */
+  cachedTokens: number
+  /** 写入缓存的输入 token（Anthropic 才有）。 */
+  cacheWriteTokens: number
+}
 
 /** How the loop runs a tool's calls. */
 export type ToolRun =

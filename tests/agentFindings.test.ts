@@ -267,6 +267,12 @@ test('记下的结论会送到界面，并出现在下一步的提示里', async
   const findings = events.find((event) => event.type === 'findings')
   assert.ok(findings && findings.type === 'findings', 'no findings event')
   assert.equal(findings.type === 'findings' ? findings.findings.length : 0, 1)
-  assert.match(payloads[1].system ?? '', /Findings recorded so far/)
-  assert.match(payloads[1].system ?? '', /蒙哥死于 1259 年/)
+  // 结论以 record_finding 的结果留在对话里；system 不变（缓存前缀）。
+  const results = (payloads[1].turns ?? []).filter((turn) => turn.kind === 'toolResult')
+  assert.ok(
+    results.some(
+      (turn) => turn.kind === 'toolResult' && turn.output.includes('蒙哥死于 1259 年'),
+    ),
+  )
+  assert.ok(!(payloads[1].system ?? '').includes('Findings recorded so far'))
 })

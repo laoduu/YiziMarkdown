@@ -28,7 +28,7 @@ const MAX_REDIRECTS: usize = 4;
 /// 一次抓取的总时限。
 const TIMEOUT_SECS: u64 = 15;
 /// 返回给模型的默认上限（字符）。
-const DEFAULT_CHARS: usize = 20_000;
+const DEFAULT_CHARS: usize = 8_000;
 /// 模型可以把上限调高，但不超过这个数。
 const MOST_CHARS: usize = 40_000;
 /// 附带的链接最多几个。

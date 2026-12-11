@@ -800,6 +800,8 @@ export const tr = {
     traceTools: 'Araç çağrıları',
     traceThinking: 'Düşünme',
     traceElapsed: 'Süre',
+    traceTokens: 'Token (giriş/çıkış)',
+    traceCache: 'Önbellek isabeti',
     traceRefused: 'Reddedilen',
     traceRepeats: 'Tekrarlanan okumalar',
     tracePrompt: 'İstem',

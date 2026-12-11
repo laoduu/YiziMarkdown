@@ -12,11 +12,13 @@ export type AIAgentTurn =
   | { kind: 'toolCall'; callId: string; name: string; arguments: string }
   | { kind: 'toolResult'; callId: string; output: string; refused?: boolean }
 
+import type { TokenUsage } from '../agent/types.ts'
+
 /** 一个模型步骤的结果。与 Rust 的 `ai_wire::StepResult`、
  *  `src/agent/types.ts` 的 `StepResult` 对应。 */
 export type AgentStepResult =
-  | { kind: 'done'; text: string }
-  | { kind: 'toolCalls'; turns: AIAgentTurn[] }
+  | { kind: 'done'; text: string; usage?: TokenUsage }
+  | { kind: 'toolCalls'; turns: AIAgentTurn[]; usage?: TokenUsage }
 
 /** 一个工具的定义。`parameters` 是 JSON Schema。 */
 export interface AIToolSpec {

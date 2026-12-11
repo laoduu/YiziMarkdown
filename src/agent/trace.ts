@@ -9,7 +9,7 @@
  * Pure: no Tauri, no DOM. `node --test` runs it.
  */
 
-import type { AgentTurn } from './types.ts'
+import type { AgentTurn, TokenUsage } from './types.ts'
 
 /** Which kind of model step this was. */
 export type TracePhase = 'route' | 'plan' | 'step'
@@ -41,6 +41,8 @@ export interface TraceStep {
   outcome: 'done' | 'toolCalls' | 'error'
   tools: TraceTool[]
   ms: number
+  /** 这一步的 token 用量；供应商没报就没有。 */
+  usage?: TokenUsage
 }
 
 /** A request's running record. */
@@ -70,6 +72,13 @@ export interface TraceMetrics {
   /** Reads/searches/fetches of a target already visited. */
   repeatedWork: number
   retries: number
+  /** Token 用量与缓存命中（只统计供应商报告了 usage 的步骤）。 */
+  inputTokens: number
+  outputTokens: number
+  cachedTokens: number
+  cacheWriteTokens: number
+  /** `cachedTokens / inputTokens`；没有数据时为 0。 */
+  cacheHitRate: number
 }
 
 export function newTrace(startedAt: number): Trace {
@@ -151,6 +160,18 @@ export function metricsOf(trace: Trace, finishedAt: number): TraceMetrics {
   }
   for (const count of targets.values()) repeatedWork += Math.max(0, count - 1)
 
+  let inputTokens = 0
+  let outputTokens = 0
+  let cachedTokens = 0
+  let cacheWriteTokens = 0
+  for (const step of trace.steps) {
+    if (!step.usage) continue
+    inputTokens += step.usage.inputTokens
+    outputTokens += step.usage.outputTokens
+    cachedTokens += step.usage.cachedTokens
+    cacheWriteTokens += step.usage.cacheWriteTokens
+  }
+
   return {
     elapsedMs: Math.max(0, finishedAt - trace.startedAt),
     steps: trace.steps.length,
@@ -166,5 +187,10 @@ export function metricsOf(trace: Trace, finishedAt: number): TraceMetrics {
     refused: tools.filter((tool) => tool.refused).length,
     repeatedWork,
     retries: trace.retries,
+    inputTokens,
+    outputTokens,
+    cachedTokens,
+    cacheWriteTokens,
+    cacheHitRate: inputTokens > 0 ? cachedTokens / inputTokens : 0,
   }
 }

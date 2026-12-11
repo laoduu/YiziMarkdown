@@ -467,7 +467,7 @@ test('流式文本会按到达顺序报出来', async () => {  const streamy: St
   assert.equal(text, '一二三')
 })
 
-test('计划翻页后，之前读过的长文不再整段重发', async () => {
+test('缓存友好：前面的读取原样保留，system 全程不变', async () => {
   // 一节足够长：一次读取就超过「短结果」阈值（600 字符）。
   const long = '这是一段需要核对的长文。'.repeat(150)
   const doc = documentOfMarkdown(
@@ -482,7 +482,7 @@ test('计划翻页后，之前读过的长文不再整段重发', async () => {
       at === 1
         ? {
             kind: 'toolCalls',
-            turns: ['a', 'b', 'c', 'd'].map((id) => ({
+            turns: ['a', 'b'].map((id) => ({
               kind: 'toolCall' as const,
               callId: id,
               name: 'read_document',
@@ -495,18 +495,33 @@ test('计划翻页后，之前读过的长文不再整段重发', async () => {
               turns: [
                 {
                   kind: 'toolCall',
-                  callId: 'u1',
-                  name: 'update_plan',
+                  callId: 'f1',
+                  name: 'record_finding',
                   arguments: JSON.stringify({
-                    steps: [
-                      { title: '第一节', status: 'done', doneWhen: '第一节读完' },
-                      { title: '第二节', status: 'done', doneWhen: '第二节读完' },
-                    ],
+                    claim: '第一节需要核对',
+                    verdict: 'unverifiable',
                   }),
                 },
               ],
             }
-          : { kind: 'done', text: '完成。' }
+          : at === 3
+            ? {
+                kind: 'toolCalls',
+                turns: [
+                  {
+                    kind: 'toolCall',
+                    callId: 'u1',
+                    name: 'update_plan',
+                    arguments: JSON.stringify({
+                      steps: [
+                        { title: '第一节', status: 'done', doneWhen: '第一节读完' },
+                        { title: '第二节', status: 'done', doneWhen: '第二节读完' },
+                      ],
+                    }),
+                  },
+                ],
+              }
+            : { kind: 'done', text: '完成。' }
     queueMicrotask(() => callbacks.onStep(step))
     return { requestId: 'x', cancel: () => {}, dispose: () => {} }
   }
@@ -518,21 +533,27 @@ test('计划翻页后，之前读过的长文不再整段重发', async () => {
   )
   await settled(events)
 
-  // 第三次请求：四条读取结果 + 一条计划结果，最近三条按规则保留原文，
-  // 较早的两条读取压成占位。
-  const sent = payloads[2].turns ?? []
-  const omitted = sent.filter(
-    (turn) => turn.kind === 'toolResult' && turn.output.includes('result omitted'),
-  )
-  assert.equal(omitted.length, 2)
-  const kept = sent.filter(
+  // system 是缓存前缀的开头：执行步之间必须逐字相同。
+  assert.equal(payloads[1].system, payloads[2].system)
+  assert.equal(payloads[2].system, payloads[3].system)
+
+  // 前面读过的长文原样保留（不做运行中裁剪），前缀才能继续命中缓存。
+  const kept = (payloads[3].turns ?? []).filter(
     (turn) => turn.kind === 'toolResult' && turn.output.includes('需要核对的长文'),
   )
-  assert.equal(kept.length, 2, '最近的结果保留原文')
-  for (const turn of omitted) {
-    assert.ok(turn.kind === 'toolResult' && turn.callId, '占位结果仍要带 callId')
-  }
-  // 界面上的历史没被改：轨迹仍能看到完整结果。
+  assert.equal(kept.length, 2)
+
+  // 结论在 record_finding 的结果里（追加流的一部分），不做逐步摘要注入。
+  const results = (payloads[3].turns ?? []).filter(
+    (turn) => turn.kind === 'toolResult',
+  )
+  assert.ok(results.some((turn) => turn.kind === 'toolResult' && turn.output.includes('第一节需要核对')))
+  assert.ok(
+    results.every(
+      (turn) => turn.kind === 'toolResult' && !turn.output.includes('Findings recorded so far'),
+    ),
+  )
+
   const done = events.find((event) => event.type === 'done')
   assert.equal(done?.type === 'done' ? done.reply : '', '完成。')
 })

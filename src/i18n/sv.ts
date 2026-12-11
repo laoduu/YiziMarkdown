@@ -800,6 +800,8 @@ export const sv = {
     traceTools: 'Verktygsanrop',
     traceThinking: 'Tänkande',
     traceElapsed: 'Tid',
+    traceTokens: 'Tokens (in/ut)',
+    traceCache: 'Cacheträffar',
     traceRefused: 'Nekade',
     traceRepeats: 'Upprepade läsningar',
     tracePrompt: 'Prompt',

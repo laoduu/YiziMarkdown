@@ -818,6 +818,8 @@ export const en = {
     traceTools: 'Tool calls',
     traceThinking: 'Thinking',
     traceElapsed: 'Time',
+    traceTokens: 'Tokens (in/out)',
+    traceCache: 'Cache hit',
     traceRefused: 'Refused',
     traceRepeats: 'Repeated reads',
     tracePrompt: 'Prompt',

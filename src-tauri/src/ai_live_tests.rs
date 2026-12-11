@@ -134,7 +134,7 @@ fn a_real_provider_calls_the_tool_it_is_offered() {
         };
         println!("\n=== {provider} / {} / 格式 {} ===", request.model, format_of(&request));
         match block_on(step_without_app(&request, &PrintSink)) {
-            Ok((step, thinking)) => {
+            Ok((step, thinking, _usage)) => {
                 println!("  思考：{} 字", thinking.chars().count());
                 if report(&step) {
                     passed += 1;
@@ -167,7 +167,7 @@ fn a_real_provider_keeps_two_parallel_calls_apart() {
         };
         println!("\n=== {provider} / {} / 并行 ===", request.model);
         match block_on(step_without_app(&request, &PrintSink)) {
-            Ok((StepResult::ToolCalls { turns }, _)) => {
+            Ok((StepResult::ToolCalls { turns }, _, _usage)) => {
                 let calls: Vec<(&str, &str)> = turns
                     .iter()
                     .filter_map(|turn| match turn {
@@ -195,7 +195,7 @@ fn a_real_provider_keeps_two_parallel_calls_apart() {
                     );
                 }
             }
-            Ok((StepResult::Done { text }, _)) => {
+            Ok((StepResult::Done { text }, _, _usage)) => {
                 println!("  没有调工具：{}", first_line(&text));
             }
             Err(error) => println!("  请求失败：{error}"),

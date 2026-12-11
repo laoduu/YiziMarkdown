@@ -800,6 +800,8 @@ export const ko = {
     traceTools: '도구 호출',
     traceThinking: '사고',
     traceElapsed: '시간',
+    traceTokens: '토큰(입력/출력)',
+    traceCache: '캐시 적중',
     traceRefused: '거부됨',
     traceRepeats: '중복 읽기',
     tracePrompt: '프롬프트',

@@ -800,6 +800,8 @@ export const nl = {
     traceTools: 'Tool-aanroepen',
     traceThinking: 'Denken',
     traceElapsed: 'Tijd',
+    traceTokens: 'Tokens (in/uit)',
+    traceCache: 'Cachetreffer',
     traceRefused: 'Geweigerd',
     traceRepeats: 'Herhaald lezen',
     tracePrompt: 'Prompt',

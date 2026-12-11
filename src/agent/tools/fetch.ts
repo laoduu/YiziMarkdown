@@ -18,7 +18,7 @@ import type { ToolEnv } from './index.ts'
 /** 一次请求最多抓几页：再多，上下文与时间都不划算。 */
 export const FETCH_LIMIT = 15
 
-const DEFAULT_CHARS = 20_000
+const DEFAULT_CHARS = 8_000
 const MOST_CHARS = 40_000
 
 /** Rust 返回的一条页面。 */
@@ -130,9 +130,9 @@ function renderPage(page: FetchedPage): string {
   return `${head.join('\n')}\n\n${body}${links}`
 }
 
-function clampChars(value: unknown): number | undefined {
+function clampChars(value: unknown): number {
   const n = typeof value === 'number' ? value : Number(value)
-  if (!Number.isFinite(n) || n <= 0) return undefined
+  if (!Number.isFinite(n) || n <= 0) return DEFAULT_CHARS
   return Math.min(MOST_CHARS, Math.max(500, Math.floor(n)))
 }
 

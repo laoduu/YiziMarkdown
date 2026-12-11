@@ -816,6 +816,8 @@ export const zhTW = {
     traceTools: '工具呼叫',
     traceThinking: '思考',
     traceElapsed: '耗時',
+    traceTokens: 'Token（進/出）',
+    traceCache: '快取命中',
     traceRefused: '被拒',
     traceRepeats: '重複讀取',
     tracePrompt: '提示詞',

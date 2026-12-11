@@ -18,14 +18,14 @@ import {
   type RouteMode,
 } from './route.ts'
 import type { DocContext } from './tools/context.ts'
-import { executeTool, howToRun, newToolEnv, toolSpecs, type ToolEnv } from './tools/index.ts'
+import { executeTool, howToRun, newToolEnv, toolSpecs } from './tools/index.ts'
 import type { FetchedPage, PageFetcher } from './tools/fetch.ts'
-import { nextPlanItem, planUnfinished, type PlanItem, type PlanState } from './tools/plan.ts'
-import { findingsDigest, type Finding } from './findings.ts'
+import { planUnfinished, type PlanItem } from './tools/plan.ts'
+import type { Finding } from './findings.ts'
 import { noThinkingFor } from '../lib/providerBody.ts'
 import type { Proposal } from './tools/edit.ts'
 import { pendingFrom, type PendingEdit } from './review/pending-edit.ts'
-import { fitHistory, compactHistory, roomOfWindow, windowFor } from './room.ts'
+import { fitHistory, promptUnits, roomOfWindow, windowFor } from './room.ts'
 import {
   metricsOf,
   newTrace,
@@ -133,31 +133,28 @@ export interface ChatHandle {
  *  那对用户来说就是「卡死」。到这里就收尾并说清楚。 */
 const REQUEST_DEADLINE_MS = 10 * 60_000
 
-/** 当前计划步骤的提示：让模型只做这一项，别把后面的也一起做掉。 */
-function planFocus(plan: PlanState): string {
-  if (plan.items.length <= 1) return ''
-  const next = nextPlanItem(plan)
-  if (!next) return ''
-  const scope = next.scope ? ` — section: "${next.scope}"` : ''
-  const doneWhen = next.doneWhen ? ` — done when: ${next.doneWhen}` : ''
-  return `[Current plan step: "${next.title}"${scope}${doneWhen}. Work on only this step's section now. Do not read, verify or edit other sections; they have their own steps. Mark it done only when the done-when can be checked against what you read. Call update_plan when this step is done and the next one in progress.]`
-}
+/** 上下文到顶时的收尾提示：不再读、不再查，把已有结果交出来。 */
+const DELIVER_NOW =
+  "[The conversation reached the model's context limit. Stop reading, searching and fetching now. Give your final reply with what is done, what is still open, and propose any edits you already have.]"
 
-/** 执行步的开场提示：当前计划项 + 已记下的核查结论。
+/** 把提示追加在对话末尾，而不是改 system。
  *
- *  结论放在这里而不是让模型重读：这正是「把长思考搬到外部记忆」的落点。 */
-function stepBrief(env: ToolEnv): string {
-  const parts: string[] = []
-  const focus = planFocus(env.plan)
-  if (focus) parts.push(focus)
-  if (env.findings.items.length > 0) {
-    parts.push(
-      `[Findings recorded so far — use them; do not re-check or restate them:\n${findingsDigest(
-        env.findings,
-      )}]`,
-    )
+ *  追加到最后一条 toolResult（或用户话）后面：前面的 prompt 逐字不变，
+ *  前缀缓存仍然命中；只有这条之后的部分按原价计费。 */
+function withTailNote(turns: readonly AgentTurn[], note: string): AgentTurn[] {
+  if (note.trim() === '') return [...turns]
+  const next = [...turns]
+  const last = next[next.length - 1]
+  if (!last) return [{ kind: 'user', text: note }]
+  if (last.kind === 'toolResult') {
+    next[next.length - 1] = { ...last, output: `${last.output}\n\n${note}` }
+    return next
   }
-  return parts.join('\n\n')
+  if (last.kind === 'user') {
+    next[next.length - 1] = { ...last, text: `${last.text}\n\n${note}` }
+    return next
+  }
+  return [...next, { kind: 'user', text: note }]
 }
 
 /** 跑一次。`onEvent` 会被调很多次；返回的句柄用来取消。 */
@@ -249,10 +246,8 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
   let gatedThisStep = false
   /** 当前这一步已经提交了几条 propose_edit：多步计划里一步只做一件事。 */
   let proposedThisStep = 0
-  /** 当前计划项开始时历史的下标：之前的原文读取可以压成一行。 */
-  let pruneBefore = 0
-  /** 上次压缩时计划的 revision，用来识别「翻到下一项」。 */
-  let pruneRevision = 0
+  /** 上下文接近模型窗口：这一步起只交付，不再给工具。 */
+  let forceDeliver = false
 
   const loop = runAgentLoop({
     history: [...fitted.history],
@@ -267,24 +262,25 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
       toolsThisStep = []
       emit({ type: 'step', index: stepIndex, max: MAX_STEPS })
 
-      // 计划翻到下一项：之前那些「读」的原文不必再整段重发，位置记在这里。
-      if (env.plan.revision !== pruneRevision) {
-        pruneRevision = env.plan.revision
-        pruneBefore = turns.length
-      }
-      const sentTurns = compactHistory(turns, pruneBefore)
-
       const routing = !routed
       const planning = !routing && planGate
       const phase: TracePhase = routing ? 'route' : planning ? 'plan' : 'step'
-      const focus = planning || routing ? '' : stepBrief(env)
+
+      // 窗口守卫：请求已经接近模型窗口时，只要求交付，不再加工具。
+      // 不裁剪历史 —— 裁剪会打碎前缀缓存，也会让模型忘掉刚读到的原文。
+      if (!routing && !planning && !forceDeliver) {
+        const budget = room.document + room.history
+        if (promptUnits(system, turns) > budget) forceDeliver = true
+      }
+
+      // 提示只追加在末尾（且只在上下文到顶时用一次），system 全程不变：
+      // system 是缓存前缀的开头，每步改它等于每步都从零开始计费。
+      const sentTurns = forceDeliver ? withTailNote(turns, DELIVER_NOW) : turns
       const systemForStep = routing
         ? buildRoutingPrompt(request.document)
         : planning
           ? buildPlanningPrompt(request.document)
-          : focus
-            ? `${system}\n\n${focus}`
-            : system
+          : system
       const startedAt = Date.now()
       const requestChars = promptChars(systemForStep, sentTurns)
 
@@ -318,6 +314,7 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
               planningFast: planning && planningFast,
               serverTools: request.serverTools,
               extraBody: request.extraBody,
+              tools: forceDeliver ? [] : undefined,
             },
             emit,
             () => cancelled,
@@ -337,6 +334,7 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
             outcome: result.kind === 'done' ? 'done' : 'toolCalls',
             tools: toolsThisStep,
             ms: Date.now() - startedAt,
+            usage: result.usage,
           })
           return result
         },
@@ -427,9 +425,10 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
       return output
     },
     howToRun,
-    planRequired: () => routed && planGate && env.plan.items.length === 0,
+    planRequired: () => !forceDeliver && routed && planGate && env.plan.items.length === 0,
     unfinished: () =>
-      planUnfinished(env.plan) || (routed && planGate && env.plan.items.length === 0),
+      !forceDeliver &&
+      (planUnfinished(env.plan) || (routed && planGate && env.plan.items.length === 0)),
     onEvent: (event: LoopEvent) => {
       // 工具调用在流式阶段就报过了（见 oneStep 的 onToolStart），
       // 这里再报一次会让轨迹里出现两个同样的工具。

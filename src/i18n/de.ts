@@ -800,6 +800,8 @@ export const de = {
     traceTools: 'Tool-Aufrufe',
     traceThinking: 'Denken',
     traceElapsed: 'Zeit',
+    traceTokens: 'Tokens (ein/aus)',
+    traceCache: 'Cache-Treffer',
     traceRefused: 'Abgelehnt',
     traceRepeats: 'Wiederholtes Lesen',
     tracePrompt: 'Prompt',

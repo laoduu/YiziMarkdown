@@ -15,6 +15,7 @@ import {
   compactHistory,
   fitDocument,
   fitHistory,
+  promptUnits,
   roomOfWindow,
   unitsOf,
   windowFor,
@@ -253,4 +254,16 @@ test('短结果不压缩，pruneBefore 为 0 时原样返回', () => {
 
   const copy = compactHistory(turns, 0, 0)
   assert.notEqual(copy, turns, '返回副本，不改历史')
+})
+
+// ------------------------------------------------------------------ 窗口守卫
+
+test('请求规模按单位算：system 与每条 turn 都计入，CJK 按 3', () => {
+  const turns: AgentTurn[] = [
+    { kind: 'user', text: '中文' },
+    { kind: 'toolCall', callId: 'c1', name: 'read_document', arguments: '{}' },
+    { kind: 'toolResult', callId: 'c1', output: 'abc' },
+  ]
+  assert.equal(promptUnits('sys', turns), 3 + 6 + (13 + 2) + 3)
+  assert.equal(promptUnits('', []), 0)
 })

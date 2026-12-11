@@ -799,6 +799,8 @@ export const ru = {
     traceTools: 'Вызовы инструментов',
     traceThinking: 'Размышления',
     traceElapsed: 'Время',
+    traceTokens: 'Токены (вход/выход)',
+    traceCache: 'Попадания в кэш',
     traceRefused: 'Отклонено',
     traceRepeats: 'Повторные чтения',
     tracePrompt: 'Промпт',

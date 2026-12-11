@@ -258,6 +258,16 @@ function turnText(turn: AgentTurn): string {
   }
 }
 
+/** 一次请求的规模（单位，CJK 按 3 算）：system + 全部 turns。
+ *
+ *  窗口守卫用它判断「这一步再发出去会不会超窗」，从而要求模型收尾，
+ *  而不是事后裁剪历史（裁剪会打碎前缀缓存）。 */
+export function promptUnits(system: string, turns: readonly AgentTurn[]): number {
+  let total = unitsOf(system)
+  for (const turn of turns) total += unitsOf(turnText(turn))
+  return total
+}
+
 /** 哪些工具的结果在计划项翻页后可以只留一行提示。
  *
  *  它们都是「读」：结论应该已经由 `record_finding` 或那一项的编辑消化掉；

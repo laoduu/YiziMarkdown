@@ -972,11 +972,18 @@ tests/agentLoop.test.ts
 3. **核查结论成为外部记忆**（`src/agent/findings.ts` + `record_finding`）：
    confirmed / contradicted 必须有来源；无来源只能 unverifiable；同一 claim
    是更新；摘要每步注入，按矛盾 → 无法证实 → 确认排列。
-4. **按计划项裁剪历史**（`room.ts::compactHistory`）：翻到下一项后，之前的
-   读取结果只留一行占位，保留 toolCall / toolResult 配对与 callId。
+4. **缓存友好的上下文**：请求内只追加、不改写（计划与 findings 提示追加在末尾，
+   system 全程不变）；运行中不再裁剪历史。体量从源头控制（`fetch_url` 默认
+   8k 字符、`read_document` 400 单位）；`promptUnits` 超过「文档 + 历史」预算时
+   进入 `forceDeliver`：撤掉工具、追加收尾提示。`compactHistory` 保留给跨请求
+   裁剪（尚未接线）。
 5. **`fetch_url`**（`src-tauri/src/web_fetch.rs` + `tools/fetch.ts`）：只读
    已知 URL；Rust 侧做协议 / 私网 / 重定向 / 超时 / 大小 / 编码；网页内容标注
    为不可信数据；前端按请求缓存、最多 15 页。仍不做 web_search，不引入新 key。
+6. **用量与缓存命中**（`ai_proxy.rs` → `trace.ts`）：解析 OpenAI / DeepSeek 的
+   `cached_tokens` / `prompt_cache_hit_tokens`、Anthropic 的
+   `cache_read_input_tokens` / `cache_creation_input_tokens`、Ollama 的
+   `prompt_eval_count` / `eval_count`；「本次运行」显示输入/输出 token 与命中率。
 
 验收方式（Phase 0 建立的基线）：同一份历史文章核查 fixture，对比步数、
 思考字数、重复读取、fetch 成功率与「无法证实」的诚实度。

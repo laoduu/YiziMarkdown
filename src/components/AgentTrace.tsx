@@ -84,6 +84,16 @@ function TraceMetricsBlock({
   ]
   if (metrics.refused > 0) rows.push([t('ai.traceRefused'), String(metrics.refused)])
   if (metrics.repeatedWork > 0) rows.push([t('ai.traceRepeats'), String(metrics.repeatedWork)])
+  // 供应商报了 usage 才显示；缓存命中是判断「裁剪划不划算」的依据。
+  if (metrics.inputTokens > 0) {
+    rows.push([
+      t('ai.traceTokens'),
+      `${formatChars(metrics.inputTokens)} / ${formatChars(metrics.outputTokens)}`,
+    ])
+    if (metrics.cachedTokens > 0) {
+      rows.push([t('ai.traceCache'), `${Math.round(metrics.cacheHitRate * 100)}%`])
+    }
+  }
 
   return (
     <div className="space-y-1 border-t border-[var(--editor-border)] pt-1.5">

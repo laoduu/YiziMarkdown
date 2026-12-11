@@ -76,7 +76,7 @@ test('max_chars 会被夹到合理范围', async () => {
   await executeTool(env, call({ url: 'https://example.org/c' }))
   assert.equal(seen[0], 500)
   assert.equal(seen[1], 40_000)
-  assert.equal(seen[2], undefined)
+  assert.equal(seen[2], 8_000)
 })
 
 // ------------------------------------------------------------------ 输出

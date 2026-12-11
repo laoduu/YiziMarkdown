@@ -120,6 +120,42 @@ test('空请求的汇总是零，不是 NaN', () => {
   assert.equal(metrics.maxStepThinkingChars, 0)
   assert.equal(metrics.repeatedWork, 0)
   assert.deepEqual(metrics.byTool, {})
+  assert.equal(metrics.cacheHitRate, 0)
+})
+
+test('token 用量与缓存命中按步累加，没报 usage 的步不计', () => {
+  const trace = newTrace(0)
+  pushStep(
+    trace,
+    step({
+      usage: {
+        inputTokens: 1000,
+        outputTokens: 100,
+        cachedTokens: 800,
+        cacheWriteTokens: 0,
+      },
+    }),
+  )
+  pushStep(
+    trace,
+    step({
+      index: 2,
+      usage: {
+        inputTokens: 2000,
+        outputTokens: 200,
+        cachedTokens: 1000,
+        cacheWriteTokens: 50,
+      },
+    }),
+  )
+  pushStep(trace, step({ index: 3 }))
+
+  const metrics = metricsOf(trace, 1000)
+  assert.equal(metrics.inputTokens, 3000)
+  assert.equal(metrics.outputTokens, 300)
+  assert.equal(metrics.cachedTokens, 1800)
+  assert.equal(metrics.cacheWriteTokens, 50)
+  assert.ok(Math.abs(metrics.cacheHitRate - 0.6) < 1e-9, String(metrics.cacheHitRate))
 })
 
 // ------------------------------------------------------------------ 接线

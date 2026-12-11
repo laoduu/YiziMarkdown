@@ -1215,6 +1215,8 @@ edit 1 uses r3y1; edit 2 uses 7e94.2 etc. Not duplicates.
 - `tests/agentRunChat.test.ts` 新增 1 条端到端：两节计划翻页后，第三次请求
   里较早的读取结果已压成占位，最近的结果保留原文。
 - 两个文件共 37 条通过；`tsc --noEmit` 通过。
+- 后续取舍：运行中改写历史会打碎前缀缓存，已改为「源头限额 + 窗口守卫」，
+  不再在请求中途裁剪（见「缓存友好的上下文」一节）。
 
 ### 读网页：fetch_url（2026-12-12）
 
@@ -1322,6 +1324,46 @@ edit 1 uses r3y1; edit 2 uses 7e94.2 etc. Not duplicates.
   `anthropic_body` 未使用警告）。
 - 网络错误文案现在形如
   `openai request failed: error sending request for url (...): tcp connect error: ...`。
+
+### 缓存友好的上下文（2026-12-12）
+
+**问题**
+- 每一步都把「当前计划项 + findings 摘要」拼进 system。system 是缓存前缀的
+  开头，它一变，整条请求（工具 + 文档 + 历史）全部失去前缀缓存；一次 10 步
+  核查几乎 0 命中，折扣等于没买。
+- 计划翻页时 `compactHistory` 改写历史中段：从改动点到末尾的缓存全部作废。
+  省下的 token 常常抵不过重算的代价，模型还会忘掉刚读到的原文。
+- 我们从未解析供应商的 usage，无法知道命中率，也就无法判断「裁剪是否划算」。
+
+**实现**
+- 不再逐步注入提示：当前计划项已经在 `update_plan` 的结果里，findings 已经在
+  `record_finding` 的结果里；`system` 与整段对话前缀全程不变，请求是严格
+  **只追加**的。只有 `forceDeliver` 时追加一次收尾提示（改最后一条结果，
+  而那之后不再有请求）。
+- 运行中不再调用 `compactHistory`；体量改为从源头控制：
+  - `fetch_url` 默认正文上限 20k → **8k** 字符（模型仍可要求到 40k）；
+  - 新增窗口守卫：`promptUnits(system, turns)` 超过「文档 + 历史」预算时置
+    `forceDeliver`，这一步起撤掉工具、`unfinished` 返回 false，并追加
+    `DELIVER_NOW`，要求模型带着已有结果收尾，而不是改写历史。
+- 解析 usage，进诊断：
+  - OpenAI / DeepSeek / MiMo / LongCat 等：对确认支持的服务附带
+    `stream_options.include_usage`，读 `prompt_tokens_details.cached_tokens`
+    或 `prompt_cache_hit_tokens`；
+  - Anthropic：`message_start` 的 `cache_read_input_tokens` /
+    `cache_creation_input_tokens`，`message_delta` 的 `output_tokens`；
+  - Ollama：`prompt_eval_count` / `eval_count`。
+  - `yizi://ai-step-done` 增加 `usage`；前端合并进 `StepResult`，`trace` 累加
+    并计算命中率。
+- 「本次运行」新增「Token（进/出）」与「缓存命中 %」；供应商没报就不显示。
+- 跨请求裁剪（`compactHistory` + 检查点摘要）保留为下一步，尚未接线。
+
+**验证**
+- TypeScript：`agentMetrics` 新增用量累加与命中率；`agentRunChat` 改为断言
+  「执行步 system 逐字相同、长文原样保留、不注入摘要」；`agentFetch` 默认
+  值改为 8000；`agentRoom` 新增 `promptUnits`。
+- Rust：`ai_proxy::tests` 新增 OpenAI 两种 usage 形状与 Anthropic 分帧用量，
+  4 条通过。
+- `npm test` 1197 条全过；`tsc --noEmit` 通过；`check-i18n --strict` 缺失 0 键。
 
 ## v0.4.7
 

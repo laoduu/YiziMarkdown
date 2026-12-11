@@ -800,6 +800,8 @@ export const ja = {
     traceTools: 'ツール呼び出し',
     traceThinking: '思考',
     traceElapsed: '時間',
+    traceTokens: 'トークン（入力/出力）',
+    traceCache: 'キャッシュヒット',
     traceRefused: '拒否',
     traceRepeats: '重複読み取り',
     tracePrompt: 'プロンプト',
