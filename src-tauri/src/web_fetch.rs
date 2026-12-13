@@ -118,7 +118,8 @@ pub async fn fetch_url(url: String, max_chars: Option<usize>) -> Result<FetchedP
         .map(|value| value.trim().to_ascii_lowercase())
         .unwrap_or_default();
     let html = media == "text/html" || media == "application/xhtml+xml";
-    let texty = html || media == "text/plain" || media == "text/markdown";
+    let json = media == "application/json" || media.ends_with("+json");
+    let texty = html || json || media == "text/plain" || media == "text/markdown";
     if !texty {
         return Err(format!(
             "Not a readable page: content type is {}.",
@@ -143,6 +144,13 @@ pub async fn fetch_url(url: String, max_chars: Option<usize>) -> Result<FetchedP
     let decoded = decode_body(&bytes, content_type.as_deref());
     let extracted = if html {
         html_to_text(&decoded, &current)
+    } else if json {
+        // 模型可能直接读一个 API 地址：美化后当正文，比原样一行好读。
+        Extracted {
+            title: String::new(),
+            text: pretty_json(&decoded),
+            links: Vec::new(),
+        }
     } else {
         Extracted {
             title: String::new(),
@@ -150,6 +158,16 @@ pub async fn fetch_url(url: String, max_chars: Option<usize>) -> Result<FetchedP
             links: Vec::new(),
         }
     };
+
+    // 单页应用（Vue/React）只发一个壳，正文由脚本渲染。抓 HTML 看不到，
+    // 如实报错并叫模型别再试同一个地址，而不是交一段「请启用 JavaScript」。
+    if html && javascript_shell(&decoded, &extracted.text) {
+        return Err(
+            "This page renders its content with JavaScript, so its HTML has no readable text. \
+             Do not retry the same URL: ask the user to paste the text, or give a static/API link."
+                .to_string(),
+        );
+    }
 
     let most = max_chars
         .unwrap_or(DEFAULT_CHARS)
@@ -463,6 +481,41 @@ fn normalize(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// JSON 美化；解析失败就原样返回（有些接口返回的其实不是 JSON）。
+fn pretty_json(text: &str) -> String {
+    serde_json::from_str::<serde_json::Value>(text)
+        .ok()
+        .and_then(|value| serde_json::to_string_pretty(&value).ok())
+        .unwrap_or_else(|| text.to_string())
+}
+
+/// 页面是不是「只发了空壳、正文靠 JS 渲染」。
+///
+/// 判据：可读文本极少（< 200 字符），同时 HTML 里有应用挂载点或
+/// 「请启用 JavaScript」。带正文的服务端渲染页即使有 `id="app"`，
+/// 文本也会超过阈值，不会误判。
+fn javascript_shell(html: &str, text: &str) -> bool {
+    if text.chars().count() >= 200 {
+        return false;
+    }
+    let lower = html.to_ascii_lowercase();
+    let text_lower = text.to_ascii_lowercase();
+    const MARKERS: [&str; 7] = [
+        "id=\"app\"",
+        "id='app'",
+        "id=\"root\"",
+        "id='root'",
+        "id=\"__next\"",
+        "enable javascript",
+        "javascript is disabled",
+    ];
+    MARKERS
+        .iter()
+        .any(|marker| lower.contains(marker) || text_lower.contains(marker))
+        || text_lower.contains("启用javascript")
+        || text_lower.contains("启用 javascript")
+}
+
 /// 截到 `max` 个字符（不是字节）。
 fn truncate_chars(text: &str, max: usize) -> (String, bool) {
     let mut out = String::with_capacity(text.len().min(max * 2));
@@ -597,5 +650,19 @@ mod tests {
         let (text, cut) = truncate_chars("一二三", 3);
         assert_eq!(text, "一二三");
         assert!(!cut);
+    }
+
+    #[test]
+    fn javascript_shell_is_detected_but_real_text_is_not() {
+        let shell = r#"<div id="app"></div><noscript>请启用JavaScript</noscript><script src="/a.js"></script>"#;
+        assert!(javascript_shell(shell, "请启用JavaScript"));
+        assert!(!javascript_shell(shell, &"正".repeat(300)));
+        assert!(!javascript_shell("<p>一段真正的正文</p>", "一段真正的正文"));
+    }
+
+    #[test]
+    fn json_pages_are_pretty_printed() {
+        assert!(pretty_json(r#"{"a":1}"#).contains("\"a\": 1"));
+        assert_eq!(pretty_json("not json"), "not json");
     }
 }

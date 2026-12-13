@@ -1395,6 +1395,32 @@ edit 1 uses r3y1; edit 2 uses 7e94.2 etc. Not duplicates.
 - 新增测试：`finishError` 保留轨迹与 trace；`forcedDelivery` 进入指标。
 - `npm test` 1199 条全过；`tsc --noEmit` 通过。
 
+### 网页抓取：识别 JS 单页应用（2026-12-13）
+
+**问题**
+- `yizipaper.com` 的文章页读不到内容：服务器只返回约 7 KB 的 SPA 壳
+  （`<div id="app">` + 「请启用JavaScript」），正文由脚本运行时渲染。
+  `fetch_url` 只发 HTTP 请求、解析 HTML，不执行 JavaScript，于是拿回空正文。
+- 模型把这个结果当成「这次没读到」，反复重试同一地址、反复向用户要材料，
+  对话看起来卡在「请提供资料」上。
+
+**实现**
+- `src-tauri/src/web_fetch.rs`：
+  - 新增 `javascript_shell()`：可读文本少于 200 字符，且 HTML 里有
+    `id="app"` / `id="root"` / `id="__next"` 或「启用 JavaScript」标记时，
+    不再返回空正文，而是明确报错：
+    「This page renders its content with JavaScript… Do not retry the same URL:
+    ask the user to paste the text, or give a static/API link.」
+  - 允许 `application/json` 与 `+json`：美化后作为正文，模型可以直接读 API 地址。
+- 系统提示 `FETCH_RULES` 增加一条：遇到靠 JS 渲染的站点不要重试、不要猜内容，
+  请用户贴文本或换一个静态/API 链接。
+
+**验证**
+- 直接请求该文章页：HTTP 200、`text/html`、7,289 字节，`<div id="app">`，
+  可读正文为空 —— 确认是 SPA 外壳。
+- Rust 新增 2 条测试（JS 壳识别、JSON 美化），`cargo test web_fetch` 10 条通过。
+- `npm test` 1199 条全过；`tsc --noEmit` 通过。
+
 ## v0.4.7
 
 > **2026-12-06 发布**。用户向说明见 `docs/changelog/CHANGELOG-V0.4.7.md`。
