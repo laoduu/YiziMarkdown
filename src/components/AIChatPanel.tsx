@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { Bot, Send, Square, Trash2, Copy, Check, FileDown, FilePlus2, X, Sparkles, Zap, Settings, Globe } from 'lucide-react'
+import { Bot, Send, Square, Trash2, Copy, Check, FileDown, FilePlus2, X, Sparkles, Zap, Settings, Globe, Plus, Download } from 'lucide-react'
 import { useSettingsStore } from '../stores/settingsStore'
 import { providerById } from '../lib/ai-providers'
 import { webSearchFor } from '../lib/webSearch'
-import { invokeTauriOrThrow } from '../lib/tauri'
 import { writeClipboardText } from '../lib/clipboard'
 import { loadSkills, loadSkillPrompt, type Skill } from '../lib/ai-skills'
 import { SKILLS_CHANGED_EVENT } from '../lib/skillsAdmin'
@@ -24,6 +23,17 @@ import {
 } from '../agent/panel-helpers.ts'
 import { applyChatEvent } from '../agent/panel-steps.ts'
 import { historyFromMessages } from '../agent/panel-history.ts'
+import {
+  conversationTitle,
+  exportConversation,
+  listConversations,
+  loadSessionStore,
+  newConversationId,
+  saveSessionStore,
+  setActiveConversation,
+  upsertConversation,
+  type AgentConversation,
+} from '../agent/sessions.ts'
 import { writeTargetOf, type AgentWriteHandle } from '../agent/writeSink.ts'
 import type { TaskContract } from '../agent/task.ts'
 import type { ReplyStatus } from '../agent/types.ts'
@@ -36,6 +46,10 @@ interface AIChatPanelProps {
   onClose: () => void
   docContent: string
   docName: string
+  /** 会话归属的文档键（无文档为 general）。 */
+  docKey: string
+  /** 撤销本次任务写入（按写入组次数）。 */
+  onUndoTask?: (steps: number) => void
   onInsert: (text: string) => void
   onNewDoc: (text: string) => void
   /** 打开「设置 → Skill 管理」 */
@@ -52,7 +66,7 @@ interface AIChatPanelProps {
   ) => AgentWriteHandle | null
 }
 
-export default function AIChatPanel({ open, onClose, docContent, docName, onInsert, onNewDoc, onManageSkills, getDocument, canPropose, onPropose, beginAgentWrite }: AIChatPanelProps) {
+export default function AIChatPanel({ open, onClose, docContent, docName, docKey, onUndoTask, onInsert, onNewDoc, onManageSkills, getDocument, canPropose, onPropose, beginAgentWrite }: AIChatPanelProps) {
   const { t } = useI18n()
   const { aiProvider, aiModel, aiBaseUrl, aiApiFormat, aiSystemPrompt, aiDocLimit, aiContextTurns, aiChatWidth, aiPendingAction, aiAgentMode, aiWebSearch, updateSettings } = useSettingsStore()
   const provider = providerById(aiProvider)
@@ -77,6 +91,14 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
   const [streamingId, setStreamingId] = useState<string | null>(null)
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null)
   const [fromSelection, setFromSelection] = useState(false)
+  const [conversations, setConversations] = useState<AgentConversation[]>([])
+  const [activeConversationId, setActiveConversationId] = useState('')
+  const [clearConfirm, setClearConfirm] = useState(false)
+  const [exportState, setExportState] = useState<'idle' | 'copied' | 'failed'>('idle')
+  const hydratedDocRef = useRef<string | null>(null)
+  const persistedMessagesRef = useRef<ChatMessage[] | null>(null)
+  const latestMessagesRef = useRef<ChatMessage[]>(messages)
+  latestMessagesRef.current = messages
   const scrollRef = useRef<HTMLDivElement>(null)
   /** 用户是否停在底部：只有是的时候才自动跟着新内容滚。 */
   const stickToBottom = useRef(true)
@@ -95,6 +117,141 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
   const finishWriter = () => {
     writerRef.current?.finish()
     writerRef.current = null
+  }
+
+  /** 把当前消息写回会话库（保留其它会话）。 */
+  const persistConversation = (
+    msgs: ChatMessage[],
+    convId = activeConversationId,
+    key = docKey,
+  ) => {
+    if (!convId || !key) return
+    const store = loadSessionStore()
+    const existing = store.docs[key]?.find((item) => item.id === convId)
+    const now = Date.now()
+    const conversation: AgentConversation = {
+      id: convId,
+      title: msgs.length === 0 ? '' : conversationTitle(msgs, existing?.title ?? ''),
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+      messages: msgs,
+    }
+    saveSessionStore(upsertConversation(store, key, conversation))
+  }
+
+  // 切换文档/首次挂载：加载该文档上次的会话与消息（中断的运行态收成 stopped）。
+  useEffect(() => {
+    if (hydratedDocRef.current && hydratedDocRef.current !== docKey) {
+      // 跨标签页隔离：任务运行中切走文档时先取消，避免继续写进另一个文档。
+      if (streamHandleRef.current) {
+        streamHandleRef.current.cancel()
+        streamHandleRef.current = null
+      }
+      finishWriter()
+      setStreamingId(null)
+    }
+    const store = loadSessionStore()
+    let list = listConversations(store, docKey)
+    let activeId = store.active[docKey] ?? ''
+    if (!activeId || !list.some((item) => item.id === activeId)) activeId = list[0]?.id ?? ''
+    if (!activeId) {
+      activeId = newConversationId()
+      const now = Date.now()
+      list = [{ id: activeId, title: '', createdAt: now, updatedAt: now, messages: [] }, ...list]
+    }
+    const active = list.find((item) => item.id === activeId)
+    const loaded = active?.messages ?? []
+    hydratedDocRef.current = docKey
+    persistedMessagesRef.current = loaded
+    setConversations(list)
+    setActiveConversationId(activeId)
+    setMessages(loaded)
+    setClearConfirm(false)
+    stickToBottom.current = true
+  }, [docKey])
+
+  // 消息变化后防抖落盘；避免流式每个 chunk 都写 localStorage。
+  useEffect(() => {
+    if (hydratedDocRef.current !== docKey || !activeConversationId) return
+    if (messages === persistedMessagesRef.current) return
+    const snapshot = messages
+    const timer = setTimeout(() => {
+      if (hydratedDocRef.current !== docKey) return
+      persistConversation(snapshot, activeConversationId, docKey)
+      persistedMessagesRef.current = snapshot
+      setConversations(listConversations(loadSessionStore(), docKey))
+    }, 250)
+    return () => clearTimeout(timer)
+  }, [messages, activeConversationId, docKey])
+
+  // 刷新/关闭窗口前把还没落盘的 250ms 内消息写入。
+  useEffect(() => {
+    const flush = () => {
+      if (
+        hydratedDocRef.current === docKey &&
+        activeConversationId &&
+        latestMessagesRef.current !== persistedMessagesRef.current
+      ) {
+        persistConversation(latestMessagesRef.current, activeConversationId, docKey)
+        persistedMessagesRef.current = latestMessagesRef.current
+      }
+    }
+    window.addEventListener('beforeunload', flush)
+    return () => {
+      window.removeEventListener('beforeunload', flush)
+      flush()
+    }
+  }, [docKey, activeConversationId])
+
+  const switchConversation = (id: string) => {
+    if (streamingId || id === activeConversationId) return
+    persistConversation(messages)
+    const store = setActiveConversation(loadSessionStore(), docKey, id)
+    saveSessionStore(store)
+    const list = listConversations(store, docKey)
+    const target = list.find((item) => item.id === id)
+    const loaded = target?.messages ?? []
+    persistedMessagesRef.current = loaded
+    setConversations(list)
+    setActiveConversationId(id)
+    setMessages(loaded)
+    stickToBottom.current = true
+  }
+
+  const newConversation = () => {
+    if (streamingId) return
+    persistConversation(messages)
+    const now = Date.now()
+    const id = newConversationId()
+    const conversation: AgentConversation = {
+      id,
+      title: '',
+      createdAt: now,
+      updatedAt: now,
+      messages: [],
+    }
+    let store = upsertConversation(loadSessionStore(), docKey, conversation)
+    store = setActiveConversation(store, docKey, id)
+    saveSessionStore(store)
+    persistedMessagesRef.current = []
+    setConversations(listConversations(store, docKey))
+    setActiveConversationId(id)
+    setMessages([])
+    stickToBottom.current = true
+  }
+
+  const exportCurrentConversation = async () => {
+    const existing = conversations.find((item) => item.id === activeConversationId)
+    const conversation: AgentConversation = {
+      id: activeConversationId || newConversationId(),
+      title: conversationTitle(messages, existing?.title ?? ''),
+      createdAt: existing?.createdAt ?? Date.now(),
+      updatedAt: Date.now(),
+      messages,
+    }
+    const ok = await writeClipboardText(exportConversation(conversation, docKey))
+    setExportState(ok ? 'copied' : 'failed')
+    setTimeout(() => setExportState('idle'), 1500)
   }
 
   // 拖拽调节宽度
@@ -347,17 +504,20 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
     updateSettings({ aiPendingAction: null })
   }, [aiPendingAction, open, skills])
 
-  // 关闭面板时取消进行中的流，并释放它的监听
-  useEffect(() => {
-    if (!open && streamingId) {
-      invokeTauriOrThrow('ai_cancel', { requestId: streamingId }).catch(() => {})
-      streamHandleRef.current?.dispose()
-      streamHandleRef.current = null
-    }
-  }, [open]) // eslint-disable-line
-
   // 卸载时释放监听，避免事件与计时器常驻
+  // 注意：关闭面板（open=false）不取消任务——任务在后台继续，重新打开能看到结果。
   useEffect(() => () => streamHandleRef.current?.dispose(), [])
+
+  // 重新打开面板时回到最新位置（关闭期间任务可能继续生成了内容）。
+  useEffect(() => {
+    if (!open) return
+    stickToBottom.current = true
+    const raf = requestAnimationFrame(() => {
+      const el = scrollRef.current
+      if (el) el.scrollTop = el.scrollHeight
+    })
+    return () => cancelAnimationFrame(raf)
+  }, [open])
 
   // 自动滚动到底部：只跟着「本来就在底部」的用户走，用户往上翻时不抢。
   useEffect(() => {
@@ -372,15 +532,21 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
   }, [messages, streamingId, latestPlan, latestFindings])
 
   // 清空消息：先停掉正在跑的流，否则「停止」按钮会留下来。
-  const handleClear = () => {
+  /** 清空当前会话：先确认；确认后取消运行中的流并清空消息。 */
+  const confirmClearConversation = () => {
     streamHandleRef.current?.dispose()
     streamHandleRef.current = null
     setStreamingId(null)
-    setMessages([])
-    setCopiedIndex(null)
-    setFromSelection(false)
     finishWriter()
     contractRef.current = null
+    const empty: ChatMessage[] = []
+    setMessages(empty)
+    setCopiedIndex(null)
+    setFromSelection(false)
+    setClearConfirm(false)
+    persistedMessagesRef.current = empty
+    persistConversation(empty)
+    setConversations(listConversations(loadSessionStore(), docKey))
   }
 
   // ── Skill 输入框交互 ──────────────────────────────────────────
@@ -729,11 +895,50 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
           {provider?.id === 'custom' ? t('ai.customLabel') : (provider?.i18nKey ? t(`settings.${provider.i18nKey}`) : provider?.label || aiProvider)} · {aiModel || provider?.defaultModel || ''}
         </span>
         <div className="flex-1" />
-        <button onClick={handleClear} className="p-1 rounded hover:bg-[var(--editor-hover)]" title={t('ai.clear')}>
+        <button onClick={() => setClearConfirm(true)} className="p-1 rounded hover:bg-[var(--editor-hover)]" title={t('ai.clear')}>
           <Trash2 size={13} />
         </button>
         <button onClick={onClose} className="p-1 rounded hover:bg-[var(--editor-hover)]" title={t('common.close')}>
           <X size={14} />
+        </button>
+      </div>
+
+      {/* 会话列表：按文档绑定多条会话；无文档时是通用会话 */}
+      <div className="flex items-center gap-1.5 px-3 py-1.5 border-b border-[var(--editor-border)] shrink-0">
+        <select
+          value={activeConversationId}
+          onChange={(event) => switchConversation(event.target.value)}
+          disabled={!!streamingId}
+          aria-label={t('ai.sessionsLabel')}
+          className="min-w-0 flex-1 rounded border border-[var(--editor-border)] bg-[var(--editor-surface)] px-1.5 py-1 text-[0.6875rem] text-[var(--sidebar-text)] outline-none disabled:opacity-60"
+        >
+          {(conversations.length > 0 ? conversations : [{ id: activeConversationId, title: '' }]).map((conversation) => (
+            <option key={conversation.id} value={conversation.id}>
+              {conversation.title || t('ai.sessionUntitled')}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          onClick={newConversation}
+          disabled={!!streamingId}
+          className="p-1 rounded hover:bg-[var(--editor-hover)] text-[var(--sidebar-text)] hover:text-[var(--editor-text)] disabled:opacity-40"
+          title={t('ai.newSession')}
+        >
+          <Plus size={13} />
+        </button>
+        <button
+          type="button"
+          onClick={() => void exportCurrentConversation()}
+          className="flex items-center gap-1 p-1 rounded hover:bg-[var(--editor-hover)] text-[var(--sidebar-text)] hover:text-[var(--editor-text)]"
+          title={t('ai.exportConversation')}
+        >
+          {exportState === 'copied' ? <Check size={13} className="text-emerald-500" /> : <Download size={13} />}
+          {exportState !== 'idle' && (
+            <span className="text-[0.625rem]">
+              {exportState === 'copied' ? t('ai.exportCopied') : t('ai.exportFailed')}
+            </span>
+          )}
         </button>
       </div>
 
@@ -746,6 +951,11 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
         }}
         className="flex-1 overflow-y-auto px-3 py-3 space-y-3"
       >
+        {canPropose?.() === false && (
+          <div className="rounded border border-[var(--editor-border)] bg-[var(--editor-surface)] px-2.5 py-1.5 text-[0.6875rem] leading-relaxed text-[var(--sidebar-text)]">
+            {t('ai.previewReadOnlyHint')}
+          </div>
+        )}
         {messages.length === 0 && (
           <div className="flex flex-col items-center justify-center h-full text-center text-[var(--sidebar-text)]">
             <Sparkles size={28} className="mb-2 opacity-50" />
@@ -796,6 +1006,32 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
                       </button>
                     )
                   })()}
+                </div>
+              )}
+            {m.role === 'assistant' &&
+              !streaming &&
+              i === messages.length - 1 &&
+              !m.restored &&
+              onUndoTask &&
+              m.contract?.kind === 'compose' &&
+              m.contract.style === 'direct' &&
+              ((m.batch?.op === 'compose' &&
+                m.batch.units.some((unit) => unit.status === 'done')) ||
+                (!m.batch && (m.writtenChars ?? 0) > 0)) && (
+                <div className="mb-1 flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const steps =
+                        m.batch?.op === 'compose'
+                          ? m.batch.units.filter((unit) => unit.status === 'done').length
+                          : 1
+                      onUndoTask(steps)
+                    }}
+                    className="rounded border border-[var(--editor-border)] px-2 py-0.5 text-[0.6875rem] text-[var(--sidebar-text)] hover:bg-[var(--editor-hover)]"
+                  >
+                    {t('ai.undoTask')}
+                  </button>
                 </div>
               )}
             {/* 执行轨迹：每一步的思考可折叠，跑完只留结果概要。 */}
@@ -1081,6 +1317,35 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
           )}
         </div>
       </div>
+
+      {clearConfirm && (
+        <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/30 p-4">
+          <div className="w-full max-w-[280px] rounded-lg border border-[var(--editor-border)] bg-[var(--editor-surface)] p-3 shadow-xl">
+            <div className="text-[0.8125rem] font-medium text-[var(--editor-text)]">
+              {t('ai.clearConfirmTitle')}
+            </div>
+            <p className="mt-1 text-[0.6875rem] leading-relaxed text-[var(--sidebar-text)]">
+              {t('ai.clearConfirmMsg')}
+            </p>
+            <div className="mt-3 flex justify-end gap-1.5">
+              <button
+                type="button"
+                onClick={() => setClearConfirm(false)}
+                className="rounded border border-[var(--editor-border)] px-2.5 py-1 text-[0.6875rem] text-[var(--sidebar-text)] hover:bg-[var(--editor-hover)]"
+              >
+                {t('common.cancel')}
+              </button>
+              <button
+                type="button"
+                onClick={confirmClearConversation}
+                className="rounded bg-red-500 px-2.5 py-1 text-[0.6875rem] text-white hover:bg-red-600"
+              >
+                {t('ai.clear')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

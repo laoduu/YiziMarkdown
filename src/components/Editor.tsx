@@ -183,7 +183,7 @@ export interface EditorRef {
   toggleSearch: () => void
   navigateToLine: (target: { id: string; line: number }) => void
   getScrollDoms: () => { editor: HTMLElement | null; preview: HTMLElement | null }
-  undo: () => void
+  undo: (steps?: number) => void
   redo: () => void
   /** 聚焦编辑器（退出禅模式后把焦点还给正文） */
   focus: () => void
@@ -1903,12 +1903,13 @@ const Editor = forwardRef<EditorRef, EditorProps>(({ content, onChange, onSearch
         preview: previewScrollRef.current ?? null,
       }
     },
-    undo: () => {
+    undo: (steps = 1) => {
       const view = viewRef.current
-      if (view) {
-        undo({ state: view.state, dispatch: view.dispatch })
-        view.focus()
+      if (!view) return
+      for (let i = 0; i < Math.max(1, Math.min(steps, 100)); i++) {
+        if (!undo({ state: view.state, dispatch: view.dispatch })) break
       }
+      view.focus()
     },
     redo: () => {
       const view = viewRef.current

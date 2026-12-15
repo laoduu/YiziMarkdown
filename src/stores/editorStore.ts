@@ -6,6 +6,7 @@ import {
   type PendingContentLoad, type PersistedEditorState,
 } from '../lib/editorStorage.ts'
 import { migrateTabHistory, resolveDocKey, withHistory } from '../lib/inlineAIHistory.ts'
+import { migrateSessions, withSessions } from '../agent/sessions.ts'
 
 export type SaveStatus = 'saved' | 'unsaved' | 'just-saved'
 
@@ -330,7 +331,10 @@ export const useEditorStore = create<EditorState>()(
         if (before && tab) {
           const from = resolveDocKey(before)
           const to = resolveDocKey(tab)
-          if (to !== from) withHistory(s => migrateTabHistory(s, from, to))
+          if (to !== from) {
+            withHistory(s => migrateTabHistory(s, from, to))
+            withSessions(s => migrateSessions(s, from, to))
+          }
         }
       },
 
@@ -344,7 +348,10 @@ export const useEditorStore = create<EditorState>()(
         if (before && tab) {
           const from = resolveDocKey(before)
           const to = resolveDocKey(tab)
-          if (to !== from) withHistory(s => migrateTabHistory(s, from, to))
+          if (to !== from) {
+            withHistory(s => migrateTabHistory(s, from, to))
+            withSessions(s => migrateSessions(s, from, to))
+          }
         }
       },
 

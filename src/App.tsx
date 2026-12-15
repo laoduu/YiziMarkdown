@@ -25,6 +25,7 @@ import { adoptStagedAssets, cleanupPastedAssets, saveFileWithAssets, stagePendin
 import Dialog from './components/Dialog'
 import { useSettingsStore, UI_TEXT_SCALE_BASE, UI_TEXT_SCALE_DEFAULT } from './stores/settingsStore'
 import { placeDocumentFromView } from './agent/tools/document.ts'
+import { sessionDocKey } from './agent/sessions.ts'
 import { useUpdateStore } from './stores/updateStore'
 import { loadKeybindings, resolveAction, getKeybindingsMap, formatKey, SHORTCUT_ACTIONS } from './lib/keybindings'
 import { useEditorStore, editorStorage, type FileTab } from './stores/editorStore'
@@ -2765,6 +2766,8 @@ function App() {
               onClose={() => updateSettings({ aiPanelOpen: false })}
               docContent={tab?.content || ''}
               docName={tab?.name || ''}
+              docKey={sessionDocKey(tab)}
+              onUndoTask={(steps) => editorRef.current?.undo(steps)}
               onInsert={handleAIInsert}
               onNewDoc={handleAINewDoc}
               onManageSkills={() => { setSettingsDefaultTab('skills'); setIsSettingsOpen(true) }}

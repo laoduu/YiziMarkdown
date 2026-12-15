@@ -1395,6 +1395,49 @@ edit 1 uses r3y1; edit 2 uses 7e94.2 etc. Not duplicates.
 - 新增测试：`finishError` 保留轨迹与 trace；`forcedDelivery` 进入指标。
 - `npm test` 1199 条全过；`tsc --noEmit` 通过。
 
+### AI 助手重构阶段 C：按文档会话、持久化与交互保护（2026-12-16）
+
+**问题**
+- 对话只存在 `AIChatPanel` 的 `useState` 里：刷新/重启就丢，切换文档共用同一条
+  对话，没有多条会话，也没有导出；待确认修订与运行状态也未区分。
+- 关闭面板会主动 `ai_cancel`，任务被取消，重新打开什么也没有；点清空直接删除
+  无确认；预览模式下没有只读提示；运行中切到其他标签页会继续把内容写进当前
+  激活的文档。
+- 「撤销本次任务」只能手动 Ctrl+Z，批量逐节写入需要按节撤销。
+
+**实现**
+- 新增 `src/agent/sessions.ts`（纯逻辑 + Storage 注入）：
+  - 会话库 `yizimarkdown-agent-sessions`，按文档键（`remote:path > path:path >
+    tab:id`，无文档为 `general`）保存多条会话与每文档上次打开的会话；
+  - 标题取第一条用户消息前 28 字；按更新时间倒序，单文档最多 20 条；
+  - 恢复时整理中断状态：流式中助手消息收成 `stopped`、批量 `running` 单元
+    收成 `stopped`（已完成保留，可继续/重试）；修订批量里未接受的
+    `awaiting_review` 单元退回 `stopped` 并清掉计划待确认标记，不跨重启套用；
+    空占位消息丢弃；恢复消息标 `restored`；
+  - 配额不足时保留最近 75% 内容重试；提供导出 JSON（含轨迹/诊断/计划状态）；
+  - 会话迁移 `migrateSessions()` 并在 `editorStore` 的 `updateTabFilePath` /
+    `setTabRemote`（保存 / 另存 / 云端身份变化）中与行内 AI 历史一起迁移。
+- `App.tsx`：传入 `docKey={sessionDocKey(tab)}` 与 `onUndoTask`。
+- `Editor.tsx`：`undo(steps)` 支持按写入组次数撤销（批量逐节写入每节一组）。
+- `AIChatPanel.tsx`：
+  - 按 `docKey` 加载/切换会话，消息变化 250ms 防抖落盘，`beforeunload`
+    与卸载时同步未落盘内容；恢复后重新打开文档能看到上次会话、计划与进度；
+  - 会话栏：下拉切换会话（运行中禁用，避免写错会话/文档）、新建会话、
+    导出会话与诊断（复制 JSON 并给反馈）；
+  - **关闭面板不再取消任务**（移除 `!open` 取消 effect），重新打开自动滚到
+    最新位置；切换标签页/文档时若任务还在跑会先取消，防止写入另一个文档；
+  - 清空改为确认弹层（取消/清空），确认后才取消任务并清空当前会话；
+  - 预览/只读模式显示降级提示；消息底部为已完成的直接写入/逐节写作提供
+    「撤销本次任务」按钮（恢复消息不显示）；
+  - 16 个语言文件新增 10 个 `ai.*` 键。
+- `tests/agentSessions.test.ts`（新文件，加入 `package.json` 显式列表）。
+
+**验证**
+- `tests/agentSessions.test.ts` 6 条：会话键（通用/文档/云端）、多会话排序与
+  标题、刷新恢复整理（中断批量与修订待确认不跨重启）、保存/另存迁移、删除与
+  导出（含 trace）、损坏存储安全回退。
+- `npm test` **1253 条全过**；`npx tsc --noEmit` 通过；`npm run build` 通过。
+
 ### 需求不清晰时先向用户确认（2026-12-16）
 
 **问题**

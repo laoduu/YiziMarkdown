@@ -38,6 +38,8 @@ export interface ChatMessage {
   outline?: boolean
   /** 需求不够清楚：向用户确认的问题与可点击选项。 */
   clarify?: RouteClarification
+  /** 从本地存储恢复的消息：编辑器撤销栈不跨重启，界面不提供「撤销本次任务」。 */
+  restored?: boolean
   /** 最终状态；流式中为空。 */
   status?: ReplyStatus
   /** 错误说明（与正文分开显示：出错时已生成的内容仍保留在 content 里）。 */
