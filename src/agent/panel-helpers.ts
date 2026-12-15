@@ -34,6 +34,8 @@ export interface ChatMessage {
   batch?: import('./batch.ts').BatchState
   /** 路由步给出的简短理由（界面用一句人话展示）。 */
   routeReason?: string
+  /** 多步任务当前走到第几步（界面提示预算）。 */
+  stepProgress?: { index: number; max: number }
   /** 这条回复是待确认的提纲（不写入文档），界面给出「按提纲写 / 修改提纲 / 直接写」。 */
   outline?: boolean
   /** 需求不够清楚：向用户确认的问题与可点击选项。 */
@@ -134,7 +136,9 @@ export function finishError(
       }
     }
     const errorMessage =
-      resolved === 'stopped' ? undefined : t('ai.error', { msg: message })
+      resolved === 'stopped'
+        ? undefined
+        : t('ai.error', { msg: localizeAgentError(message, t) })
     next[next.length - 1] = {
       ...last,
       content,
@@ -143,6 +147,22 @@ export function finishError(
     }
     return next
   })
+}
+
+/** 已知的内部错误转成界面语言；模型/网络返回的未知错误保持原文，避免吞掉信息。 */
+function localizeAgentError(
+  message: string,
+  t: (key: string, values?: Record<string, string>) => string,
+): string {
+  const text = message.trim()
+  if (/^timeout after\b/i.test(text)) return t('ai.errorTimeout')
+  if (/^The model tried to call a tool/i.test(text)) return t('ai.errorUnexpectedTool')
+  if (/^The model did not return/i.test(text) || /^The model returned an empty section/i.test(text)) {
+    return t('ai.errorEmptyReply')
+  }
+  if (/^Could not find section/i.test(text)) return t('ai.errorSectionNotFound')
+  if (/^This request is too large for one run/i.test(text)) return t('ai.errorTooLarge')
+  return text
 }
 
 /** 批量任务结束时给对话气泡的一句小结（按完成数与任务类型）。 */

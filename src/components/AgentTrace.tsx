@@ -45,7 +45,7 @@ export default function AgentTrace({ steps, streaming, metrics, status, t }: Age
     >
       <summary className="flex cursor-pointer select-none items-center gap-1.5 px-2 py-1 text-[0.6875rem] text-[var(--sidebar-text)]">
         <ChevronRight size={11} className="shrink-0 transition-transform group-open:rotate-90" />
-        <span className="truncate">{summary}</span>
+        <span className="min-w-0 flex-1 break-words">{summary}</span>
         {streaming && (
           <span className="ml-auto inline-block h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-[var(--editor-accent)]" />
         )}
@@ -173,7 +173,7 @@ function StepBlock({
         ) : (
           <Check size={10} className="shrink-0 text-[var(--editor-accent)]" />
         )}
-        <span className="truncate">{summary}</span>
+        <span className="min-w-0 flex-1 break-words">{summary}</span>
       </div>
 
       {step.thinking && (

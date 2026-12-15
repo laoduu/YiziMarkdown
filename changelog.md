@@ -1395,6 +1395,35 @@ edit 1 uses r3y1; edit 2 uses 7e94.2 etc. Not duplicates.
 - 新增测试：`finishError` 保留轨迹与 trace；`forcedDelivery` 进入指标。
 - `npm test` 1199 条全过；`tsc --noEmit` 通过。
 
+### AI 助手重构阶段 D：降噪、性能与能力边界打磨（2026-12-16）
+
+**问题**
+- 流式输出每个 chunk 都触发一次 `setMessages` 与整棵消息树重渲染，长文本/长思考
+  容易掉帧；同一帧内大量相邻片段没有合并。
+- 多步任务没有显示步骤预算；已知内部错误（超时、模型误调工具、空小节、找不到
+  章节、超长请求）以英文原文出现在主界面；路由理由/澄清问题未要求使用界面语言。
+- 轨迹摘要行仍用 `truncate` 截断，长内容首行看不全。
+
+**实现**
+- `panel-steps.ts`：新增 `coalesceChatEvents()`：同一帧内相邻 `text` / `thinking` /
+  `stepText` / `write` 合并为一条，同一工具 `toolProgress` 取最大进度，其它事件
+  保持原顺序；`step` 事件写入 `stepProgress { index, max }` 存入消息。
+- `AIChatPanel.tsx`：流式事件按帧缓冲（`requestAnimationFrame`），
+  `contract / proposal / writeBreak / writeRollback / done / error` 立即冲刷，
+  其余同帧合并后再应用；`TaskHeader` 显示「第 N/M 步」，接近步数上限时变色提示。
+- `panel-helpers.ts`：`finishError()` 对已知内部错误做本地化映射（超时、直接回复时
+  调工具、空小节、找不到章节、超长请求），未知错误保持原文；
+  `AgentTrace` 摘要行改为 `break-words` 不截断。
+- `route.ts` / `chat.ts`：路由提示词要求理由、澄清问题与选项使用用户界面语言。
+- 16 个语言文件新增 6 个 `ai.*` 键；新增 `tests/agentEvents.test.ts` 并加入
+  `package.json` 显式测试列表。
+
+**验证**
+- `tests/agentEvents.test.ts` 3 条：同帧事件合并与顺序、步骤预算记录、已知错误
+  本地化与未知错误保留。
+- `npm test` **1256 条全过**；`npx tsc --noEmit` 通过；`npm run build` 通过
+  （含 i18n 严格检查、docs 同步与首屏体积预算）。
+
 ### AI 助手重构阶段 C：按文档会话、持久化与交互保护（2026-12-16）
 
 **问题**

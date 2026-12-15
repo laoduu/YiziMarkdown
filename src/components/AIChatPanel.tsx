@@ -21,7 +21,7 @@ import {
   type ChatMessage,
   type Finish,
 } from '../agent/panel-helpers.ts'
-import { applyChatEvent } from '../agent/panel-steps.ts'
+import { applyChatEvent, coalesceChatEvents } from '../agent/panel-steps.ts'
 import { historyFromMessages } from '../agent/panel-history.ts'
 import {
   conversationTitle,
@@ -651,8 +651,10 @@ export default function AIChatPanel({ open, onClose, docContent, docName, docKey
   /** 所有流式事件都落到「最后一条助手消息的执行轨迹」上。 */
   const chatEventHandler = (finish: Finish) => {
     let lastBatch: BatchState | null = null
+    let pending: ChatEvent[] = []
+    let raf: number | null = null
     const summaryOf = () => batchSummary(lastBatch, t)
-    return (event: ChatEvent) => {
+    const process = (event: ChatEvent) => {
       if (event.type === 'batch') lastBatch = event.state
       setMessages((prev) => applyChatEvent(prev, event))
       switch (event.type) {
@@ -692,6 +694,38 @@ export default function AIChatPanel({ open, onClose, docContent, docName, docKey
           finishWriter()
           finishError(finish, setMessages, event.message, t, event.status, summaryOf())
           break
+      }
+    }
+    const flush = () => {
+      if (raf !== null) {
+        cancelAnimationFrame(raf)
+        raf = null
+      }
+      if (pending.length === 0) return
+      const batch = pending
+      pending = []
+      for (const event of coalesceChatEvents(batch)) process(event)
+    }
+    /** 需要立刻处理的事件：切换写入句柄、提议、结束或回滚。 */
+    const immediate = new Set<ChatEvent['type']>([
+      'contract',
+      'proposal',
+      'writeBreak',
+      'writeRollback',
+      'done',
+      'error',
+    ])
+    return (event: ChatEvent) => {
+      pending.push(event)
+      if (immediate.has(event.type)) {
+        flush()
+        return
+      }
+      if (raf === null) {
+        raf = requestAnimationFrame(() => {
+          raf = null
+          flush()
+        })
       }
     }
   }
@@ -975,6 +1009,7 @@ export default function AIChatPanel({ open, onClose, docContent, docName, docKey
                 writtenChars={m.writtenChars}
                 batch={m.batch}
                 routeReason={m.routeReason}
+                stepProgress={m.stepProgress}
                 t={t}
               />
             )}
@@ -1358,6 +1393,7 @@ function TaskHeader({
   writtenChars,
   batch,
   routeReason,
+  stepProgress,
   t,
 }: {
   contract?: TaskContract
@@ -1366,6 +1402,7 @@ function TaskHeader({
   writtenChars?: number
   batch?: BatchState
   routeReason?: string
+  stepProgress?: { index: number; max: number }
   t: (key: string, values?: Record<string, string>) => string
 }) {
   if (!contract && !status && !streaming) return null
@@ -1421,6 +1458,20 @@ function TaskHeader({
       {(writtenChars ?? 0) > 0 && (
         <span className="opacity-70">
           {t('ai.writtenChars', { count: String(writtenChars) })}
+        </span>
+      )}
+      {stepProgress && (
+        <span
+          className={
+            stepProgress.index >= stepProgress.max - 2
+              ? 'text-[var(--editor-warning,#c98a2e)]'
+              : 'opacity-70'
+          }
+        >
+          {t('ai.stepProgress', {
+            index: String(stepProgress.index),
+            max: String(stepProgress.max),
+          })}
         </span>
       )}
       {routeReason && (

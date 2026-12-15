@@ -802,6 +802,7 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
     const turns: AgentTurn[] = [...fitted.history, { kind: 'user', text: request.message }]
     const systemForStep = buildRoutingPrompt(request.document, {
       canEdit: request.mode === 'edit',
+      uiLanguage: request.uiLanguage,
     })
     const startedAt = Date.now()
     const requestChars = promptChars(systemForStep, turns)

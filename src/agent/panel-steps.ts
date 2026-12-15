@@ -79,9 +79,15 @@ export function applyTo(message: ChatMessage, event: ChatEvent): ChatMessage {
       return { ...message, batch: event.state }
 
     case 'step':
-      // 第一步由 thinking / 工具自动开；从第二步起新开一步。
-      if (event.index <= steps.length) return message
-      return { ...message, steps: [...steps, { index: event.index, thinking: '', output: '', tools: [], proposed: false }] }
+      // 记录步骤预算；第一步由 thinking / 工具自动开；从第二步起新开一步。
+      return {
+        ...message,
+        stepProgress: { index: event.index, max: event.max },
+        steps:
+          event.index <= steps.length
+            ? steps
+            : [...steps, { index: event.index, thinking: '', output: '', tools: [], proposed: false }],
+      }
 
     case 'toolStart':
       return {
@@ -184,6 +190,38 @@ function bindResult(
   const at = match !== -1 ? match : fallback !== -1 ? fallback : tools.length - 1
   if (at < 0) return [...tools]
   return tools.map((tool, index) => (index === at ? { ...tool, ...patch } : tool))
+}
+
+/** 把同一帧内到达的流式事件合并成更少的状态更新。
+ *
+ *  文本/思考/写入片段按相邻同类型拼接；同一工具的参数进度只保留最新值；
+ *  其它事件保持原顺序，不跨事件合并。 */
+export function coalesceChatEvents(events: readonly ChatEvent[]): ChatEvent[] {
+  const out: ChatEvent[] = []
+  for (const event of events) {
+    const last = out[out.length - 1]
+    if (
+      (event.type === 'text' || event.type === 'thinking' || event.type === 'stepText' || event.type === 'write') &&
+      last?.type === event.type
+    ) {
+      out[out.length - 1] = { ...last, text: last.text + event.text }
+      continue
+    }
+    if (
+      event.type === 'toolProgress' &&
+      last?.type === 'toolProgress' &&
+      last.index === event.index &&
+      last.name === event.name
+    ) {
+      out[out.length - 1] = {
+        ...event,
+        characters: Math.max(last.characters, event.characters),
+      }
+      continue
+    }
+    out.push(event)
+  }
+  return out
 }
 
 /** 一步此刻在做什么。 */

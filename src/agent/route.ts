@@ -107,7 +107,7 @@ export function routeSpec(): ToolSpec {
 /** 路由步的提示词：只给文档状态与提纲，不给全文。 */
 export function buildRoutingPrompt(
   document: DocContext,
-  options: { canEdit?: boolean } = {},
+  options: { canEdit?: boolean; uiLanguage?: string } = {},
 ): string {
   const outline = document.blocks
     .slice(0, 60)
@@ -133,6 +133,7 @@ Judge by what the user means, not by surface words: a request may mention "sourc
 - needs_clarification: ask before acting ONLY when the request is genuinely too vague to choose safely — e.g. no topic or goal for a writing request, unclear which passage/selection to act on, or contradictory instructions. Then set needs_clarification=true, write one concise question in the user's language and 2–4 short options (or fewer if natural). Do not ask when a sensible default is obvious, when the request is clear, or when the conversation already answers it. Small ambiguities should be resolved by choosing the best default and noting it, not by blocking.
 
 ${empty ? 'The document is currently empty.' : `Document outline:\n${outline}`}${readOnly}
+${options.uiLanguage ? `Write reason, question and options in the user's interface language (${options.uiLanguage}).` : ''}
 
 Call route now.`
 }
