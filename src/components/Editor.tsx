@@ -1743,12 +1743,14 @@ const Editor = forwardRef<EditorRef, EditorProps>(({ content, onChange, onSearch
       let first = true
       let started = false
       let closed = false
+      let insertedFrom: number | null = null
       return {
         append: (text) => {
           if (closed || text === '' || !viewRef.current) return
           const live = viewRef.current
           const length = live.state.doc.length
           if (pos > length) pos = length
+          if (insertedFrom === null) insertedFrom = pos
           const firstChunk = first
           const chunk = first ? prefix + text : text
           first = false
@@ -1772,6 +1774,22 @@ const Editor = forwardRef<EditorRef, EditorProps>(({ content, onChange, onSearch
           if (!live || !started) return
           // 关闭撤销组：整次直接写入一次 Ctrl+Z 退回。
           live.dispatch({ annotations: isolateHistory.of('after') })
+        },
+        rollback: () => {
+          if (closed || !started || insertedFrom === null || !viewRef.current) return
+          const live = viewRef.current
+          const length = live.state.doc.length
+          const from = Math.min(insertedFrom, length)
+          const to = Math.min(pos, length)
+          live.dispatch({
+            changes: { from, to, insert: '' },
+            selection: { anchor: from },
+            annotations: isolateHistory.of('after'),
+          })
+          pos = from
+          started = false
+          closed = true
+          insertedFrom = null
         },
       }
     },

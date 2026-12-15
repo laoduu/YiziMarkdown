@@ -149,6 +149,8 @@ export function applyTo(message: ChatMessage, event: ChatEvent): ChatMessage {
         : { ...message, routeReason: event.reason.trim() }
 
     case 'forgot':
+    case 'writeBreak':
+    case 'writeRollback':
     case 'done':
     case 'error':
       return message

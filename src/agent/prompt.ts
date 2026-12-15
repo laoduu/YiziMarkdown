@@ -198,6 +198,43 @@ Rules:
 ${context ? `${context}\n\n` : document.blocks.length === 0 ? 'The document is empty. The text you write will become the document.\n\n' : ''}The user's interface language is ${uiLanguage}.`
 }
 
+/** 逐节写长篇：每次只写提纲里的一节，避免整篇超出单次输出上限。 */
+export function buildComposeSectionPrompt(input: {
+  documentTitle?: string
+  outline: string
+  request: string
+  title: string
+  heading?: string
+  brief?: string
+  firstSection: boolean
+  uiLanguage: string
+}): { system: string; user: string } {
+  const heading = input.heading?.trim() || `## ${input.title}`
+  const startRule =
+    input.firstSection && input.documentTitle
+      ? `This is the first section. Start with the document title as a level-1 heading "# ${input.documentTitle}", then a blank line, then the section heading "${heading}".`
+      : `Start with the exact section heading line: ${heading}`
+  const system = `You are writing ONE section of a long Markdown document in YiziMarkdown, following the user's confirmed outline. Your reply is written directly into the document.
+
+Rules:
+- Write only this section ("${input.title}"). Do not write other sections in the outline.
+- ${startRule}
+- Follow the outline brief for this section; keep it proportionate and do not pad.
+- Output ONLY Markdown for this section. No preamble, explanation, notes, or surrounding code fence.
+- Never write ids like [#k3f9] or [#k3f9.2].
+- Write in the language the document uses unless the user asked for another.
+
+Confirmed outline:
+"""
+${input.outline}
+"""
+
+The user's original request: ${input.request}
+The user's interface language is ${input.uiLanguage}.`
+  const user = `Write the section "${input.title}".\n\nOutline notes for this section:\n${input.brief?.trim() || '(none beyond the title)'}`
+  return { system, user }
+}
+
 /** 组装「先给提纲」的提示词。
  *
  *  长篇先生成可讨论的提纲（标题 + 每节一句目标），不写正文；

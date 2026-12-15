@@ -494,6 +494,13 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
         }
         writerRef.current?.append(event.text)
         break
+      case 'writeBreak':
+        finishWriter()
+        break
+      case 'writeRollback':
+        writerRef.current?.rollback()
+        finishWriter()
+        break
       case 'proposal':
         onPropose?.([event.edit])
         break
@@ -509,7 +516,10 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
   }
 
   // 发送一条消息：走 agent（有编辑器）或纯补全（没有编辑器）。
-  const handleSend = async (overrideText?: string) => {
+  const handleSend = async (
+    overrideText?: string,
+    outline?: { text: string; request: string },
+  ) => {
     const manual = overrideText === undefined
     // 先从 DOM 提取文本胶囊内容（📄 图标的是选中文本胶囊）
     const el = editorRef.current
@@ -545,7 +555,10 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
         : `【已选择技能：${skill.name} - ${skill.summary}】`
       userContent = userContent ? `${skillInfo}\n${userContent}` : `${skillInfo}\n${t('ai.skillAutoRun')}`
     }
-    const userMsg: ChatMessage = { role: 'user', content: userContent }
+    const userMsg: ChatMessage = {
+      role: 'user',
+      content: outline ? t('ai.outlineWrite') : userContent,
+    }
     setMessages((prev) => [...prev, userMsg, { role: 'assistant', content: '', steps: [] }])
     setStreamingId(requestId)
     finishWriter()
@@ -622,6 +635,7 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
         extraBody: searchConfig?.extraBody,
         // 技能提示与用户自己的系统提示一起进 system：它们都影响整次请求的写法。
         instructions: [aiSystemPrompt.trim(), skillPrompt].filter(Boolean).join('\n\n'),
+        ...(outline ? { outline } : {}),
       },
       chatEventHandler(finish),
     )
@@ -808,9 +822,15 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
                   <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() =>
-                        handleSend('Use the outline above to write the full draft into the document.')
-                      }
+                      onClick={() => {
+                        const original = [...messages.slice(0, i)]
+                          .reverse()
+                          .find((entry) => entry.role === 'user')?.content ?? ''
+                        void handleSend(
+                          'Use the outline above to write the full draft into the document.',
+                          { text: m.content, request: original },
+                        )
+                      }}
                       className="rounded border border-[var(--editor-accent)] px-2 py-0.5 text-[0.6875rem] text-[var(--editor-accent)] hover:bg-[var(--editor-accent)]/10"
                     >
                       {t('ai.outlineWrite')}

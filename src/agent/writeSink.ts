@@ -11,6 +11,8 @@ export interface AgentWriteHandle {
   append: (text: string) => void
   /** 结束写入（关闭撤销组）；停止或出错时也调用，已写内容保留。 */
   finish: () => void
+  /** 撤回这次写入已经追加的全部文本（逐节写作中停止/出错时丢掉半截当前节）。 */
+  rollback: () => void
 }
 
 /** 写入目标：光标处，还是文末。 */

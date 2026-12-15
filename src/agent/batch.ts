@@ -13,7 +13,7 @@ import type { DocContext } from './tools/context.ts'
 import type { PlanItem } from './tools/plan.ts'
 import type { TaskContract } from './task.ts'
 
-export type BatchOp = 'translate' | 'polish' | 'proofread' | 'rewrite'
+export type BatchOp = 'translate' | 'polish' | 'proofread' | 'rewrite' | 'compose'
 
 export type BatchUnitStatus =
   | 'pending'
@@ -29,6 +29,10 @@ export interface BatchUnit {
   index: number
   /** 章节标题（无标题文档取段落首句）。 */
   title: string
+  /** 创作类单元：提纲里的标题原文（含 # 层级）。 */
+  heading?: string
+  /** 创作类单元：提纲中这一节下的说明/要点。 */
+  brief?: string
   status: BatchUnitStatus
   note?: string
 }
@@ -37,6 +41,10 @@ export interface BatchState {
   id: string
   op: BatchOp
   instruction: string
+  /** 创作类：用户确认的完整提纲原文（跨继续/重试保留）。 */
+  outline?: string
+  /** 创作类：提纲里的文档总标题。 */
+  documentTitle?: string
   units: BatchUnit[]
   /** 当前正在处理/最后一次处理的单元序号；-1 表示没有。 */
   current: number
@@ -65,6 +73,119 @@ const OP_WORDS: { op: BatchOp; pattern: RegExp }[] = [
   { op: 'polish', pattern: /润色|polish/i },
   { op: 'rewrite', pattern: /改写|重写|精简|压缩|rewrite/i },
 ]
+
+/** 提纲里可以直接逐节写的一节。 */
+export interface OutlineSection {
+  /** 标题文字（不含 #）。 */
+  title: string
+  /** 标题行原文（含 # 层级）；无标题的列表项为空。 */
+  heading: string
+  /** 标题下到下一同级标题前的说明/要点。 */
+  brief: string
+}
+
+/** 把模型给出的 Markdown 提纲解析成文档标题 + 可逐节写的单元。
+ *
+ *  - 第一个一级标题后面还有更深层级标题时，它当文档总标题，不算单元；
+ *  - 其余按最外层标题分节，子标题与要点归入所属单元；
+ *  - 没有标题时退回按列表项/单个单元处理，保证至少有一节。 */
+export function parseOutline(markdown: string): {
+  documentTitle?: string
+  sections: OutlineSection[]
+} {
+  const lines = markdown.replace(/\r\n?/g, '\n').split('\n')
+  const headings: { line: number; level: number; text: string; raw: string }[] = []
+  for (const [line, raw] of lines.entries()) {
+    const match = /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(raw.trim())
+    if (match) {
+      headings.push({
+        line,
+        level: match[1].length,
+        text: match[2].trim(),
+        raw: raw.trim(),
+      })
+    }
+  }
+
+  if (headings.length === 0) {
+    const bullets = lines
+      .map((raw) => raw.trim())
+      .filter((raw) => /^(?:[-*+]|\d+[.)])\s+/.test(raw))
+    if (bullets.length >= 2) {
+      return {
+        sections: bullets.map((raw) => {
+          const text = raw.replace(/^(?:[-*+]|\d+[.)])\s+/, '').trim()
+          return {
+            title: text.length > 40 ? `${text.slice(0, 40)}…` : text || 'Section',
+            heading: '',
+            brief: text,
+          }
+        }),
+      }
+    }
+    const text = markdown.trim()
+    return text === ''
+      ? { sections: [] }
+      : { sections: [{ title: 'Document', heading: '', brief: text }] }
+  }
+
+  let documentTitle: string | undefined
+  let candidates = headings
+  if (
+    headings.length > 1 &&
+    headings[0].level === 1 &&
+    headings.slice(1).some((item) => item.level > 1)
+  ) {
+    documentTitle = headings[0].text
+    candidates = headings.slice(1)
+  }
+  const topLevel = Math.min(...candidates.map((item) => item.level))
+  // 只保留最外层标题作为单元；它们之间的子标题与要点都归入前一节。
+  const starts = candidates.filter((item) => item.level === topLevel)
+  if (starts.length === 0) {
+    return { sections: [] }
+  }
+  return {
+    documentTitle,
+    sections: starts.map((start, i) => {
+      const nextLine = starts[i + 1]?.line ?? lines.length
+      const brief = lines
+        .slice(start.line + 1, nextLine)
+        .map((line) => line.trim())
+        .filter((line) => line !== '')
+        .join('\n')
+      return { title: start.text, heading: start.raw, brief }
+    }),
+  }
+}
+
+/** 用户确认提纲后的创作批量：按提纲每节一个单元，逐节流式写入文档。 */
+export function detectComposeBatch(
+  outlineText: string,
+  requestText: string,
+): BatchState | null {
+  const parsed = parseOutline(outlineText)
+  if (parsed.sections.length === 0) return null
+  const units: BatchUnit[] = parsed.sections.map((section, i) => ({
+    id: `u${i + 1}`,
+    index: i,
+    title: section.title,
+    heading: section.heading,
+    brief: section.brief,
+    status: 'pending',
+  }))
+  return {
+    id: `compose-${Date.now().toString(36)}`,
+    op: 'compose',
+    instruction: requestText.trim(),
+    outline: outlineText,
+    ...(parsed.documentTitle ? { documentTitle: parsed.documentTitle } : {}),
+    units,
+    current: -1,
+    currentChars: 0,
+    status: 'running',
+  }
+}
 
 /** 把文档切成节：有 ≥2 个顶层标题时按标题，否则按段落块。 */
 export function documentSections(document: DocContext): DocSection[] {

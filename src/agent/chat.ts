@@ -8,13 +8,14 @@
 
 import { runAgentLoop } from './loop.ts'
 import type { AgentTurn, LoopEvent, ReplyStatus, StepResult, ToolOutput, ToolSpec } from './types.ts'
-import { buildBatchUnitPrompt, buildComposePrompt, buildOutlinePrompt, buildPlanningPrompt, buildSystemPrompt, MODES, type AgentMode } from './prompt.ts'
+import { buildBatchUnitPrompt, buildComposePrompt, buildComposeSectionPrompt, buildOutlinePrompt, buildPlanningPrompt, buildSystemPrompt, MODES, type AgentMode } from './prompt.ts'
 import { needsPlan } from './planning.ts'
 import { capabilityProblem, contractFromDecision, isOutlineConfirmation, usesDirectChannel, type TaskContract } from './task.ts'
 import {
   batchPlanItems,
   cloneBatch,
   detectBatch,
+  detectComposeBatch,
   finishedUnits,
   locateBatchUnit,
   nextBatchIndex,
@@ -83,6 +84,8 @@ export interface ChatRequest {
   fetcher?: PageFetcher
   /** 继续/重试一个被停止或失败的批量任务（结构化批量专用）。 */
   batchResume?: { state: BatchState; contract: TaskContract }
+  /** 用户确认了提纲：按提纲逐节写入文档（每节一次调用，可停止/继续）。 */
+  outline?: { text: string; request: string }
 }
 
 /** 一次模型步骤的传输：给定请求，把流翻译成一个 `StepResult`。
@@ -136,6 +139,10 @@ export type ChatEvent =
   | { type: 'write'; text: string }
   /** 批量执行状态：单元列表、当前单元、真实进度。 */
   | { type: 'batch'; state: BatchState }
+  /** 逐节写作：这一节写完，关闭当前写入组，下一节另起一次。 */
+  | { type: 'writeBreak' }
+  /** 逐节写作停止/失败：撤回半截当前节（已完成的前面各节保留）。 */
+  | { type: 'writeRollback' }
   /** 核查结论有变化：界面据此列出「已确认 / 有矛盾 / 无法证实」。 */
   | { type: 'findings'; findings: Finding[] }
   /** 一次请求结束。`outline` 表示这条回复是待确认的提纲（不写入文档）。 */
@@ -437,6 +444,7 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
 
   /** 结构化批量：程序按节生成单元，逐单元调用模型、提交、更新真实进度。 */
   const runBatch = (initial: BatchState) => {
+    const compose = initial.op === 'compose'
     const userOrigin: AgentTurn = { kind: 'user', text: request.message }
     let state: BatchState = {
       ...cloneBatch(initial),
@@ -455,6 +463,12 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
     )
     const announceBatch = () => emit({ type: 'batch', state: cloneBatch(state) })
     const announcePlan = () => emit({ type: 'plan', steps: batchPlanItems(state) })
+    const doneMarker = (): AgentTurn => ({
+      kind: 'assistant',
+      text: compose
+        ? `[Wrote ${finishedUnits(state)} sections into the document.]`
+        : `[Revised ${finishedUnits(state)} sections; changes are pending review in the document.]`,
+    })
 
     batchCancel = () => {
       if (state.status !== 'running') return
@@ -462,6 +476,7 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
       if (current && current.status === 'running') {
         state.units[state.current] = { ...current, status: 'stopped' }
       }
+      if (compose) emit({ type: 'writeRollback' })
       state.status = 'stopped'
       state.currentChars = 0
       announceBatch()
@@ -479,11 +494,7 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
       batchCancel = null
       announceBatch()
       announcePlan()
-      const marker: AgentTurn = {
-        kind: 'assistant',
-        text: `[Revised ${finishedUnits(state)} sections; changes are pending review in the document.]`,
-      }
-      settle({ type: 'done', turns: [userOrigin, marker], reply: '', status: 'done' })
+      settle({ type: 'done', turns: [userOrigin, doneMarker()], reply: '', status: 'done' })
       return
     }
 
@@ -492,6 +503,7 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
       if (current) {
         state.units[index] = { ...current, status: 'failed', note: message }
       }
+      if (compose) emit({ type: 'writeRollback' })
       state.status = 'failed'
       state.error = message
       state.current = index
@@ -512,13 +524,116 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
         announceBatch()
         announcePlan()
 
+        if (compose) {
+          const composePrompt = buildComposeSectionPrompt({
+            documentTitle: state.documentTitle,
+            outline: state.outline ?? '',
+            request: state.instruction,
+            title: unit.title,
+            heading: unit.heading,
+            brief: unit.brief,
+            firstSection: index === 0,
+            uiLanguage: request.uiLanguage,
+          })
+          const unitTurn: AgentTurn = { kind: 'user', text: composePrompt.user }
+          const started = Date.now()
+          const requestChars = promptChars(composePrompt.system, [unitTurn])
+          const stripper = new IdStripper()
+          let streamed = ''
+          let result: StepResult
+          const appendText = (text: string) => {
+            if (text === '') return
+            streamed += text
+            state.currentChars = streamed.length
+            emit({ type: 'write', text })
+            announceBatch()
+          }
+          try {
+            result = await oneStep(
+              request,
+              {
+                system: composePrompt.system,
+                turns: [unitTurn],
+                canEdit: false,
+                tools: [],
+                serverTools: [],
+                suppressText: true,
+                suppressThinking: true,
+                onChunk: (chunk) => {
+                  if (cancelled) return
+                  const clean = stripper.push(chunk)
+                  if (clean !== '') appendText(clean)
+                },
+              },
+              emit,
+              () => cancelled,
+              (handle) => {
+                inflight = handle
+              },
+            )
+          } catch (error) {
+            if (cancelled) return
+            pushStep(trace, {
+              index: index + 1,
+              phase: 'step',
+              promptChars: requestChars,
+              thinkingChars: 0,
+              outputChars: streamed.length,
+              outcome: 'error',
+              tools: [],
+              ms: Date.now() - started,
+            })
+            fail(error instanceof Error ? error.message : String(error))
+            return
+          }
+          if (cancelled) return
+          pushStep(trace, {
+            index: index + 1,
+            phase: 'step',
+            promptChars: requestChars,
+            thinkingChars: 0,
+            outputChars: streamed.length,
+            outcome: result.kind === 'done' ? 'done' : 'toolCalls',
+            tools: [],
+            ms: Date.now() - started,
+            usage: result.usage,
+          })
+          if (result.kind !== 'done') {
+            fail('The model did not return the section text.')
+            return
+          }
+          const tail = stripper.flush()
+          if (tail !== '') appendText(tail)
+          if (streamed === '') {
+            const clean = stripBlockIds(result.text)
+            if (clean !== '') appendText(clean)
+          }
+          if (streamed.trim() === '') {
+            fail('The model returned an empty section.')
+            return
+          }
+          // 每节之间留一个空行；也保证下一节新开写入组时不再多插分隔。
+          if (!streamed.endsWith('\n\n')) {
+            appendText(streamed.endsWith('\n') ? '\n' : '\n\n')
+          }
+          state.units[index] = { ...state.units[index], status: 'done', note: undefined }
+          // 每节一个撤销组：上一节保持完成，停止时只撤回当前节。
+          emit({ type: 'writeBreak' })
+          index = nextBatchIndex(state)
+          state.current = index
+          state.currentChars = 0
+          announceBatch()
+          announcePlan()
+          continue
+        }
+
         const section = locateBatchUnit(request.document, unit)
         if (!section) {
           fail(`Could not find section "${unit.title}" in the document.`)
           return
         }
         const { system, user } = buildBatchUnitPrompt({
-          op: state.op,
+          op: state.op === 'compose' ? 'rewrite' : state.op,
           instruction: state.instruction,
           title: section.title,
           markdown: section.markdown,
@@ -645,11 +760,7 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
       batchCancel = null
       announceBatch()
       announcePlan()
-      const marker: AgentTurn = {
-        kind: 'assistant',
-        text: `[Revised ${finishedUnits(state)} sections; changes are pending review in the document.]`,
-      }
-      settle({ type: 'done', turns: [userOrigin, marker], reply: '', status: 'done' })
+      settle({ type: 'done', turns: [userOrigin, doneMarker()], reply: '', status: 'done' })
     })()
   }
 
@@ -738,11 +849,13 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
   /** 路由完成后按任务约定分流。 */
   const start = async () => {
     let contract: TaskContract
+    let outlineBatch: BatchState | null = null
     if (request.batchResume) {
       contract = request.batchResume.contract
     } else {
+      const explicitOutline = Boolean(request.outline && request.mode === 'edit')
       let decision: RouteDecision | null = null
-      if (useRouter) {
+      if (useRouter && !explicitOutline) {
         decision = await runRoute()
         if (cancelled) return
         routeMode = decision?.mode ?? (needsPlan(request.message) ? 'plan' : 'direct')
@@ -765,6 +878,22 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
       ) {
         contract = { ...contract, scale: 'single', outlineFirst: false, reason: 'outline confirmed' }
       }
+      // 用户点「按提纲写」：按已确认的提纲逐节生成，不再取决于模型把这句话
+      // 判成一次性写作还是别的；只读模式仍然不能写文档。
+      if (request.outline && request.mode === 'edit') {
+        outlineBatch = detectComposeBatch(request.outline.text, request.outline.request || request.message)
+        if (outlineBatch) {
+          contract = {
+            ...contract,
+            kind: 'compose',
+            style: 'direct',
+            target: 'end',
+            scale: 'multi',
+            outlineFirst: false,
+            reason: 'confirmed outline sections',
+          }
+        }
+      }
     }
     emit({ type: 'contract', contract })
 
@@ -774,6 +903,11 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
     // 继续/重试一个批量任务：沿用原单元列表，从第一个未完成的单元开始。
     if (request.batchResume) {
       runBatch(request.batchResume.state)
+      return
+    }
+
+    if (outlineBatch) {
+      runBatch(outlineBatch)
       return
     }
 

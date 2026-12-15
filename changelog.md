@@ -1395,6 +1395,43 @@ edit 1 uses r3y1; edit 2 uses 7e94.2 etc. Not duplicates.
 - 新增测试：`finishError` 保留轨迹与 trace；`forcedDelivery` 进入指标。
 - `npm test` 1199 条全过；`tsc --noEmit` 通过。
 
+### 长篇按提纲逐节写作（2026-12-16）
+
+**问题**
+- 用户确认提纲后，「按提纲写」仍走单步直写：整篇论文一次模型调用必须
+  在单次输出上限内写完。篇幅超过模型 output max tokens 时任务在中途截断，
+  停止后也不能从断点继续，提纲没有变成可执行的节。
+- 提纲只是对话气泡里的 Markdown 文本，不是进度单元，无法逐节显示完成/
+  当前节/待写，也不能在一节失败时只重试该节。
+
+**实现**
+- `batch.ts`：
+  - 新增 `parseOutline()`：把确认的 Markdown 提纲拆成文档总标题 + 各节
+    （标题原文、说明/要点，子标题与要点归入所属节）；无标题时退回列表项/
+    单单元；新增 `detectComposeBatch()` 生成 `op: 'compose'` 的批量状态，
+    保存完整提纲、总标题与每节 heading/brief 供继续/重试。
+- `prompt.ts`：新增 `buildComposeSectionPrompt()`：每次只写指定一节，要求
+  输出精确标题行（首节带文档总标题一级标题）、遵守提纲要点、不加解释/编号。
+- `chat.ts`：
+  - `ChatRequest` 新增 `outline`（面板点「按提纲写」时传入提纲原文与原始请求），
+    不再依赖模型对固定确认句的二次分类；只读模式仍不能写文档。
+  - `runBatch()` 支持 `op: 'compose'`：逐节独立调用模型（无工具、关思考），
+    每节经 `IdStripper` 过滤后通过 `write` 事件流式追加进文档，节间补空行，
+    每节结束发 `writeBreak` 关闭撤销组；更新真实 `batch` / `plan` 进度与字数。
+  - 停止/失败时发 `writeRollback` 撤回半截当前节，已完成的前节保留；继续/
+    重试从第一个未完成单元重新写该节。结束标记区分写入与修订。
+- `writeSink.ts` / `Editor.tsx`：`AgentWriteHandle` 新增 `rollback()`，删除
+  本次写入句柄追加的全部文本（不影响已结束的前面各节）。
+- `AIChatPanel.tsx`：处理 `writeBreak` / `writeRollback`；「按提纲写」把当前
+  提纲消息内容与之前的用户请求传给 `runChat`，用户气泡显示「按提纲写」。
+  批量继续/重试按钮自动覆盖逐节写作任务。
+
+**验证**
+- `tests/agentBatch.test.ts` 新增 3 条：提纲解析（标题/子要点/列表兜底）、
+  按提纲逐节写作（3 节 = 3 次无工具调用、流式写入、3 次 writeBreak、计划与
+  进度完成 3/3）、中途停止撤回半截当前节并保留已完成节、继续从断点节写完。
+- `npm test` **1243 条全过**；`npx tsc --noEmit` 通过；`npm run build` 通过。
+
 ### 意图判定改由路由模型给出任务约定（2026-12-16）
 
 **问题**

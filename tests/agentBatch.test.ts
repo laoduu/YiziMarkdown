@@ -10,11 +10,13 @@ import type { StepResult } from '../src/agent/types.ts'
 import {
   batchPlanItems,
   detectBatch,
+  detectComposeBatch,
   documentSections,
   finishedUnits,
   locateBatchUnit,
   mentionedSectionIndexes,
   nextBatchIndex,
+  parseOutline,
   type BatchState,
 } from '../src/agent/batch.ts'
 import { capabilityProblem, classifyTask, isOutlineConfirmation } from '../src/agent/task.ts'
@@ -413,6 +415,191 @@ test('复现：5000 字论文含文献引用，空白文档不会误入核查/�
   const done = events.find((event) => event.type === 'done')
   assert.ok(done && done.type === 'done')
   assert.equal(done.type === 'done' ? done.outline : false, true)
+})
+
+// ------------------------------------------------------------------ 提纲转为逐节写作
+
+const PAPER_OUTLINE = `# 镀锡软钎焊可焊性提升研究
+
+## 中英文摘要
+
+包含研究目的、方法与结论。
+
+## 引言
+
+1. 研究背景
+2. 国内外现状
+
+## 结论
+
+总结全文并提出展望。`
+
+test('parseOutline 把提纲拆成文档标题与可写的节，子要点归入所属节', () => {
+  const parsed = parseOutline(PAPER_OUTLINE)
+  assert.equal(parsed.documentTitle, '镀锡软钎焊可焊性提升研究')
+  assert.deepEqual(
+    parsed.sections.map((s) => s.title),
+    ['中英文摘要', '引言', '结论'],
+  )
+  assert.equal(parsed.sections[0].heading, '## 中英文摘要')
+  assert.match(parsed.sections[1].brief, /1\. 研究背景/)
+  assert.match(parsed.sections[2].brief, /总结全文/)
+
+  const bullets = parseOutline('- 第一节 背景\n- 第二节 方法\n- 第三节 结论')
+  assert.equal(bullets.sections.length, 3)
+  assert.equal(bullets.documentTitle, undefined)
+  assert.deepEqual(detectComposeBatch('', '写论文'), null)
+})
+
+test('按提纲逐节写作：每节一次模型调用、流式写入，进度按节推进', async () => {
+  const payloads: Parameters<StepTransport>[0][] = []
+  const transport: StepTransport = (payload, callbacks) => {
+    payloads.push(payload)
+    const user = payload.turns[payload.turns.length - 1]
+    const text = user && user.kind === 'user' ? user.text : ''
+    const title = /Write the section "([^"]+)"/.exec(text)?.[1] ?? ''
+    const heading = title === '中英文摘要' ? '## 中英文摘要' : title === '引言' ? '## 引言' : '## 结论'
+    queueMicrotask(() => {
+      callbacks.onChunk(heading)
+      callbacks.onChunk(`\n\n${title}正文。`)
+      callbacks.onStep({ kind: 'done', text: `${heading}\n\n${title}正文。` })
+    })
+    return { requestId: `s-${title}`, cancel: () => {}, dispose: () => {} }
+  }
+  const events: ChatEvent[] = []
+  runChat(
+    request(transport, {
+      document: EMPTY,
+      mode: 'edit',
+      router: false,
+      message: 'Use the outline above to write the full draft into the document.',
+      outline: { text: PAPER_OUTLINE, request: '撰写一篇关于镀锡软钎焊的论文' },
+    }),
+    (event) => events.push(event),
+  )
+  await settled(events)
+
+  assert.equal(payloads.length, 3, '三个提纲小节 → 三次模型调用')
+  for (const payload of payloads) {
+    assert.equal(payload.tools?.length ?? 0, 0)
+    assert.match(payload.system ?? '', /Confirmed outline/)
+  }
+  const contract = events.find((event) => event.type === 'contract')
+  assert.ok(contract && contract.type === 'contract')
+  assert.equal(contract.type === 'contract' ? contract.contract.kind : '', 'compose')
+  assert.equal(contract.type === 'contract' ? contract.contract.target : '', 'end')
+
+  const writes = events
+    .filter((event) => event.type === 'write')
+    .map((event) => (event.type === 'write' ? event.text : ''))
+    .join('')
+  assert.match(writes, /^## 中英文摘要\n\n中英文摘要正文。/)
+  assert.match(writes, /## 引言\n\n引言正文。/)
+  assert.match(writes, /## 结论\n\n结论正文。/)
+  assert.equal(writes.includes('# 镀锡软钎焊可焊性提升研究'), false, '正文节不重复总标题')
+
+  const lastBatch = [...events].reverse().find((event) => event.type === 'batch')
+  assert.ok(lastBatch && lastBatch.type === 'batch')
+  assert.equal(lastBatch.type === 'batch' ? lastBatch.state.status : '', 'done')
+  assert.equal(lastBatch.type === 'batch' ? finishedUnits(lastBatch.state) : 0, 3)
+  assert.equal(events.filter((event) => event.type === 'writeBreak').length, 3)
+
+  const firstPlan = events.find((event) => event.type === 'plan')
+  assert.ok(firstPlan && firstPlan.type === 'plan')
+  assert.equal(firstPlan.type === 'plan' ? firstPlan.steps.length : 0, 3)
+})
+
+test('逐节写作中途停止：撤回半截当前节，保留已完成节，继续从断点节接着写', async () => {
+  const calls: string[] = []
+  const transports = (failAt: number | null): StepTransport => (payload, callbacks) => {
+    const user = payload.turns[payload.turns.length - 1]
+    const text = user && user.kind === 'user' ? user.text : ''
+    const title = /Write the section "([^"]+)"/.exec(text)?.[1] ?? ''
+    calls.push(title)
+    const n = calls.length
+    if (failAt === n) {
+      queueMicrotask(() => {
+        callbacks.onChunk('## 引言\n\n写了一半')
+        // 不调用 onStep：模拟生成中被用户停止。
+      })
+    } else {
+      queueMicrotask(() => {
+        callbacks.onStep({ kind: 'done', text: `## ${title}\n\n${title}内容。` })
+      })
+    }
+    return { requestId: `c-${n}`, cancel: () => {}, dispose: () => {} }
+  }
+
+  const events: ChatEvent[] = []
+  let handle: ReturnType<typeof runChat> | null = null
+  handle = runChat(
+    request(transports(2), {
+      document: EMPTY,
+      mode: 'edit',
+      router: false,
+      message: 'Use the outline above to write the full draft into the document.',
+      outline: { text: PAPER_OUTLINE, request: '写论文' },
+    }),
+    (event) => {
+      events.push(event)
+      if (
+        event.type === 'write' &&
+        event.text.includes('写了一半')
+      ) {
+        handle?.cancel()
+      }
+    },
+  )
+  await settled(events)
+
+  assert.deepEqual(calls, ['中英文摘要', '引言'])
+  assert.equal(events.some((event) => event.type === 'writeRollback'), true)
+  const lastBatch = [...events].reverse().find((event) => event.type === 'batch')
+  assert.ok(lastBatch && lastBatch.type === 'batch')
+  if (lastBatch.type !== 'batch') return
+  assert.equal(lastBatch.state.status, 'stopped')
+  assert.equal(finishedUnits(lastBatch.state), 1)
+  assert.equal(lastBatch.state.units[1].status, 'stopped')
+  assert.equal(lastBatch.state.units[2].status, 'pending')
+  const err = events.find((event) => event.type === 'error')
+  assert.equal(err?.type === 'error' ? err.status : '', 'stopped')
+
+  // 继续：从第二节（引言）重新开始，不再写第一节。
+  const resumeCalls: string[] = []
+  const resumeEvents: ChatEvent[] = []
+  const resumeTransport: StepTransport = (payload, callbacks) => {
+    const user = payload.turns[payload.turns.length - 1]
+    const text = user && user.kind === 'user' ? user.text : ''
+    const title = /Write the section "([^"]+)"/.exec(text)?.[1] ?? ''
+    resumeCalls.push(title)
+    queueMicrotask(() => {
+      callbacks.onStep({ kind: 'done', text: `## ${title}\n\n${title}重写内容。` })
+    })
+    return { requestId: `r-${title}`, cancel: () => {}, dispose: () => {} }
+  }
+  const contract = events.find((event) => event.type === 'contract')
+  assert.ok(contract && contract.type === 'contract')
+  runChat(
+    request(resumeTransport, {
+      document: EMPTY,
+      mode: 'edit',
+      router: false,
+      message: '写论文',
+      batchResume: {
+        state: lastBatch.state,
+        contract: contract.type === 'contract'
+          ? contract.contract
+          : classifyTask({ message: '写论文', mode: 'edit', document: EMPTY }),
+      },
+    }),
+    (event) => resumeEvents.push(event),
+  )
+  await settled(resumeEvents)
+  assert.deepEqual(resumeCalls, ['引言', '结论'])
+  const doneBatch = [...resumeEvents].reverse().find((event) => event.type === 'batch')
+  assert.ok(doneBatch && doneBatch.type === 'batch')
+  assert.equal(doneBatch.type === 'batch' ? doneBatch.state.status : '', 'done')
+  assert.equal(doneBatch.type === 'batch' ? finishedUnits(doneBatch.state) : 0, 3)
 })
 
 // ------------------------------------------------------------------ 空白文档写入提议
