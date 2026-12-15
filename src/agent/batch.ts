@@ -84,10 +84,42 @@ export interface OutlineSection {
   brief: string
 }
 
+/** 列表项形式的分节（编号/项目符号列表），只取顶层项、跳过缩进子项。 */
+function listOutlineSections(lines: readonly string[]): OutlineSection[] {
+  const sections: OutlineSection[] = []
+  for (const rawLine of lines) {
+    const indent = rawLine.length - rawLine.trimStart().length
+    if (indent > 1) continue
+    const match = /^(?:[-*+]|\d+[.)])\s+(.+)$/.exec(rawLine.trim())
+    if (!match) continue
+    const content = match[1].trim()
+    if (content === '') continue
+    sections.push({
+      title: cleanOutlineTitle(content),
+      heading: '',
+      brief: content,
+    })
+  }
+  return sections
+}
+
+/** 提纲标题去掉编号/加粗符号与破折号后的解释，只留短标题。 */
+function cleanOutlineTitle(content: string): string {
+  let text = content.trim()
+  const bold = /^\*\*(.+?)\*\*/.exec(text) ?? /^__(.+?)__/.exec(text)
+  if (bold) text = bold[1]
+  text = text.replace(/\*\*|__|`/g, '').trim()
+  const head = text.split(/\s*(?:——|—|–|\s+-\s+|[：:])\s*/)[0]?.trim()
+  if (head) text = head
+  if (text.length > 42) text = `${text.slice(0, 42)}…`
+  return text
+}
+
 /** 把模型给出的 Markdown 提纲解析成文档标题 + 可逐节写的单元。
  *
  *  - 第一个一级标题后面还有更深层级标题时，它当文档总标题，不算单元；
  *  - 其余按最外层标题分节，子标题与要点归入所属单元；
+ *  - 只有一个大标题、下面用编号/项目符号列表列各节时，按列表项分节；
  *  - 没有标题时退回按列表项/单个单元处理，保证至少有一节。 */
 export function parseOutline(markdown: string): {
   documentTitle?: string
@@ -106,27 +138,24 @@ export function parseOutline(markdown: string): {
       })
     }
   }
+  const listSections = listOutlineSections(lines)
 
   if (headings.length === 0) {
-    const bullets = lines
-      .map((raw) => raw.trim())
-      .filter((raw) => /^(?:[-*+]|\d+[.)])\s+/.test(raw))
-    if (bullets.length >= 2) {
-      return {
-        sections: bullets.map((raw) => {
-          const text = raw.replace(/^(?:[-*+]|\d+[.)])\s+/, '').trim()
-          return {
-            title: text.length > 40 ? `${text.slice(0, 40)}…` : text || 'Section',
-            heading: '',
-            brief: text,
-          }
-        }),
-      }
+    if (listSections.length >= 2) {
+      return { sections: listSections }
     }
     const text = markdown.trim()
     return text === ''
       ? { sections: [] }
       : { sections: [{ title: 'Document', heading: '', brief: text }] }
+  }
+
+  // 只有一个大标题、各节写成编号/项目符号列表：标题当文档标题，列表项当节。
+  if (headings.length === 1 && listSections.length >= 2) {
+    return {
+      documentTitle: cleanOutlineTitle(headings[0].text),
+      sections: listSections,
+    }
   }
 
   let documentTitle: string | undefined
@@ -136,7 +165,7 @@ export function parseOutline(markdown: string): {
     headings[0].level === 1 &&
     headings.slice(1).some((item) => item.level > 1)
   ) {
-    documentTitle = headings[0].text
+    documentTitle = cleanOutlineTitle(headings[0].text)
     candidates = headings.slice(1)
   }
   const topLevel = Math.min(...candidates.map((item) => item.level))
@@ -145,18 +174,23 @@ export function parseOutline(markdown: string): {
   if (starts.length === 0) {
     return { sections: [] }
   }
-  return {
-    documentTitle,
-    sections: starts.map((start, i) => {
-      const nextLine = starts[i + 1]?.line ?? lines.length
-      const brief = lines
-        .slice(start.line + 1, nextLine)
-        .map((line) => line.trim())
-        .filter((line) => line !== '')
-        .join('\n')
-      return { title: start.text, heading: start.raw, brief }
-    }),
+  const sections = starts.map((start, i) => {
+    const nextLine = starts[i + 1]?.line ?? lines.length
+    const brief = lines
+      .slice(start.line + 1, nextLine)
+      .map((line) => line.trim())
+      .filter((line) => line !== '')
+      .join('\n')
+    return { title: cleanOutlineTitle(start.text), heading: start.raw, brief }
+  })
+  // 标题只切出一节但正文有多个顶层列表项：不要把整篇塞进一次生成。
+  if (sections.length <= 1 && listSections.length >= 2) {
+    return {
+      documentTitle: cleanOutlineTitle(documentTitle ?? headings[0].text),
+      sections: listSections,
+    }
   }
+  return { documentTitle, sections }
 }
 
 /** 用户确认提纲后的创作批量：按提纲每节一个单元，逐节流式写入文档。 */

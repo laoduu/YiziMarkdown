@@ -449,6 +449,33 @@ test('parseOutline 把提纲拆成文档标题与可写的节，子要点归入�
   assert.equal(bullets.sections.length, 3)
   assert.equal(bullets.documentTitle, undefined)
   assert.deepEqual(detectComposeBatch('', '写论文'), null)
+
+  // 复现：只有一个 # 大标题，下面用编号加粗列表列各节 —— 必须拆成多节，
+  // 不能把整篇塞进一个 0/1 单元里一次生成。
+  const numbered = `# 镀锌软钎焊的可焊性提升研究
+
+1. **拟定论文题目，撰写中英文摘要与关键词** —— 中英文摘要约 250-300 字。
+2. **撰写引言：研究背景与意义** —— 约 600 字。
+3. **撰写可焊性基础理论与影响因素分析章节** —— 约 800-900 字。
+   - 子要点一
+   - 子要点二
+4. **总结与参考文献** —— 列出 20 篇真实可查的文献。`
+  const parsedNumbered = parseOutline(numbered)
+  assert.equal(parsedNumbered.documentTitle, '镀锌软钎焊的可焊性提升研究')
+  assert.deepEqual(
+    parsedNumbered.sections.map((s) => s.title),
+    [
+      '拟定论文题目，撰写中英文摘要与关键词',
+      '撰写引言',
+      '撰写可焊性基础理论与影响因素分析章节',
+      '总结与参考文献',
+    ],
+  )
+  assert.equal(parsedNumbered.sections.length, 4)
+  assert.match(parsedNumbered.sections[0].brief, /约 250-300 字/)
+  const compose = detectComposeBatch(numbered, '写论文')
+  assert.equal(compose?.units.length, 4)
+  assert.equal(compose?.units[0].title.includes('**'), false)
 })
 
 test('按提纲逐节写作：每节一次模型调用、流式写入，进度按节推进', async () => {
