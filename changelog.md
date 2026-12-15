@@ -1395,6 +1395,36 @@ edit 1 uses r3y1; edit 2 uses 7e94.2 etc. Not duplicates.
 - 新增测试：`finishError` 保留轨迹与 trace；`forcedDelivery` 进入指标。
 - `npm test` 1199 条全过；`tsc --noEmit` 通过。
 
+### 写作请求误判为核查与空白文档无法提议写入（2026-12-16）
+
+**问题**
+- 「撰写一篇5000字论文……要有中英文摘要，以及文献引用」被分类为
+  「核查 · 对话回复 · 对话」：`LINK` 匹配了「文献引用」里的「引用」，
+  且 research 分支在 compose 判定之前，排除编辑词的正则又没有「写/撰写」，
+  于是进入通用 agent 循环/计划，模型在空白文档上反复 `propose_edit`。
+- `propose_edit` 的 `append` / `insert_at_cursor` 在空白文档返回
+  「Not applied: the document is empty. There is nothing to append to.」，
+  与系统提示「空白文档请用 append 提议内容」相矛盾；模型多次失败后流程空转。
+- 计划步被拒是因为 `update_plan` 要求多步计划带 `doneWhen`、标题不能过宽
+  （首错只拒一次），这属于正常校验，不是写入失败原因。
+
+**实现**
+- `task.ts`：
+  - `LINK` 去掉裸词「引用」「来源」，只保留 URL / 链接 / 网址 / 网页等；
+  - 先算 `reviseIntent` / `composeIntent`，只有两者都不成立时才进入
+    research 分支；明确要写/改文档时不被「引用」「链接」误判。
+- `edit.ts`：`placeAtWholeDocument()` 在空白文档也生成写入提议：
+  `block: ''`、范围 `{start:0,end:0}`、`expected: ''`，内容为去除首尾空白的
+  新文本；用户接受后即插入文档开头，不再返回「nothing to append to」。
+- 写作请求现在按长篇创作走提纲确认流程（先给提纲，再按提纲写/直接写）。
+
+**验证**
+- `tests/agentTask.test.ts` 新增 1 条：5000 字论文含文献引用分类为 compose、
+  target document、outlineFirst。
+- `tests/agentBatch.test.ts` 新增 2 条：复现该消息走单次提纲调用、无工具调用
+  与修订提议；空白文档 append 生成可接受的提议（from 0 to 0，正文正确）。
+- `npx tsc --noEmit` 通过；`npm test` **1237 条全过**；`npm run build` 通过。
+
 ### AI 助手重构阶段 B：批量执行、真实进度与能力边界（2026-12-16）
 
 **问题**

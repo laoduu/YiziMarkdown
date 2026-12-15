@@ -54,6 +54,17 @@ test('只读模式永远不写文档', () => {
   assert.equal(usesDirectChannel(contract), true)
 })
 
+test('空白文档写长篇论文（含文献引用）：是创作而非核查，先出提纲', () => {
+  const message =
+    '撰写一篇5000字论文，主题为：镀锡软钎焊的可焊性提升研究。要有中英文摘要，以及文献引用。'
+  const contract = task(message, 'edit', EMPTY)
+  assert.equal(contract.kind, 'compose')
+  assert.equal(contract.style, 'direct')
+  assert.equal(contract.target, 'document')
+  assert.equal(contract.outlineFirst, true)
+  assert.equal(usesDirectChannel(contract), false)
+})
+
 test('带链接或核查措辞：走需要工具的通道', () => {
   for (const message of ['核实文中的年份', '读一下这个链接 https://example.org/a']) {
     const contract = task(message, 'ask')

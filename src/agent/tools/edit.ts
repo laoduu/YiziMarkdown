@@ -260,7 +260,23 @@ function placeAtWholeDocument(
 ): { proposal: Proposal } | { error: string } {
   const last = document.blocks.length - 1
   if (last < 0) {
-    return { error: 'Not applied: the document is empty. There is nothing to append to.' }
+    // 空白文档也能提议写入：改的是「开头」，用空位置表示。
+    const trimmed = text.trim()
+    const hunks: Hunk[] = [{ kind: 'change', before: '', after: trimmed }]
+    const passage = { start: 0, end: 0 }
+    ledger.passages.push(passage)
+    for (const hunk of hunks) if (hunk.kind === 'change') ledger.texts.push(hunk.after)
+    return {
+      proposal: {
+        callId,
+        action,
+        block: '',
+        expected: '',
+        hunks,
+        text: composedTextOf(hunks),
+        range: passage,
+      },
+    }
   }
   if (containsMarker(text)) {
     return { error: 'Not applied: `text` has an id in it. Write the text without ids.' }

@@ -53,7 +53,7 @@ const INSERT =
 const SELECTION = /(选中|这段|这句|这一句|这一段|该段|本节|这一节|第.{1,4}[节段章]|selection|this\s+(paragraph|section|sentence))/i
 
 /** 需要工具才能回答的线索：给了 URL / 要读网页或来源。 */
-const LINK = /(https?:\/\/|www\.|链接|网址|网页|url|link|来源|引用)/i
+const LINK = /(https?:\/\/|www\.|链接|网址|网页|url|link)/i
 
 const QUESTION =
   /([?？]\s*$|吗\s*$|吗[，。,.!！\s]|什么|为什么|怎么|如何|哪(里|儿|些)?|是否|是不是|能不能|可不可以|讲讲|解释|总结|概括|梳理|what\b|why\b|how\b|explain|summarize|summarise|is it|does it|can you tell)/i
@@ -141,7 +141,14 @@ export function classifyTask(input: {
     }
   }
 
-  if ((RESEARCH.test(text) || LINK.test(text)) && !/(改|润色|重写|删除|write|rewrite|edit)/i.test(text)) {
+  const reviseIntent = REVISE.test(text) && !APPEND.test(text)
+  const appendIntent = APPEND.test(text)
+  const composeIntent = COMPOSE.test(text)
+  const question = QUESTION.test(text)
+
+  // 明确要写/改文档时，不因为提到「引用」「来源」或带链接就当成核查：
+  // 「写一篇论文，要有文献引用」是创作，不是去抓网页。
+  if ((RESEARCH.test(text) || LINK.test(text)) && !composeIntent && !reviseIntent) {
     return {
       kind: 'research',
       style: 'reply',
@@ -163,11 +170,6 @@ export function classifyTask(input: {
       reason: 'ask mode',
     }
   }
-
-  const reviseIntent = REVISE.test(text) && !APPEND.test(text)
-  const appendIntent = APPEND.test(text)
-  const composeIntent = COMPOSE.test(text)
-  const question = QUESTION.test(text)
 
   if (!emptyDocument && reviseIntent) {
     return {

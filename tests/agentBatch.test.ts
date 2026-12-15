@@ -20,6 +20,8 @@ import {
 import { capabilityProblem, classifyTask, isOutlineConfirmation } from '../src/agent/task.ts'
 import { applyChatEvent, toolSummary } from '../src/agent/panel-steps.ts'
 import { finishReply, type ChatMessage } from '../src/agent/panel-helpers.ts'
+import { newLedger, proposeEdits } from '../src/agent/tools/edit.ts'
+import { pendingFrom } from '../src/agent/review/pending-edit.ts'
 
 const FIVE_SECTIONS = `# 年度报告
 
@@ -374,6 +376,67 @@ test('结构化长篇先出提纲（流进气泡、不写文档），确认后�
   assert.equal(writeContract.type === 'contract' ? writeContract.contract.style : '', 'direct')
   assert.equal(writeEvents.some((event) => event.type === 'write'), true)
   assert.equal(writeEvents.some((event) => event.type === 'text'), false)
+})
+
+test('复现：5000 字论文含文献引用，空白文档不会误入核查/工具循环', async () => {
+  const payloads: Parameters<StepTransport>[0][] = []
+  const transport: StepTransport = (payload, callbacks) => {
+    payloads.push(payload)
+    queueMicrotask(() => {
+      callbacks.onChunk('# 论文提纲\n\n## 摘要\n概述研究。')
+      callbacks.onStep({ kind: 'done', text: '# 论文提纲\n\n## 摘要\n概述研究。' })
+    })
+    return { requestId: 'p', cancel: () => {}, dispose: () => {} }
+  }
+  const events: ChatEvent[] = []
+  runChat(
+    request(transport, {
+      document: EMPTY,
+      mode: 'edit',
+      message:
+        '撰写一篇5000字论文，主题为：镀锡软钎焊的可焊性提升研究。要有中英文摘要，以及文献引用。',
+    }),
+    (event) => events.push(event),
+  )
+  await settled(events)
+  const contract = events.find((event) => event.type === 'contract')
+  assert.ok(contract && contract.type === 'contract')
+  assert.equal(contract.type === 'contract' ? contract.contract.kind : '', 'compose')
+  assert.equal(
+    contract.type === 'contract' ? contract.contract.outlineFirst : false,
+    true,
+  )
+  assert.equal(payloads.length, 1)
+  assert.deepEqual(payloads[0].tools, [])
+  assert.equal(events.some((event) => event.type === 'toolStart'), false)
+  assert.equal(events.some((event) => event.type === 'proposal'), false)
+  const done = events.find((event) => event.type === 'done')
+  assert.ok(done && done.type === 'done')
+  assert.equal(done.type === 'done' ? done.outline : false, true)
+})
+
+// ------------------------------------------------------------------ 空白文档写入提议
+
+test('空白文档上 append 仍能生成写入提议，不再报「nothing to append to」', () => {
+  const ledger = newLedger()
+  const result = proposeEdits(
+    EMPTY,
+    JSON.stringify({
+      edits: [{ action: 'append', text: '# 标题\n\n第一段。', reason: 'draft' }],
+    }),
+    ledger,
+    'call-1',
+  )
+  assert.equal('error' in result, false)
+  if ('error' in result) return
+  assert.equal(result.proposals.length, 1)
+  const proposal = result.proposals[0]
+  assert.equal(proposal.expected, '')
+  assert.equal(proposal.text, '# 标题\n\n第一段。')
+  const pending = pendingFrom(proposal, EMPTY.text)
+  assert.ok(pending)
+  assert.equal(pending!.from, 0)
+  assert.equal(pending!.to, 0)
 })
 
 // ------------------------------------------------------------------ 界面呈现的状态
