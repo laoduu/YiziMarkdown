@@ -291,7 +291,7 @@ export function contractFromDecision(
 
 /** 用户是否已经确认提纲方向（按提纲写 / 直接写，不再先生成提纲）。 */
 export function isOutlineConfirmation(message: string): boolean {
-  return /(按提纲|根据提纲|照着提纲|按上面的提纲|use the outline|from the outline|follow the outline|skip the outline|直接写|不用提纲|跳过提纲|write (it |the draft )?directly)/i.test(
+  return /(按提纲|根据提纲|照着提纲|按上面的提纲|按大纲|按(?:这个|此|这版|上面的)写|照着写|就这么写|开始写吧|^(?:好|好的|可以|确认|行)[，,。!！\s]|use the outline|from the outline|follow the outline|skip the outline|直接写|不用提纲|跳过提纲|write (it |the draft )?directly|go ahead)/i.test(
     message.trim(),
   )
 }

@@ -81,7 +81,15 @@ test('route 工具 schema 的 required 在对象层', () => {
     required?: string[]
     properties: Record<string, unknown>
   }
-  assert.deepEqual(parameters.required, ['mode', 'kind', 'style', 'target', 'outline_first', 'needs_clarification'])
+  assert.deepEqual(parameters.required, [
+    'mode',
+    'kind',
+    'style',
+    'target',
+    'outline_first',
+    'needs_clarification',
+    'use_outline',
+  ])
   assert.equal(parameters.properties.required, undefined)
 })
 
@@ -425,6 +433,81 @@ test('需求不清晰：路由步先向用户提问并给选项，不执行写�
     options: ['产品介绍（面向客户）', '内部周报'],
   })
   assert.equal(done.type === 'done' ? done.turns.length : 0, 2)
+})
+
+test('用户直接打字确认历史里的提纲：路由判定 use_outline 后转逐节写入文档，而非对话回答', async () => {
+  const outline = '# 镀锌软钎焊研究\n\n## 摘要\n写摘要要点。\n\n## 引言\n写引言要点。'
+  const seen: AgentTurn[][] = []
+  const payloads: Parameters<StepTransport>[0][] = []
+  const inner = scripted(
+    [
+      {
+        kind: 'toolCalls',
+        turns: [
+          {
+            kind: 'toolCall',
+            callId: 'r1',
+            name: ROUTE_TOOL,
+            arguments: JSON.stringify({
+              mode: 'plan_fast',
+              kind: 'compose',
+              style: 'direct',
+              target: 'document',
+              outline_first: false,
+              needs_clarification: false,
+              use_outline: true,
+              reason: 'user confirms outline',
+            }),
+          },
+        ],
+      },
+      { kind: 'done', text: '## 摘要\n\n摘要正文。' },
+      { kind: 'done', text: '## 引言\n\n引言正文。' },
+    ],
+    seen,
+  )
+  const transport: StepTransport = (payload, callbacks) => {
+    payloads.push(payload)
+    return inner(payload, callbacks)
+  }
+  const events: ChatEvent[] = []
+  runChat(
+    {
+      ...request(transport),
+      document: documentOfMarkdown(''),
+      message: '确认，按这个写吧',
+      outlineContext: { text: outline, request: '写一篇关于镀锌软钎焊的论文' },
+    },
+    (event) => events.push(event),
+  )
+  await settled(events)
+
+  const contract = events.find((event) => event.type === 'contract')
+  assert.ok(contract && contract.type === 'contract')
+  assert.equal(contract.type === 'contract' ? contract.contract.kind : '', 'compose')
+  assert.equal(contract.type === 'contract' ? contract.contract.style : '', 'direct')
+  assert.equal(contract.type === 'contract' ? contract.contract.target : '', 'document')
+  assert.equal(payloads.length, 3, '一次路由 + 两节生成')
+  assert.match(payloads[1].system ?? '', /Confirmed outline/)
+  const plans = events.filter((event) => event.type === 'plan')
+  assert.ok(plans.length >= 1)
+  const firstPlan = plans[0]
+  assert.equal(firstPlan.type === 'plan' ? firstPlan.steps.length : 0, 2)
+  const writes = events
+    .filter((event) => event.type === 'write')
+    .map((event) => (event.type === 'write' ? event.text : ''))
+    .join('')
+  assert.match(writes, /## 摘要/)
+  assert.match(writes, /## 引言/)
+  assert.equal(events.some((event) => event.type === 'text'), false, '内容不应写进对话气泡')
+  const done = events.find((event) => event.type === 'done')
+  assert.ok(done && done.type === 'done')
+  assert.equal(done.type === 'done' ? done.reply : '', '', '正文由气泡小结替代')
+  const finalBatch = [...events].reverse().find((event) => event.type === 'batch')
+  assert.equal(
+    finalBatch?.type === 'batch' ? finalBatch.state.status : '',
+    'done',
+  )
 })
 
 test('路由无效时退回关键词判断', async () => {

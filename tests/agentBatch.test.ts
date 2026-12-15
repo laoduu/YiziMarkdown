@@ -514,7 +514,7 @@ test('按提纲逐节写作：每节一次模型调用、流式写入，进度�
   const contract = events.find((event) => event.type === 'contract')
   assert.ok(contract && contract.type === 'contract')
   assert.equal(contract.type === 'contract' ? contract.contract.kind : '', 'compose')
-  assert.equal(contract.type === 'contract' ? contract.contract.target : '', 'end')
+  assert.equal(contract.type === 'contract' ? contract.contract.target : '', 'document')
 
   const writes = events
     .filter((event) => event.type === 'write')

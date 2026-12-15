@@ -87,6 +87,8 @@ export interface ChatRequest {
   batchResume?: { state: BatchState; contract: TaskContract }
   /** 用户确认了提纲：按提纲逐节写入文档（每节一次调用，可停止/继续）。 */
   outline?: { text: string; request: string }
+  /** 上一条助手消息是待确认的提纲（用户可能用自然语言确认，由路由模型判断）。 */
+  outlineContext?: { text: string; request: string }
 }
 
 /** 一次模型步骤的传输：给定请求，把流翻译成一个 `StepResult`。
@@ -903,14 +905,29 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
       }
       // 用户点「按提纲写」：按已确认的提纲逐节生成，不再取决于模型把这句话
       // 判成一次性写作还是别的；只读模式仍然不能写文档。
-      if (request.outline && request.mode === 'edit') {
-        outlineBatch = detectComposeBatch(request.outline.text, request.outline.request || request.message)
+      // 用户也可以在历史里有提纲时直接打字确认（如「确认」「按这个写」）：
+      // 由路由模型用 use_outline 判定，避免被误当成普通对话回答。
+      const confirmedTypedOutline =
+        request.mode === 'edit' &&
+        request.outlineContext &&
+        (decision?.useOutline === true || isOutlineConfirmation(request.message))
+      const outlineSource =
+        request.mode === 'edit'
+          ? request.outline ?? (confirmedTypedOutline ? request.outlineContext : null)
+          : null
+      if (outlineSource) {
+        outlineBatch = detectComposeBatch(
+          outlineSource.text,
+          outlineSource.request || request.message,
+        )
         if (outlineBatch) {
+          const emptyDocument =
+            request.document.blocks.length === 0 || request.document.text.trim() === ''
           contract = {
             ...contract,
             kind: 'compose',
             style: 'direct',
-            target: 'end',
+            target: emptyDocument ? 'document' : 'end',
             scale: 'multi',
             outlineFirst: false,
             reason: 'confirmed outline sections',

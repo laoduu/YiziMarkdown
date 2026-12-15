@@ -30,6 +30,8 @@ export interface RouteDecision {
   reason: string
   /** 模型判断的任务约定；旧调用或字段不全时缺省，由本地规则兜底。 */
   contract?: RouteContract
+  /** 用户确认了对话历史里的提纲，要求开始写正文。 */
+  useOutline?: boolean
   /** 需求不够清楚：先向用户确认，不要直接执行。 */
   clarify?: RouteClarification
 }
@@ -83,6 +85,11 @@ export function routeSpec(): ToolSpec {
           description:
             'True only when the request is genuinely ambiguous and acting on a guess could waste work or write to the wrong place/target (e.g. unclear topic, missing goal, unclear which text or what kind of result). False for clear requests and when the history already answers the question.',
         },
+        use_outline: {
+          type: 'boolean',
+          description:
+            'True when the conversation history contains an outline and the user confirms it or asks to proceed with writing the full document from it. In that case set kind=compose, style=direct, target=document (empty document) or end, outline_first=false. False when the user wants to edit the outline itself or there is no confirmed outline.',
+        },
         question: {
           type: 'string',
           description:
@@ -99,7 +106,7 @@ export function routeSpec(): ToolSpec {
           description: 'One short sentence on why this choice.',
         },
       },
-      required: ['mode', 'kind', 'style', 'target', 'outline_first', 'needs_clarification'],
+      required: ['mode', 'kind', 'style', 'target', 'outline_first', 'needs_clarification', 'use_outline'],
     },
   }
 }
@@ -131,6 +138,7 @@ Judge by what the user means, not by surface words: a request may mention "sourc
 - outline_first: true only for a long structured piece that should get an outline first. False if the user is confirming or refining an outline already in the conversation.
 - mode: direct for one answer or one action; plan when several parts need judgment to split; plan_fast when several parts split mechanically (one step per section, per question or per claim).
 - needs_clarification: ask before acting ONLY when the request is genuinely too vague to choose safely — e.g. no topic or goal for a writing request, unclear which passage/selection to act on, or contradictory instructions. Then set needs_clarification=true, write one concise question in the user's language and 2–4 short options (or fewer if natural). Do not ask when a sensible default is obvious, when the request is clear, or when the conversation already answers it. Small ambiguities should be resolved by choosing the best default and noting it, not by blocking.
+- use_outline: look at the conversation history. If it contains an outline and the user now confirms it or asks to continue/write the full text from it (e.g. "确认", "可以", "按这个写", "开始写吧"), set use_outline=true and choose kind=compose, style=direct, target=document when the document is empty or end otherwise, outline_first=false. A short confirmation on a previous outline means "write the document from that outline", NOT a chat answer. Set use_outline=false when the user wants to revise the outline itself, asks a question about it, or there is no outline in the history.
 
 ${empty ? 'The document is currently empty.' : `Document outline:\n${outline}`}${readOnly}
 ${options.uiLanguage ? `Write reason, question and options in the user's interface language (${options.uiLanguage}).` : ''}
@@ -161,6 +169,7 @@ export function parseRouteArguments(argumentsJson: string): RouteDecision | null
       needs_clarification?: unknown
       question?: unknown
       options?: unknown
+      use_outline?: unknown
     }
     const mode = args.mode
     if (mode !== 'direct' && mode !== 'plan' && mode !== 'plan_fast') return null
@@ -168,6 +177,7 @@ export function parseRouteArguments(argumentsJson: string): RouteDecision | null
       mode,
       reason: typeof args.reason === 'string' ? args.reason.trim() : '',
     }
+    if (typeof args.use_outline === 'boolean') decision.useOutline = args.use_outline
     if (
       KINDS.includes(args.kind as TaskKind) &&
       STYLES.includes(args.style as TaskStyle) &&

@@ -1395,6 +1395,30 @@ edit 1 uses r3y1; edit 2 uses 7e94.2 etc. Not duplicates.
 - 新增测试：`finishError` 保留轨迹与 trace；`forcedDelivery` 进入指标。
 - `npm test` 1199 条全过；`tsc --noEmit` 通过。
 
+### 打字确认历史提纲也按节写入文档（2026-12-16）
+
+**问题**
+- 只有点「按提纲写」按钮才会把提纲作为 `outline` 交给逐节批量执行；
+  用户在对话里直接打字「确认」「按这个写吧」时，路由模型把它当成普通对话
+  回答，结果直接在气泡里开始写全文，没有转成计划，也没有写进文档。
+
+**实现**
+- `route.ts`：`route` 工具新增 `use_outline` 字段，提示词说明：历史里有提纲且
+  用户确认/要求按提纲写正文时置 true，并选 kind=compose/style=direct/
+  target=document|end/outline_first=false；若用户想改提纲或只是提问则 false。
+- `chat.ts`：`ChatRequest` 新增 `outlineContext`；路由返回 `use_outline=true`
+  时用历史提纲调用 `detectComposeBatch()` 逐节写入文档（与按钮同一路径）；
+  同时保留常见确认措辞作为兜底。
+- `AIChatPanel.tsx`：普通发送时若上一条助手消息是未消费的待确认提纲，自动
+  附带 `outlineContext` 给路由步判断；按钮路径仍显式强制按提纲写。
+- 空文档按提纲写时目标设为 `document`（非空文档追加到 `end`）。
+
+**验证**
+- `tests/agentRoute.test.ts` 新增 1 条：打字「确认，按这个写吧」+ 路由
+  `use_outline=true` → 一次路由 + 两节生成、计划条 2 项、write 事件写文档、
+  无 text 气泡正文、批量状态 done。
+- `npm test` **1258 条全过**；`npx tsc --noEmit` 通过；`npm run build` 通过。
+
 ### 修复「大标题 + 编号列表」提纲只拆成一节导致长时间卡住（2026-12-16）
 
 **问题**

@@ -974,6 +974,25 @@ export default function AIChatPanel({ open, onClose, docContent, docName, docKey
 
     const history = historyFromMessages(messages, aiContextTurns)
 
+    // 上一条助手消息是待确认提纲时，把它作为上下文交给路由步判断
+    // 「用户这句话是不是确认按提纲写」；只有按钮才会 force 直接写。
+    const lastAssistant = [...messages].reverse().find((m) => m.role === 'assistant')
+    let outlineContext: { text: string; request: string } | undefined
+    if (
+      !outline &&
+      lastAssistant?.role === 'assistant' &&
+      lastAssistant.outline &&
+      lastAssistant.status === 'done' &&
+      lastAssistant.content.trim() !== ''
+    ) {
+      const outlineIndex = messages.lastIndexOf(lastAssistant)
+      const original =
+        [...messages.slice(0, outlineIndex)]
+          .reverse()
+          .find((m) => m.role === 'user')?.content ?? ''
+      outlineContext = { text: lastAssistant.content, request: original }
+    }
+
     const handle = runChat(
       {
         ...providerFields,
@@ -990,7 +1009,7 @@ export default function AIChatPanel({ open, onClose, docContent, docName, docKey
         extraBody: searchConfig?.extraBody,
         // 技能提示与用户自己的系统提示一起进 system：它们都影响整次请求的写法。
         instructions: [aiSystemPrompt.trim(), skillPrompt].filter(Boolean).join('\n\n'),
-        ...(outline ? { outline } : {}),
+        ...(outline ? { outline } : outlineContext ? { outlineContext } : {}),
       },
       chatEventHandler(finish),
     )
