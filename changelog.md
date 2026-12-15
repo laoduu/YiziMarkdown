@@ -1395,6 +1395,24 @@ edit 1 uses r3y1; edit 2 uses 7e94.2 etc. Not duplicates.
 - 新增测试：`finishError` 保留轨迹与 trace；`forcedDelivery` 进入指标。
 - `npm test` 1199 条全过；`tsc --noEmit` 通过。
 
+### 修正逐节写作时编辑区仍不跟随滚动（2026-12-16）
+
+**问题**
+- 上一个滚动修复在直接写入里把 `EditorView.scrollIntoView(pos + chunk.length)`
+  作为 effect 和插入放进同一事务：位置按旧文档坐标映射时可能落到文末之外，
+  且每节开始时仍可能被误判。写入触发的 scroll 事件若因底部留白离底超过阈值，
+  也会把「跟随」关掉，导致下一节开始在视口外继续写。
+
+**实现**
+- `Editor.tsx`：
+  - 直接写入改回事务的 `scrollIntoView: scroll`，跟随新选区；`followOutputRef`
+    跨写入组保留，每节首块沿用上一节的跟随状态。
+  - 程序滚动前记录 `lastOutputScrollAtRef`，250ms 内由自身滚动产生的 scroll 事件
+    不判成用户上翻；监听 `wheel` 向上滚动立刻暂停跟随，滚回底部由 scroll 事件恢复。
+
+**验证**
+- `npx tsc --noEmit` 通过；`npm test` **1244 条全过**；`npm run build` 通过。
+
 ### 批量任务终结小结与流式输出滚动跟随（2026-12-16）
 
 **问题**

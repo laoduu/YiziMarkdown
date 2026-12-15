@@ -923,6 +923,8 @@ const Editor = forwardRef<EditorRef, EditorProps>(({ content, onChange, onSearch
   const viewRef = useRef<EditorView | null>(null)
   /** 是否跟随流式生成：在底部时为真，用户往上翻看上文时暂停，回到底部恢复。 */
   const followOutputRef = useRef(true)
+  /** 最近一次程序触发的滚动时间：忽略自己滚到底产生的 scroll 事件，避免误判成用户上翻。 */
+  const lastOutputScrollAtRef = useRef(0)
   /** 文档/提议变化时递增，右侧修订卡片据此重算位置。 */
   const [revisionTick, setRevisionTick] = useState(0)
   const revisionRaf = useRef(0)
@@ -1759,12 +1761,14 @@ const Editor = forwardRef<EditorRef, EditorProps>(({ content, onChange, onSearch
           started = true
           // 跟随状态跨写入组保留：前一节跟到底部时，下一节开始也继续跟随；
           // 用户中途往上翻会关掉跟随，直到滚回底部才恢复。
+          // 用事务的 scrollIntoView（跟随新选区），不要手算旧文档坐标。
           const follow = followOutputRef.current
           const scroll = follow || (firstChunk && live.state.doc.length === 0)
+          if (scroll) lastOutputScrollAtRef.current = performance.now()
           live.dispatch({
             changes: { from: pos, insert: chunk },
             selection: { anchor: pos + chunk.length },
-            effects: scroll ? EditorView.scrollIntoView(pos + chunk.length, { y: 'nearest' }) : [],
+            scrollIntoView: scroll,
             annotations: firstChunk ? [isolateHistory.of('before')] : [],
           })
           pos += chunk.length
@@ -2052,9 +2056,22 @@ const Editor = forwardRef<EditorRef, EditorProps>(({ content, onChange, onSearch
     followOutputRef.current = true
     const onOutputScroll = () => {
       const el = view.scrollDOM
-      followOutputRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 96
+      const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 96
+      if (nearBottom) {
+        followOutputRef.current = true
+        return
+      }
+      // 刚由写入触发的滚动可能因底部留白暂时离底部较远，不当作上翻。
+      if (performance.now() - lastOutputScrollAtRef.current > 250) {
+        followOutputRef.current = false
+      }
+    }
+    const onOutputWheel = (event: WheelEvent) => {
+      // 用户主动往上滚：立刻暂停跟随，直到滚回底部。
+      if (event.deltaY < 0) followOutputRef.current = false
     }
     view.scrollDOM.addEventListener('scroll', onOutputScroll, { passive: true })
+    view.scrollDOM.addEventListener('wheel', onOutputWheel, { passive: true })
     syncRevision(view)
     viewReadyRef.current = true
     lastSyncedFromEditorRef.current = content
@@ -2200,6 +2217,7 @@ const Editor = forwardRef<EditorRef, EditorProps>(({ content, onChange, onSearch
     return () => {
       view.dom.removeEventListener('paste', onPaste, true)
       view.scrollDOM.removeEventListener('scroll', onOutputScroll)
+      view.scrollDOM.removeEventListener('wheel', onOutputWheel)
       editorRef.current?.removeEventListener('slash-menu-update', onSlashMenuUpdate)
       editorRef.current?.removeEventListener('slash-menu-close', onSlashMenuClose)
       if (revisionRaf.current) cancelAnimationFrame(revisionRaf.current)
