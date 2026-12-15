@@ -29,6 +29,12 @@ export interface ChatMessage {
   contract?: TaskContract
   /** 直接写入文档的字数（生成类任务）。 */
   writtenChars?: number
+  /** 结构化批量执行的状态与真实进度（逐节润色/翻译等）。 */
+  batch?: import('./batch.ts').BatchState
+  /** 路由步给出的简短理由（界面用一句人话展示）。 */
+  routeReason?: string
+  /** 这条回复是待确认的提纲（不写入文档），界面给出「按提纲写 / 修改提纲 / 直接写」。 */
+  outline?: boolean
   /** 最终状态；流式中为空。 */
   status?: ReplyStatus
   /** 错误说明（与正文分开显示：出错时已生成的内容仍保留在 content 里）。 */
@@ -67,6 +73,7 @@ export function finishReply(
   fullText: string,
   turns?: import('./types.ts').AgentTurn[],
   status: ReplyStatus = 'done',
+  outline = false,
 ): void {
   finish((previous) => {
     const last = previous[previous.length - 1]
@@ -77,6 +84,7 @@ export function finishReply(
       content: fullText,
       status,
       ...(turns && turns.length > 0 ? { turns } : {}),
+      ...(outline ? { outline: true } : {}),
     }
     return next
   })

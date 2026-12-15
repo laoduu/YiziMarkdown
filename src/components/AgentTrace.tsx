@@ -8,7 +8,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, ChevronRight, Copy, Loader2 } from 'lucide-react'
 import type { ChatStep, ToolRun } from '../agent/panel-steps.ts'
-import { stepActivity, toolTextKey } from '../agent/panel-steps.ts'
+import { stepActivity, toolSummary, toolTextKey } from '../agent/panel-steps.ts'
 import type { TraceMetrics } from '../agent/trace.ts'
 import type { ReplyStatus } from '../agent/types.ts'
 import { writeClipboardText } from '../lib/clipboard'
@@ -246,14 +246,26 @@ function ToolRow({
             {t('ai.toolCharacters', { count: tool.characters.toLocaleString() })}
           </span>
         )}
-        {tool.refused && (
-          <span className="text-[var(--editor-warning,#c98a2e)]">{t('ai.toolRefused')}</span>
-        )}
       </div>
-      {tool.result && (
-        <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded bg-[var(--editor-bg)] p-1.5 text-[0.625rem] leading-relaxed text-[var(--sidebar-text)] opacity-80">
-          {tool.result}
-        </pre>
+      {tool.refused && (
+        <div className="text-[0.625rem] text-[var(--editor-warning,#c98a2e)]">
+          {t('ai.toolSummaryRefused')}
+        </div>
+      )}
+      {!tool.refused && tool.result && (
+        <details className="text-[0.625rem] leading-relaxed text-[var(--sidebar-text)]">
+          <summary className="cursor-pointer select-none opacity-80">
+            {t(toolSummary(tool))}
+          </summary>
+          <pre className="mt-0.5 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded bg-[var(--editor-bg)] p-1.5 opacity-80">
+            {tool.result}
+          </pre>
+        </details>
+      )}
+      {!tool.refused && !tool.result && (
+        <div className="text-[0.625rem] leading-relaxed text-[var(--sidebar-text)] opacity-70">
+          {t(toolSummary(tool))}
+        </div>
       )}
     </div>
   )

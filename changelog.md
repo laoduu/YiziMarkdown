@@ -1395,6 +1395,56 @@ edit 1 uses r3y1; edit 2 uses 7e94.2 etc. Not duplicates.
 - 新增测试：`finishError` 保留轨迹与 trace；`forcedDelivery` 进入指标。
 - `npm test` 1199 条全过；`tsc --noEmit` 通过。
 
+### AI 助手重构阶段 B：批量执行、真实进度与能力边界（2026-12-16）
+
+**问题**
+- 逐节润色/翻译整篇文档仍依赖模型自己拆分和逐段调用工具，进度来自模型
+  自报，停止或失败后不知道已完成几节、哪一节没做完，也无法继续。
+- 一次请求「写 1000 章」「永不完结」这类明显超出单次运行能力的任务，模型
+  会直接开始，最后草草收尾或中途耗尽步数。
+- 结构化长篇只在任务约定上标记 `outlineFirst`，没有提纲确认交互：用户不能
+  先看提纲再决定按提纲写、改提纲还是直接写。
+- 工具结果在主界面直接展示给模型看的英文原始返回，路由判断理由不可见。
+
+**实现**
+- 新增 `src/agent/batch.ts`：程序按顶层标题（无标题时按正文段落）确定性切节，
+  用户点名范围（「第 2 到第 4 节」）时只选对应单元；识别 translate / polish /
+  proofread / rewrite 操作；生成单元列表、完成数、下一单元、`PlanItem` 映射
+  与按标题重新定位片段。
+- `chat.ts`：
+  - 新增 `batch` 事件与 `runBatch()`：逐单元调用模型只改写该节、检查后经
+    `proposeEdits` 提交单元级修订（仍待用户接受）；每单元更新真实进度与字数，
+    无改动不生成提议仍标记完成；停止/超时保留已完成单元并把当前单元标为
+    `stopped`，失败标 `failed`；支持 `batchResume` 从第一个未完成单元继续/重试。
+  - 契约校验：`capabilityProblem()` 在执行前拒绝超长请求（>20 章或 >30,000
+    字/永不完结），给出「先出提纲 / 只写一节 / 缩短请求」选项；
+  - 新增 `runOutline()`：长篇先一次调用生成提纲流进对话气泡（`done.outline`），
+    不写文档；用户确认「按提纲写 / 直接写」后按单步直写执行。
+  - `oneStep()` 支持 `onChunk` / `suppressText` / `suppressThinking`，供批量
+    单元统计字数且不污染气泡。
+- `prompt.ts`：新增 `buildBatchUnitPrompt()`（单节改写规则、输出整节 Markdown、
+  禁止编号/解释）与 `buildOutlinePrompt()`（只出提纲）；都复用
+  `plainDocumentSection()` 不带块编号。
+- `task.ts`：导出 `requestedSize()`、`capabilityProblem()`、
+  `isOutlineConfirmation()`；`MAX_CHAPTERS_PER_RUN` / `MAX_CHARS_PER_RUN`。
+- 面板与轨迹：
+  - `AIChatPanel`：`TaskHeader` 显示批量 `已完成/总数 · 状态 · 当前节 · 已生成字数`
+    与路由理由；停止/失败后提供「继续（剩余 N 节）/ 重试当前节」按钮；长篇
+    提纲消息下方提供「按提纲写 / 修改提纲 / 直接写」；`PlanDock` 改为取最近一条
+    带计划的消息，用户再发一句话也不会消失。
+  - `AgentTrace` 工具结果改成中文一句摘要（读取/搜索/修改/网页/核查/计划），
+    模型看到的原始英文返回收进可展开详情；`panel-steps.ts` 新增 `toolSummary()`，
+    `route` 事件落到 `routeReason`。
+  - 16 个语言文件新增 19 个 `ai.*` 键。
+
+**验证**
+- 新增 `tests/agentBatch.test.ts`（9 条）：按标题/段落切节与范围选择、计划项
+  状态、逐节润色 5 节完成 2 节后停止显示 2/5 并可继续补齐 3 节、无改动不产生
+  提议、1000 章/永不完结前置拒绝且不调用模型、长篇先出提纲不写文档且确认后
+  直写、路由理由与工具摘要键。
+- `npm test` **1234 条全过**；`npx tsc --noEmit` 通过；`npm run build` 通过
+  （含 i18n 严格检查、docs 同步与首屏体积预算）。
+
 ### 直写文档去掉块编号（2026-12-16）
 
 **问题**

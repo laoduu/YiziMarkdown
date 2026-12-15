@@ -62,7 +62,7 @@ const LONG_FORM_WORDS =
   /(提纲|大纲|目录|分章节|分章|多章|章节|长篇|长文|论文|报告|方案|计划书|第一卷|第[一二三四五六七八九十\d]+卷|outline|chapters?|sections?|multi[\s-]?part)/i
 
 /** 从请求文字里读出明确的目标字数/章数。 */
-function requestedSize(message: string): { chars: number; chapters: number } {
+export function requestedSize(message: string): { chars: number; chapters: number } {
   let chars = 0
   let chapters = 0
   const unit = /(\d+|[一二三四五六七八九十百千万]+)\s*(字|章|节|回|words?|chapters?)/gi
@@ -208,6 +208,39 @@ export function classifyTask(input: {
     outlineFirst: false,
     reason: question ? 'question' : 'default answer',
   }
+}
+
+/** 单次运行的能力上限：一次生成超过这个量基本做不到，提前说清楚。 */
+export const MAX_CHAPTERS_PER_RUN = 20
+export const MAX_CHARS_PER_RUN = 30_000
+
+/** 请求是否明显超出一次运行的能力；返回给用户看的说明，没问题返回 null。 */
+export function capabilityProblem(message: string): string | null {
+  const text = message.trim()
+  const { chars, chapters } = requestedSize(text)
+  const endless = /(永不完结|无限(连载|续写|展开)|endless|never[\s-]?ending|infinite\s+(novel|book|story))/i.test(
+    text,
+  )
+  if (!endless && chapters <= MAX_CHAPTERS_PER_RUN && chars <= MAX_CHARS_PER_RUN) return null
+  const asked = endless
+    ? 'an endless document'
+    : chapters > 0
+      ? `${chapters} chapters`
+      : `${chars} characters`
+  return (
+    `This request is too large for one run: it asks for ${asked}. ` +
+    `One run can produce at most ${MAX_CHAPTERS_PER_RUN} chapters or ${MAX_CHARS_PER_RUN.toLocaleString()} characters. ` +
+    'Options: (1) generate an outline first and fill it in section by section, ' +
+    '(2) ask for one section (a chapter or a few paragraphs) now, or ' +
+    '(3) shorten the request.'
+  )
+}
+
+/** 用户是否已经确认提纲方向（按提纲写 / 直接写，不再先生成提纲）。 */
+export function isOutlineConfirmation(message: string): boolean {
+  return /(按提纲|根据提纲|照着提纲|按上面的提纲|use the outline|from the outline|follow the outline|skip the outline|直接写|不用提纲|跳过提纲|write (it |the draft )?directly)/i.test(
+    message.trim(),
+  )
 }
 
 /** 是否走单步直出通道：只有单步的 reply / 短 compose 才走。 */

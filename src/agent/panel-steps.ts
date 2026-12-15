@@ -75,6 +75,9 @@ export function applyTo(message: ChatMessage, event: ChatEvent): ChatMessage {
     case 'contract':
       return { ...message, contract: event.contract }
 
+    case 'batch':
+      return { ...message, batch: event.state }
+
     case 'step':
       // 第一步由 thinking / 工具自动开；从第二步起新开一步。
       if (event.index <= steps.length) return message
@@ -141,6 +144,10 @@ export function applyTo(message: ChatMessage, event: ChatEvent): ChatMessage {
       return { ...message, findings: event.findings }
 
     case 'route':
+      return event.reason.trim() === ''
+        ? message
+        : { ...message, routeReason: event.reason.trim() }
+
     case 'forgot':
     case 'done':
     case 'error':
@@ -196,6 +203,31 @@ export function stepActivity(step: ChatStep): StepActivity {
   if (last) return { kind: 'using', tool: last.name, characters: last.characters }
   if (step.thinking) return { kind: 'thinking' }
   return { kind: 'starting' }
+}
+
+/** 工具结果给用户看的一句话摘要：中文化、按结果说话。
+ *
+ *  原始返回（通常是模型看的英文）收进详情的 `<details>` 里，不占主视线。 */
+export function toolSummary(tool: ToolRun): string {
+  if (tool.refused) return 'ai.toolSummaryRefused'
+  switch (tool.name) {
+    case 'read_document':
+      return 'ai.toolSummaryRead'
+    case 'search_document':
+      return 'ai.toolSummarySearch'
+    case 'propose_edit':
+      return 'ai.toolSummaryEdit'
+    case 'fetch_url':
+      return 'ai.toolSummaryFetch'
+    case 'record_finding':
+      return 'ai.toolSummaryFinding'
+    case 'update_plan':
+      return 'ai.toolSummaryPlan'
+    case 'route':
+      return 'ai.toolSummaryRoute'
+    default:
+      return 'ai.toolSummaryOther'
+  }
 }
 
 /** 工具名 → i18n 键。 */

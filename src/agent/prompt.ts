@@ -122,6 +122,44 @@ export function buildSystemPrompt(
   return parts.join('\n\n')
 }
 
+/** 结构化批量执行：改写一节时的提示词。
+ *
+ *  每次只处理一节，返回整节（含标题）的 Markdown；不含编号、解释或代码围栏。 */
+export function buildBatchUnitPrompt(input: {
+  op: 'translate' | 'polish' | 'proofread' | 'rewrite'
+  instruction: string
+  title: string
+  markdown: string
+  uiLanguage: string
+  languageNote?: string
+}): { system: string; user: string } {
+  const opRule: Record<typeof input.op, string> = {
+    translate:
+      'Translate this section into the target language the user asked for. Translate the heading as well. Keep Markdown syntax, links, images, code and math intact.',
+    polish:
+      'Polish the prose in this section: make it clearer, tighter and more natural. Keep every fact, name, number and quote accurate. Keep Markdown syntax, links, images, code and math intact.',
+    proofread:
+      'Proofread this section: fix typos, grammar, punctuation and wrong characters, making the smallest changes needed. Keep Markdown syntax, links, images, code and math intact.',
+    rewrite:
+      'Rewrite this section as the user instructed. Keep Markdown syntax, links, images, code and math intact.',
+  }
+  const targetNote = input.languageNote ? `\n- ${input.languageNote}` : ''
+  const system = `You are revising ONE section of a Markdown document in YiziMarkdown.
+
+Operation: ${input.op}
+Rules:
+- ${opRule[input.op]}${targetNote}
+- Return ONLY the complete revised section in Markdown, starting with its heading line (if the original section had one).
+- Do NOT add explanations, notes, comments before or after the section, or a surrounding code fence.
+- Never write block or sentence ids like [#k3f9] or [#k3f9.2].
+- Change only this section. Do not add or remove sections.
+
+User's instruction: ${input.instruction}
+The user's interface language is ${input.uiLanguage}.`
+  const user = `Section: ${input.title}\n\n"""\n${input.markdown}\n"""`
+  return { system, user }
+}
+
 /** 直接写入时给模型看的文档：**不带块编号**。
  *
  *  带 `[#id]` 的版本是给工具编辑用的；生成正文时模型很容易把编号一起抄进
@@ -158,6 +196,30 @@ Rules:
 - Keep it to the length the user asked for; if none was given, keep it short and tight.
 
 ${context ? `${context}\n\n` : document.blocks.length === 0 ? 'The document is empty. The text you write will become the document.\n\n' : ''}The user's interface language is ${uiLanguage}.`
+}
+
+/** 组装「先给提纲」的提示词。
+ *
+ *  长篇先生成可讨论的提纲（标题 + 每节一句目标），不写正文；
+ *  用户确认后再按提纲逐节写。提纲只进对话气泡，不写入文档。 */
+export function buildOutlinePrompt(
+  document: DocContext,
+  uiLanguage: string,
+  budget: number,
+): string {
+  const context = plainDocumentSection(document, budget)
+  return `You are planning a long-form Markdown document for the user in YiziMarkdown.
+The user's request is long or structured, so produce an OUTLINE first, not the full text.
+
+Rules:
+- Output ONLY a Markdown outline: the document title, then section headings with one short sentence saying what each section will cover.
+- Do NOT write the body paragraphs yet. The outline should be compact enough to review in one screen.
+- Do not add preamble, explanation, notes, or a surrounding code fence.
+- Write in the language the document uses unless the user asks for another.
+- Never write ids like [#k3f9] or [#k3f9.2].
+- If the user asked for a specific number of chapters/sections, make the outline match it.
+
+${context ? `${context}\n\n` : document.blocks.length === 0 ? 'The document is empty.\n\n' : ''}The user's interface language is ${uiLanguage}.`
 }
 
 /** 文档那一段：带 ID 的全文，或者光标附近能放下的部分 + 提纲。 */

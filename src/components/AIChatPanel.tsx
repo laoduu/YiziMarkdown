@@ -12,12 +12,14 @@ import SkillIcon from './SkillIcon'
 import PlanDock from './PlanDock'
 import { useI18n } from '../i18n'
 import { runTextCompletion, splitMessages } from '../lib/aiStream'
-import { runChat } from '../agent/chat.ts'
+import { runChat, type ChatEvent } from '../agent/chat.ts'
 import { currentLocale } from '../agent/locale.ts'
+import type { BatchState } from '../agent/batch.ts'
 import {
   finishError,
   finishReply,
   type ChatMessage,
+  type Finish,
 } from '../agent/panel-helpers.ts'
 import { applyChatEvent } from '../agent/panel-steps.ts'
 import { historyFromMessages } from '../agent/panel-history.ts'
@@ -55,6 +57,13 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
   const provider = providerById(aiProvider)
   /** 实际会用的模型：空串时回落到 provider 的默认模型。 */
   const resolvedModel = aiModel || provider?.defaultModel || ''
+  /** 请求里共用的供应商字段。 */
+  const providerFields = {
+    provider: aiProvider,
+    apiFormat: provider?.id === 'custom' ? aiApiFormat : provider?.apiFormat,
+    model: resolvedModel,
+    baseUrl: aiBaseUrl || provider?.defaultBaseUrl || null,
+  }
   /** 这个 provider/model 能不能联网；不能时连开关都不显示。 */
   const searchConfig = aiWebSearch
     ? webSearchFor(provider?.id ?? aiProvider, resolvedModel)
@@ -70,16 +79,12 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
   const scrollRef = useRef<HTMLDivElement>(null)
   /** 用户是否停在底部：只有是的时候才自动跟着新内容滚。 */
   const stickToBottom = useRef(true)
-  /** 当前这条回复的计划：悬浮在输入框上方，一直可见。 */
-  const latestPlan =
-    messages[messages.length - 1]?.role === 'assistant'
-      ? messages[messages.length - 1].plan
-      : undefined
+  /** 对话里最后出现的计划：跟着最近一条带计划的消息，不因用户再发一句就消失。 */
+  const latestPlan = [...messages].reverse().find((m) => m.role === 'assistant' && m.plan)?.plan
   /** 同一条回复的核查结论：与计划一起停在输入框上方。 */
-  const latestFindings =
-    messages[messages.length - 1]?.role === 'assistant'
-      ? messages[messages.length - 1].findings
-      : undefined
+  const latestFindings = [...messages]
+    .reverse()
+    .find((m) => m.role === 'assistant' && m.findings)?.findings
   /** 当前这条流：取消与卸载时用它释放监听。 */
   const streamHandleRef = useRef<{ cancel: () => void; dispose: () => void } | null>(null)
   /** 正在直接写入文档的句柄（生成类任务）。 */
@@ -474,12 +479,42 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
     if (!text) el.innerHTML = ''
   }
 
+  /** 所有流式事件都落到「最后一条助手消息的执行轨迹」上。 */
+  const chatEventHandler = (finish: Finish) => (event: ChatEvent) => {
+    setMessages((prev) => applyChatEvent(prev, event))
+    switch (event.type) {
+      case 'contract':
+        contractRef.current = event.contract
+        break
+      case 'write':
+        if (!writerRef.current && beginAgentWrite) {
+          writerRef.current = beginAgentWrite(
+            writeTargetOf(contractRef.current?.target ?? 'cursor'),
+          )
+        }
+        writerRef.current?.append(event.text)
+        break
+      case 'proposal':
+        onPropose?.([event.edit])
+        break
+      case 'done':
+        finishWriter()
+        finishReply(finish, event.reply, event.turns, event.status, event.outline)
+        break
+      case 'error':
+        finishWriter()
+        finishError(finish, setMessages, event.message, t, event.status)
+        break
+    }
+  }
+
   // 发送一条消息：走 agent（有编辑器）或纯补全（没有编辑器）。
-  const handleSend = async () => {
+  const handleSend = async (overrideText?: string) => {
+    const manual = overrideText === undefined
     // 先从 DOM 提取文本胶囊内容（📄 图标的是选中文本胶囊）
     const el = editorRef.current
     let capsuleTexts: string[] = []
-    if (el) {
+    if (manual && el) {
       el.querySelectorAll('.skill-tag').forEach((tag) => {
         const icon = tag.querySelector('.skill-tag-icon')
         if (icon && icon.textContent === '📄') {
@@ -489,10 +524,13 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
         }
       })
     }
-    const text = input.trim()
-    if ((!text && !activeSkill && capsuleTexts.length === 0) || streamingId) return
-    setInput('')
-    clearEditorText()
+    const text = (overrideText ?? input).trim()
+    const skill = manual ? activeSkill : null
+    if ((!text && !skill && capsuleTexts.length === 0) || streamingId) return
+    if (manual) {
+      setInput('')
+      clearEditorText()
+    }
 
     const requestId = `ai-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
     // 选中技能时，把技能名与摘要注入用户消息，让 AI 知道要执行哪个技能。
@@ -501,10 +539,10 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
       const capsuleBlock = capsuleTexts.map((t) => `"""\n${t}\n"""`).join('\n\n')
       userContent = userContent ? `${userContent}\n\n${capsuleBlock}` : capsuleBlock
     }
-    if (activeSkill) {
+    if (skill) {
       const skillInfo = fromSelection
-        ? `【已选择技能：${activeSkill.name} - ${activeSkill.summary}】\n请直接对以下选中文本执行操作，无需全文。`
-        : `【已选择技能：${activeSkill.name} - ${activeSkill.summary}】`
+        ? `【已选择技能：${skill.name} - ${skill.summary}】\n请直接对以下选中文本执行操作，无需全文。`
+        : `【已选择技能：${skill.name} - ${skill.summary}】`
       userContent = userContent ? `${skillInfo}\n${userContent}` : `${skillInfo}\n${t('ai.skillAutoRun')}`
     }
     const userMsg: ChatMessage = { role: 'user', content: userContent }
@@ -519,13 +557,6 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
       setMessages(setFn)
       setStreamingId(null)
       streamHandleRef.current = null
-    }
-
-    const providerFields = {
-      provider: aiProvider,
-      apiFormat: provider?.id === 'custom' ? aiApiFormat : provider?.apiFormat,
-      model: resolvedModel,
-      baseUrl: aiBaseUrl || provider?.defaultBaseUrl || null,
     }
 
     // 有编辑器就拿带块 ID 的文档：agent 按 ID 定位，不靠文本搜索。
@@ -566,11 +597,12 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
     }
 
     // 走 agent：模型可以读、查、提议改。
-    const skillPrompt = activeSkill
-      ? skillPromptCache.current[activeSkill.file] ??
-        (await loadSkillPrompt(activeSkill.file))
+    const activeSkillForRun = manual ? activeSkill : null
+    const skillPrompt = activeSkillForRun
+      ? skillPromptCache.current[activeSkillForRun.file] ??
+        (await loadSkillPrompt(activeSkillForRun.file))
       : null
-    if (activeSkill && skillPrompt) skillPromptCache.current[activeSkill.file] = skillPrompt
+    if (activeSkillForRun && skillPrompt) skillPromptCache.current[activeSkillForRun.file] = skillPrompt
 
     const history = historyFromMessages(messages, aiContextTurns)
 
@@ -591,35 +623,43 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
         // 技能提示与用户自己的系统提示一起进 system：它们都影响整次请求的写法。
         instructions: [aiSystemPrompt.trim(), skillPrompt].filter(Boolean).join('\n\n'),
       },
-      (event) => {
-        // 所有流式事件都落到「最后一条助手消息的执行轨迹」上。
-        setMessages((prev) => applyChatEvent(prev, event))
-        switch (event.type) {
-          case 'contract':
-            contractRef.current = event.contract
-            break
-          case 'write':
-            if (!writerRef.current && beginAgentWrite) {
-              writerRef.current = beginAgentWrite(
-                writeTargetOf(contractRef.current?.target ?? 'cursor'),
-              )
-            }
-            writerRef.current?.append(event.text)
-            break
-          case 'proposal':
-            onPropose?.([event.edit])
-            break
-          case 'done': {
-            finishWriter()
-            finishReply(finish, event.reply, event.turns, event.status)
-            break
-          }
-          case 'error':
-            finishWriter()
-            finishError(finish, setMessages, event.message, t, event.status)
-            break
-        }
+      chatEventHandler(finish),
+    )
+    streamHandleRef.current = handle
+  }
+
+  /** 继续/重试一个被停止或失败的批量任务：从第一个未完成的单元接着做。 */
+  const handleBatchResume = (message: ChatMessage) => {
+    if (!message.batch || !message.contract || streamingId) return
+    const document = getDocument?.() ?? null
+    if (!document) return
+    const requestId = `ai-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    setMessages((prev) => [...prev, { role: 'assistant', content: '', steps: [] }])
+    setStreamingId(requestId)
+    finishWriter()
+    contractRef.current = null
+    streamHandleRef.current?.dispose()
+    const finish = (setFn: (prev: ChatMessage[]) => ChatMessage[]) => {
+      setMessages(setFn)
+      setStreamingId(null)
+      streamHandleRef.current = null
+    }
+    const history = historyFromMessages(messages, aiContextTurns)
+    const handle = runChat(
+      {
+        ...providerFields,
+        document,
+        history,
+        message: message.batch.instruction,
+        mode: canPropose?.() === false ? 'ask' : aiAgentMode,
+        uiLanguage: currentLocale(),
+        router: false,
+        serverTools: searchConfig?.serverTools,
+        extraBody: searchConfig?.extraBody,
+        instructions: aiSystemPrompt.trim(),
+        batchResume: { state: message.batch, contract: message.contract },
       },
+      chatEventHandler(finish),
     )
     streamHandleRef.current = handle
   }
@@ -691,9 +731,41 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
                 status={m.status}
                 streaming={streaming}
                 writtenChars={m.writtenChars}
+                batch={m.batch}
+                routeReason={m.routeReason}
                 t={t}
               />
             )}
+            {m.role === 'assistant' &&
+              m.batch &&
+              m.contract &&
+              !streaming &&
+              i === messages.length - 1 &&
+              (m.status === 'stopped' ||
+                m.status === 'error' ||
+                m.batch.status === 'stopped' ||
+                m.batch.status === 'failed') && (
+                <div className="mb-1 flex flex-wrap items-center gap-1.5">
+                  {(() => {
+                    const remaining = m.batch.units.filter(
+                      (unit) =>
+                        unit.status !== 'done' && unit.status !== 'awaiting_review',
+                    ).length
+                    if (remaining === 0) return null
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => handleBatchResume(m)}
+                        className="rounded border border-[var(--editor-accent)] px-2 py-0.5 text-[0.6875rem] text-[var(--editor-accent)] hover:bg-[var(--editor-accent)]/10"
+                      >
+                        {m.batch.status === 'failed'
+                          ? t('ai.batchRetry')
+                          : t('ai.batchContinue', { count: String(remaining) })}
+                      </button>
+                    )
+                  })()}
+                </div>
+              )}
             {/* 执行轨迹：每一步的思考可折叠，跑完只留结果概要。 */}
             {m.role === 'assistant' && (m.steps?.length ?? 0) > 0 && (
               <AgentTrace
@@ -723,6 +795,50 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
                 {m.errorMessage}
               </div>
             )}
+            {m.role === 'assistant' &&
+              m.outline &&
+              m.status === 'done' &&
+              !streaming &&
+              i === messages.length - 1 &&
+              m.content.trim() !== '' && (
+                <div className="mb-1 mt-1 max-w-[85%] space-y-1">
+                  <div className="text-[0.625rem] text-[var(--sidebar-text)] opacity-70">
+                    {t('ai.outlineHint')}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleSend('Use the outline above to write the full draft into the document.')
+                      }
+                      className="rounded border border-[var(--editor-accent)] px-2 py-0.5 text-[0.6875rem] text-[var(--editor-accent)] hover:bg-[var(--editor-accent)]/10"
+                    >
+                      {t('ai.outlineWrite')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const prompt = t('ai.outlineEditPrompt')
+                        if (editorRef.current) editorRef.current.textContent = prompt
+                        setInput(prompt)
+                        editorRef.current?.focus()
+                      }}
+                      className="rounded border border-[var(--editor-border)] px-2 py-0.5 text-[0.6875rem] text-[var(--sidebar-text)] hover:bg-[var(--editor-hover)]"
+                    >
+                      {t('ai.outlineEdit')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleSend('Skip the outline and write the full draft directly.')
+                      }
+                      className="rounded border border-[var(--editor-border)] px-2 py-0.5 text-[0.6875rem] text-[var(--sidebar-text)] hover:bg-[var(--editor-hover)]"
+                    >
+                      {t('ai.outlineDirect')}
+                    </button>
+                  </div>
+                </div>
+              )}
             {/* 每条 AI 回复的操作图标：图标常显，hover 显示文字说明 */}
             {m.role === 'assistant' && m.content.trim() !== '' && !streaming && (
               <div className="mt-1 flex items-center gap-0.5">
@@ -900,7 +1016,7 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
             </button>
           ) : (
             <button
-              onClick={handleSend}
+              onClick={() => handleSend()}
               disabled={!input.trim() && !activeSkill}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs text-white bg-[var(--editor-accent)] hover:opacity-90 disabled:opacity-40"
             >
@@ -919,12 +1035,16 @@ function TaskHeader({
   status,
   streaming,
   writtenChars,
+  batch,
+  routeReason,
   t,
 }: {
   contract?: TaskContract
   status?: ReplyStatus
   streaming: boolean
   writtenChars?: number
+  batch?: BatchState
+  routeReason?: string
   t: (key: string, values?: Record<string, string>) => string
 }) {
   if (!contract && !status && !streaming) return null
@@ -946,15 +1066,45 @@ function TaskHeader({
               ? t('ai.statusError')
               : ''
   const alarm = status === 'error' || status === 'timeout'
+  const finished = batch
+    ? batch.units.filter(
+        (unit) => unit.status === 'done' || unit.status === 'awaiting_review',
+      ).length
+    : 0
+  const currentUnit =
+    batch && batch.current >= 0 && batch.current < batch.units.length
+      ? batch.units[batch.current]
+      : undefined
+  const batchLine = batch
+    ? [
+        `${finished}/${batch.units.length}`,
+        statusLabel,
+        status === 'stopped' || status === 'error' ? '' : currentUnit?.title ?? '',
+        batch.currentChars > 0 && streaming
+          ? t('ai.generatedChars', { count: String(batch.currentChars) })
+          : '',
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : ''
   return (
     <div className="mb-1 flex max-w-[85%] flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[0.625rem] leading-relaxed text-[var(--sidebar-text)]">
       {parts.length > 0 && <span className="opacity-80">{parts.join(' · ')}</span>}
-      {statusLabel && (
-        <span className={alarm ? 'text-red-500' : 'opacity-70'}>{statusLabel}</span>
+      {batch ? (
+        <span className={alarm ? 'text-red-500' : 'opacity-70'}>{batchLine}</span>
+      ) : (
+        statusLabel && (
+          <span className={alarm ? 'text-red-500' : 'opacity-70'}>{statusLabel}</span>
+        )
       )}
       {(writtenChars ?? 0) > 0 && (
         <span className="opacity-70">
           {t('ai.writtenChars', { count: String(writtenChars) })}
+        </span>
+      )}
+      {routeReason && (
+        <span className="opacity-60">
+          {t('ai.routeReasonLabel')} {routeReason}
         </span>
       )}
     </div>

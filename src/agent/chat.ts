@@ -8,9 +8,18 @@
 
 import { runAgentLoop } from './loop.ts'
 import type { AgentTurn, LoopEvent, ReplyStatus, StepResult, ToolOutput, ToolSpec } from './types.ts'
-import { buildComposePrompt, buildPlanningPrompt, buildSystemPrompt, MODES, type AgentMode } from './prompt.ts'
+import { buildBatchUnitPrompt, buildComposePrompt, buildOutlinePrompt, buildPlanningPrompt, buildSystemPrompt, MODES, type AgentMode } from './prompt.ts'
 import { needsPlan } from './planning.ts'
-import { classifyTask, usesDirectChannel, type TaskContract } from './task.ts'
+import { capabilityProblem, classifyTask, isOutlineConfirmation, usesDirectChannel, type TaskContract } from './task.ts'
+import {
+  batchPlanItems,
+  cloneBatch,
+  detectBatch,
+  finishedUnits,
+  locateBatchUnit,
+  nextBatchIndex,
+  type BatchState,
+} from './batch.ts'
 import {
   buildRoutingPrompt,
   parseRouteArguments,
@@ -25,7 +34,7 @@ import { nextPlanItem, planUnfinished, type PlanItem } from './tools/plan.ts'
 import { IdStripper, stripBlockIds } from './writeSink.ts'
 import type { Finding } from './findings.ts'
 import { noThinkingFor } from '../lib/providerBody.ts'
-import type { Proposal } from './tools/edit.ts'
+import { proposeEdits, type Proposal } from './tools/edit.ts'
 import { pendingFrom, type PendingEdit } from './review/pending-edit.ts'
 import { fitHistory, promptUnits, roomOfWindow, windowFor } from './room.ts'
 import {
@@ -71,6 +80,8 @@ export interface ChatRequest {
   transport?: StepTransport
   /** 抓网页的实现。默认走 Tauri；测试里注入假的。 */
   fetcher?: PageFetcher
+  /** 继续/重试一个被停止或失败的批量任务（结构化批量专用）。 */
+  batchResume?: { state: BatchState; contract: TaskContract }
 }
 
 /** 一次模型步骤的传输：给定请求，把流翻译成一个 `StepResult`。
@@ -122,10 +133,12 @@ export type ChatEvent =
   | { type: 'contract'; contract: TaskContract }
   /** 生成内容的一段：任务约定是「直接写入」时，追加到文档。 */
   | { type: 'write'; text: string }
+  /** 批量执行状态：单元列表、当前单元、真实进度。 */
+  | { type: 'batch'; state: BatchState }
   /** 核查结论有变化：界面据此列出「已确认 / 有矛盾 / 无法证实」。 */
   | { type: 'findings'; findings: Finding[] }
-  /** 一次请求结束。 */
-  | { type: 'done'; turns: AgentTurn[]; reply: string; status?: ReplyStatus }
+  /** 一次请求结束。`outline` 表示这条回复是待确认的提纲（不写入文档）。 */
+  | { type: 'done'; turns: AgentTurn[]; reply: string; status?: ReplyStatus; outline?: boolean }
   /** 出错了。 */
   | { type: 'error'; message: string; status?: ReplyStatus }
 
@@ -205,6 +218,8 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
   let settled = false
   /** 当前这一步的流：取消时要把它也放掉，否则监听与计时器会留到超时。 */
   let inflight: AIStepHandle | null = null
+  /** 批量任务在取消/超时前把当前单元标成停止（在 settle 之前调用）。 */
+  let batchCancel: (() => void) | null = null
 
   /** 整体时限：清掉它的地方只有 settle。 */
   const deadline = setTimeout(() => {
@@ -212,6 +227,7 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
     cancelled = true
     inflight?.dispose()
     inflight = null
+    batchCancel?.()
     settle({ type: 'error', message: 'timeout after 20 minutes', status: 'timeout' })
   }, REQUEST_DEADLINE_MS)
 
@@ -231,6 +247,7 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
     cancelled = true
     inflight?.dispose()
     inflight = null
+    batchCancel?.()
     // **必须**报一次收尾：面板靠 done/error 清掉「停止」按钮。
     // 之前这里只置了标志，面板永远等不到收尾，按钮一直是「停止」。
     settle({ type: 'error', message: 'cancelled', status: 'stopped' })
@@ -342,16 +359,348 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
     )
   }
 
+  /** 长篇先给提纲：一次模型调用，提纲流进对话气泡，由用户决定按提纲写还是直接写。 */
+  const runOutline = () => {
+    const userTurn: AgentTurn = { kind: 'user', text: request.message }
+    const sent = [...fitted.history, userTurn]
+    const baseSystem = buildOutlinePrompt(request.document, request.uiLanguage, room.document)
+    const outlineSystem = extra ? `${baseSystem}\n\n${extra}` : baseSystem
+    const started = Date.now()
+    const requestChars = promptChars(outlineSystem, sent)
+    thinkingThisStep = 0
+    outputThisStep = 0
+    toolsThisStep = []
+    const step = oneStep(
+      request,
+      {
+        system: outlineSystem,
+        turns: sent,
+        canEdit: false,
+        tools: [],
+        serverTools: [],
+        textEvent: 'text',
+      },
+      emit,
+      () => cancelled,
+      (handle) => {
+        inflight = handle
+      },
+    )
+    void step.then(
+      (result) => {
+        if (cancelled) return
+        pushStep(trace, {
+          index: 1,
+          phase: 'step',
+          promptChars: requestChars,
+          thinkingChars: thinkingThisStep,
+          outputChars: outputThisStep,
+          outcome: result.kind === 'done' ? 'done' : 'toolCalls',
+          tools: [],
+          ms: Date.now() - started,
+          usage: result.usage,
+        })
+        if (result.kind !== 'done') {
+          settle({
+            type: 'error',
+            message: 'The model tried to call a tool while drafting an outline.',
+            status: 'error',
+          })
+          return
+        }
+        const reply = result.text
+        if (outputThisStep === 0 && reply !== '') emit({ type: 'text', text: reply })
+        const assistant: AgentTurn = { kind: 'assistant', text: reply }
+        settle({ type: 'done', turns: [userTurn, assistant], reply, status: 'done', outline: true })
+      },
+      (error: unknown) => {
+        if (cancelled) return
+        pushStep(trace, {
+          index: 1,
+          phase: 'step',
+          promptChars: requestChars,
+          thinkingChars: thinkingThisStep,
+          outputChars: outputThisStep,
+          outcome: 'error',
+          tools: [],
+          ms: Date.now() - started,
+        })
+        settle({
+          type: 'error',
+          message: error instanceof Error ? error.message : String(error),
+          status: 'error',
+        })
+      },
+    )
+  }
+
+  /** 结构化批量：程序按节生成单元，逐单元调用模型、提交、更新真实进度。 */
+  const runBatch = (initial: BatchState) => {
+    const userOrigin: AgentTurn = { kind: 'user', text: request.message }
+    let state: BatchState = {
+      ...cloneBatch(initial),
+      status: 'running',
+      current: -1,
+      currentChars: 0,
+      error: undefined,
+    }
+    // 继续/重试：把上次没完成的单元（stopped/failed/running）重置为 pending。
+    state.units = state.units.map((unit) =>
+      unit.status === 'pending' ||
+      unit.status === 'done' ||
+      unit.status === 'awaiting_review'
+        ? unit
+        : { ...unit, status: 'pending', note: undefined },
+    )
+    const announceBatch = () => emit({ type: 'batch', state: cloneBatch(state) })
+    const announcePlan = () => emit({ type: 'plan', steps: batchPlanItems(state) })
+
+    batchCancel = () => {
+      if (state.status !== 'running') return
+      const current = state.units[state.current]
+      if (current && current.status === 'running') {
+        state.units[state.current] = { ...current, status: 'stopped' }
+      }
+      state.status = 'stopped'
+      state.currentChars = 0
+      announceBatch()
+      announcePlan()
+    }
+
+    announceBatch()
+    announcePlan()
+
+    let index = nextBatchIndex(state)
+    if (index < 0) {
+      state.status = 'done'
+      state.current = -1
+      state.currentChars = 0
+      batchCancel = null
+      announceBatch()
+      announcePlan()
+      const marker: AgentTurn = {
+        kind: 'assistant',
+        text: `[Revised ${finishedUnits(state)} sections; changes are pending review in the document.]`,
+      }
+      settle({ type: 'done', turns: [userOrigin, marker], reply: '', status: 'done' })
+      return
+    }
+
+    const fail = (message: string) => {
+      const current = state.units[index]
+      if (current) {
+        state.units[index] = { ...current, status: 'failed', note: message }
+      }
+      state.status = 'failed'
+      state.error = message
+      state.current = index
+      state.currentChars = 0
+      batchCancel = null
+      announceBatch()
+      announcePlan()
+      settle({ type: 'error', message, status: 'error' })
+    }
+
+    void (async () => {
+      while (index >= 0 && index < state.units.length) {
+        if (cancelled) return
+        const unit = state.units[index]
+        state.units[index] = { ...unit, status: 'running' }
+        state.current = index
+        state.currentChars = 0
+        announceBatch()
+        announcePlan()
+
+        const section = locateBatchUnit(request.document, unit)
+        if (!section) {
+          fail(`Could not find section "${unit.title}" in the document.`)
+          return
+        }
+        const { system, user } = buildBatchUnitPrompt({
+          op: state.op,
+          instruction: state.instruction,
+          title: section.title,
+          markdown: section.markdown,
+          uiLanguage: request.uiLanguage,
+        })
+        const unitTurn: AgentTurn = { kind: 'user', text: user }
+        const started = Date.now()
+        const requestChars = promptChars(system, [unitTurn])
+        let chars = 0
+        let result: StepResult
+        try {
+          result = await oneStep(
+            request,
+            {
+              system,
+              turns: [unitTurn],
+              canEdit: false,
+              tools: [],
+              suppressText: true,
+              suppressThinking: true,
+              onChunk: (chunk) => {
+                if (cancelled) return
+                chars += chunk.length
+                state.currentChars = chars
+                // 长文本生成时让界面看到字数在涨；不必每个字符都触发计划更新。
+                announceBatch()
+              },
+            },
+            emit,
+            () => cancelled,
+            (handle) => {
+              inflight = handle
+            },
+          )
+        } catch (error) {
+          if (cancelled) return
+          pushStep(trace, {
+            index: index + 1,
+            phase: 'step',
+            promptChars: requestChars,
+            thinkingChars: 0,
+            outputChars: chars,
+            outcome: 'error',
+            tools: [],
+            ms: Date.now() - started,
+          })
+          fail(error instanceof Error ? error.message : String(error))
+          return
+        }
+        if (cancelled) return
+        pushStep(trace, {
+          index: index + 1,
+          phase: 'step',
+          promptChars: requestChars,
+          thinkingChars: 0,
+          outputChars: chars,
+          outcome: result.kind === 'done' ? 'done' : 'toolCalls',
+          tools: [],
+          ms: Date.now() - started,
+          usage: result.usage,
+        })
+        if (result.kind !== 'done') {
+          fail('The model did not return the revised section.')
+          return
+        }
+        const revised = stripBlockIds(result.text).trim()
+        if (revised === '') {
+          fail('The model returned an empty section.')
+          return
+        }
+        if (revised === section.markdown.trim()) {
+          state.units[index] = {
+            ...state.units[index],
+            status: 'done',
+            note: 'No changes needed.',
+          }
+          index = nextBatchIndex(state)
+          announceBatch()
+          announcePlan()
+          continue
+        }
+        const firstBlock = request.document.blocks[section.from].id
+        const lastBlock = request.document.blocks[section.to].id
+        const args = {
+          edits: [
+            {
+              action: 'replace',
+              block: firstBlock,
+              ...(section.to > section.from ? { last_block: lastBlock } : {}),
+              text: revised,
+              reason: state.instruction.slice(0, 160),
+            },
+          ],
+        }
+        const batch = proposeEdits(
+          request.document,
+          JSON.stringify(args),
+          env.ledger,
+          `${state.id}:${unit.id}`,
+        )
+        if ('error' in batch) {
+          fail(batch.error)
+          return
+        }
+        const pending = batch.proposals.flatMap((proposal) =>
+          pendingFromProposals([proposal], request.document.text),
+        )
+        if (pending.length === 0) {
+          fail(`Could not locate section "${unit.title}" in the document.`)
+          return
+        }
+        state.units[index] = { ...state.units[index], status: 'awaiting_review' }
+        for (const edit of pending) emit({ type: 'proposal', edit })
+        index = nextBatchIndex(state)
+        state.current = index
+        state.currentChars = 0
+        announceBatch()
+        announcePlan()
+      }
+      if (cancelled) return
+      state.status = 'done'
+      state.current = -1
+      state.currentChars = 0
+      batchCancel = null
+      announceBatch()
+      announcePlan()
+      const marker: AgentTurn = {
+        kind: 'assistant',
+        text: `[Revised ${finishedUnits(state)} sections; changes are pending review in the document.]`,
+      }
+      settle({ type: 'done', turns: [userOrigin, marker], reply: '', status: 'done' })
+    })()
+  }
+
   // 先定任务约定：输出在哪、何时生效。执行通道据此分流。
-  const contract = classifyTask({
-    message: request.message,
-    mode: request.mode,
-    document: request.document,
-  })
+  let contract: TaskContract = request.batchResume
+    ? request.batchResume.contract
+    : classifyTask({
+        message: request.message,
+        mode: request.mode,
+        document: request.document,
+      })
+  // 提纲确认：用户点了「按提纲写 / 直接写」，按单步直写执行，不再重复出提纲。
+  if (
+    !request.batchResume &&
+    contract.kind === 'compose' &&
+    contract.outlineFirst &&
+    isOutlineConfirmation(request.message)
+  ) {
+    contract = { ...contract, scale: 'single', outlineFirst: false, reason: 'outline confirmed' }
+  }
   emit({ type: 'contract', contract })
 
   // 历史超预算时丢掉最早的几条：模型看不到那部分了，告诉界面一声。
   if (fitted.dropped > 0) emit({ type: 'forgot', dropped: fitted.dropped })
+
+  // 继续/重试一个批量任务：沿用原单元列表，从第一个未完成的单元开始。
+  if (request.batchResume) {
+    runBatch(request.batchResume.state)
+    return { cancel: cancelAll, dispose: cancelAll }
+  }
+
+  // 能力边界：一次运行做不完的超长请求，在调用模型之前就说明并给选项。
+  if (request.mode === 'edit' && contract.kind === 'compose') {
+    const problem = capabilityProblem(request.message)
+    if (problem) {
+      settle({ type: 'error', message: problem, status: 'error' })
+      return { cancel: cancelAll, dispose: cancelAll }
+    }
+  }
+
+  // 结构化批量：按章节/段落逐单元处理，单元级提交与真实进度。
+  const batch = detectBatch(contract, request.message, request.document)
+  if (batch) {
+    runBatch(batch)
+    return { cancel: cancelAll, dispose: cancelAll }
+  }
+
+  // 长篇先给提纲：提纲进对话，由用户选择按提纲写 / 修改提纲 / 直接写。
+  if (contract.kind === 'compose' && contract.outlineFirst) {
+    runOutline()
+    return { cancel: cancelAll, dispose: cancelAll }
+  }
 
   // 单步直出：简单问答（流式进气泡）与短文案创作（流式写入文档）。
   // 不经过路由/计划，一个模型调用完成，所以不会出现「计划几轮、正文藏着」。
@@ -619,6 +968,10 @@ interface OneStepOptions {
   extraBody?: Record<string, unknown>
   /** 这一步的正文片段发成哪种事件：轨迹（默认）/ 对话气泡 / 直接写入文档。 */
   textEvent?: 'stepText' | 'text' | 'write'
+  /** 不把思考内容发给界面（批量单元用）。 */
+  suppressThinking?: boolean
+  /** 每一步正文片段都先回调（批量执行用来统计字数），不影响事件发送。 */
+  onChunk?: (chunk: string) => void
 }
 
 /** 一步：一次模型请求，把流翻译成 `StepResult` 交给循环。 */
@@ -663,14 +1016,16 @@ function oneStep(
     const lengths = new Map<number, number>()
     const handle = transport(payload, {
       onChunk: (chunk) => {
-        if (isCancelled() || options.suppressText) return
+        if (isCancelled()) return
+        options.onChunk?.(chunk)
+        if (options.suppressText) return
         const kind = options.textEvent ?? 'stepText'
         if (kind === 'text') onEvent({ type: 'text', text: chunk })
         else if (kind === 'write') onEvent({ type: 'write', text: chunk })
         else onEvent({ type: 'stepText', text: chunk })
       },
       onThinking: (chunk) => {
-        if (isCancelled()) return
+        if (isCancelled() || options.suppressThinking) return
         onEvent({ type: 'thinking', text: chunk })
       },
       onToolStart: (index, name) => {
