@@ -80,9 +80,20 @@ function PlanBox({
                 <Circle size={11} className="mt-0.5 shrink-0 opacity-40" />
               )}
               <span className="min-w-0">
-                <span className={item.status === 'done' ? 'line-through opacity-60' : ''}>
+                <span
+                  className={
+                    item.status === 'done' && !item.awaitingReview
+                      ? 'line-through opacity-60'
+                      : ''
+                  }
+                >
                   {item.title}
                 </span>
+                {item.awaitingReview && (
+                  <span className="ml-1.5 rounded bg-[var(--editor-accent)]/10 px-1 py-0.5 text-[0.5625rem] text-[var(--editor-accent)]">
+                    {t('ai.planAwaitingReview')}
+                  </span>
+                )}
                 {(item.scope || item.doneWhen) && (
                   <span className="block text-[0.625rem] leading-snug opacity-55">
                     {item.scope && <span className="mr-1.5">{item.scope}</span>}

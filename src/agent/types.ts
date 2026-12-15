@@ -49,6 +49,9 @@ export interface ToolOutput {
   refused?: boolean
 }
 
+/** 一条回复的最终状态：完成、被用户停止、出错、超时、上下文到顶提前收尾。 */
+export type ReplyStatus = 'done' | 'stopped' | 'error' | 'timeout' | 'limited'
+
 /** What a single model step produced: done (with optional text), or tool
  *  calls. Calls may end with an assistant turn carrying the prose written
  *  with them, which becomes the reply when every call is settled. */

@@ -7,9 +7,10 @@
  */
 
 import { runAgentLoop } from './loop.ts'
-import type { AgentTurn, LoopEvent, StepResult, ToolOutput, ToolSpec } from './types.ts'
-import { buildPlanningPrompt, buildSystemPrompt, MODES, type AgentMode } from './prompt.ts'
+import type { AgentTurn, LoopEvent, ReplyStatus, StepResult, ToolOutput, ToolSpec } from './types.ts'
+import { buildComposePrompt, buildPlanningPrompt, buildSystemPrompt, MODES, type AgentMode } from './prompt.ts'
 import { needsPlan } from './planning.ts'
+import { classifyTask, usesDirectChannel, type TaskContract } from './task.ts'
 import {
   buildRoutingPrompt,
   parseRouteArguments,
@@ -20,7 +21,7 @@ import {
 import type { DocContext } from './tools/context.ts'
 import { executeTool, howToRun, newToolEnv, toolSpecs } from './tools/index.ts'
 import type { FetchedPage, PageFetcher } from './tools/fetch.ts'
-import { planUnfinished, type PlanItem } from './tools/plan.ts'
+import { nextPlanItem, planUnfinished, type PlanItem } from './tools/plan.ts'
 import type { Finding } from './findings.ts'
 import { noThinkingFor } from '../lib/providerBody.ts'
 import type { Proposal } from './tools/edit.ts'
@@ -116,12 +117,16 @@ export type ChatEvent =
   | { type: 'forgot'; dropped: number }
   /** 这次请求的测量结果：步数、思考字数、重复读取、被拒次数。 */
   | { type: 'trace'; metrics: TraceMetrics }
+  /** 任务约定：做什么、落在哪、何时生效。 */
+  | { type: 'contract'; contract: TaskContract }
+  /** 生成内容的一段：任务约定是「直接写入」时，追加到文档。 */
+  | { type: 'write'; text: string }
   /** 核查结论有变化：界面据此列出「已确认 / 有矛盾 / 无法证实」。 */
   | { type: 'findings'; findings: Finding[] }
   /** 一次请求结束。 */
-  | { type: 'done'; turns: AgentTurn[]; reply: string }
+  | { type: 'done'; turns: AgentTurn[]; reply: string; status?: ReplyStatus }
   /** 出错了。 */
-  | { type: 'error'; message: string }
+  | { type: 'error'; message: string; status?: ReplyStatus }
 
 /** 一次请求的句柄。 */
 export interface ChatHandle {
@@ -189,7 +194,9 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
   /** 所有事件都从这里走：测量顺手记下流过去的思考与正文。 */
   const emit = (event: ChatEvent) => {
     if (event.type === 'thinking') thinkingThisStep += event.text.length
-    else if (event.type === 'stepText') outputThisStep += event.text.length
+    else if (event.type === 'stepText' || event.type === 'text' || event.type === 'write') {
+      outputThisStep += event.text.length
+    }
     onEvent(event)
   }
   let cancelled = false
@@ -204,7 +211,7 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
     cancelled = true
     inflight?.dispose()
     inflight = null
-    settle({ type: 'error', message: 'timeout after 20 minutes' })
+    settle({ type: 'error', message: 'timeout after 20 minutes', status: 'timeout' })
   }, REQUEST_DEADLINE_MS)
 
   /** 报一次收尾，且只报一次。 */
@@ -225,11 +232,115 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
     inflight = null
     // **必须**报一次收尾：面板靠 done/error 清掉「停止」按钮。
     // 之前这里只置了标志，面板永远等不到收尾，按钮一直是「停止」。
-    settle({ type: 'error', message: 'cancelled' })
+    settle({ type: 'error', message: 'cancelled', status: 'stopped' })
   }
+
+  /** 单步直出：一次模型调用，流式到它该去的位置（气泡或文档）。 */
+  const runDirect = (task: TaskContract) => {
+    const userTurn: AgentTurn = { kind: 'user', text: request.message }
+    const sent = [...fitted.history, userTurn]
+    const direct = task.style === 'direct'
+    const baseSystem = direct
+      ? buildComposePrompt(request.document, request.uiLanguage, room.document)
+      : buildSystemPrompt('ask', request.document, request.uiLanguage, room.document, webSearch)
+    const directSystem = extra ? `${baseSystem}\n\n${extra}` : baseSystem
+    const started = Date.now()
+    const requestChars = promptChars(directSystem, sent)
+    thinkingThisStep = 0
+    outputThisStep = 0
+    toolsThisStep = []
+    const directStep = oneStep(
+      request,
+      {
+        system: directSystem,
+        turns: sent,
+        canEdit: false,
+        tools: [],
+        serverTools: direct ? [] : request.serverTools,
+        extraBody: direct ? undefined : request.extraBody,
+        textEvent: direct ? 'write' : 'text',
+      },
+      emit,
+      () => cancelled,
+      (handle) => {
+        inflight = handle
+      },
+    )
+    void directStep.then(
+      (result) => {
+        if (cancelled) return
+        pushStep(trace, {
+          index: 1,
+          phase: 'step',
+          promptChars: requestChars,
+          thinkingChars: thinkingThisStep,
+          outputChars: outputThisStep,
+          outcome: result.kind === 'done' ? 'done' : 'toolCalls',
+          tools: [],
+          ms: Date.now() - started,
+          usage: result.usage,
+        })
+        if (result.kind !== 'done') {
+          settle({
+            type: 'error',
+            message: 'The model tried to call a tool in a direct request.',
+            status: 'error',
+          })
+          return
+        }
+        const reply = result.text
+        if (direct) {
+          // 流式阶段没有 chunk（非流式供应商/测试）时补发一次，保证文档能收到。
+          if (outputThisStep === 0 && reply !== '') emit({ type: 'write', text: reply })
+          const marker: AgentTurn = {
+            kind: 'assistant',
+            text: `[Wrote the requested text into the document (${reply.length} characters).]`,
+          }
+          settle({ type: 'done', turns: [userTurn, marker], reply: '', status: 'done' })
+        } else {
+          if (outputThisStep === 0 && reply !== '') emit({ type: 'text', text: reply })
+          const assistant: AgentTurn = { kind: 'assistant', text: reply }
+          settle({ type: 'done', turns: [userTurn, assistant], reply, status: 'done' })
+        }
+      },
+      (error: unknown) => {
+        if (cancelled) return
+        pushStep(trace, {
+          index: 1,
+          phase: 'step',
+          promptChars: requestChars,
+          thinkingChars: thinkingThisStep,
+          outputChars: outputThisStep,
+          outcome: 'error',
+          tools: [],
+          ms: Date.now() - started,
+        })
+        settle({
+          type: 'error',
+          message: error instanceof Error ? error.message : String(error),
+          status: 'error',
+        })
+      },
+    )
+  }
+
+  // 先定任务约定：输出在哪、何时生效。执行通道据此分流。
+  const contract = classifyTask({
+    message: request.message,
+    mode: request.mode,
+    document: request.document,
+  })
+  emit({ type: 'contract', contract })
 
   // 历史超预算时丢掉最早的几条：模型看不到那部分了，告诉界面一声。
   if (fitted.dropped > 0) emit({ type: 'forgot', dropped: fitted.dropped })
+
+  // 单步直出：简单问答（流式进气泡）与短文案创作（流式写入文档）。
+  // 不经过路由/计划，一个模型调用完成，所以不会出现「计划几轮、正文藏着」。
+  if (usesDirectChannel(contract)) {
+    runDirect(contract)
+    return { cancel: cancelAll, dispose: cancelAll }
+  }
 
   // 计划可能有多步：每个步骤一次 update_plan + 读/改的往返，12 步不够
   // 走完 5-6 项。整体时限 20 分钟，防止真的跑飞。
@@ -410,6 +521,14 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
         text: output.text,
         refused: output.refused === true,
       })
+      // 这一步提了修订：当前计划项标为「待确认」（用户接受/拒绝前不算应用）。
+      if (env.proposals.length > before) {
+        const current = nextPlanItem(env.plan)
+        if (current && !current.awaitingReview) {
+          current.awaitingReview = true
+          env.plan.revision += 1
+        }
+      }
       // 计划变了：把最新的完整列表交给界面。
       if (env.plan.revision !== planBefore) {
         emit({ type: 'plan', steps: env.plan.items.map((item) => ({ ...item })) })
@@ -450,11 +569,16 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
         type: 'done',
         turns,
         reply: reply?.kind === 'assistant' ? reply.text : '',
+        status: trace.forced ? 'limited' : 'done',
       })
     })
     .catch((error: unknown) => {
       if (cancelled) return
-      settle({ type: 'error', message: error instanceof Error ? error.message : String(error) })
+      settle({
+        type: 'error',
+        message: error instanceof Error ? error.message : String(error),
+        status: 'error',
+      })
     })
 
   return { cancel: cancelAll, dispose: cancelAll }
@@ -475,6 +599,8 @@ interface OneStepOptions {
   tools?: ToolSpec[]
   serverTools?: unknown[]
   extraBody?: Record<string, unknown>
+  /** 这一步的正文片段发成哪种事件：轨迹（默认）/ 对话气泡 / 直接写入文档。 */
+  textEvent?: 'stepText' | 'text' | 'write'
 }
 
 /** 一步：一次模型请求，把流翻译成 `StepResult` 交给循环。 */
@@ -520,7 +646,10 @@ function oneStep(
     const handle = transport(payload, {
       onChunk: (chunk) => {
         if (isCancelled() || options.suppressText) return
-        onEvent({ type: 'stepText', text: chunk })
+        const kind = options.textEvent ?? 'stepText'
+        if (kind === 'text') onEvent({ type: 'text', text: chunk })
+        else if (kind === 'write') onEvent({ type: 'write', text: chunk })
+        else onEvent({ type: 'stepText', text: chunk })
       },
       onThinking: (chunk) => {
         if (isCancelled()) return

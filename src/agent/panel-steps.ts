@@ -68,6 +68,13 @@ export function applyTo(message: ChatMessage, event: ChatEvent): ChatMessage {
       // 中间输出归到那一步里，不并进最终回复；最终回复由 done 一次性替换。
       return { ...message, steps: withCurrentStep(steps, (step) => ({ ...step, output: step.output + event.text })) }
 
+    case 'write':
+      // 直接写入文档的片段：只计字数，正文在文档里。
+      return { ...message, writtenChars: (message.writtenChars ?? 0) + event.text.length }
+
+    case 'contract':
+      return { ...message, contract: event.contract }
+
     case 'step':
       // 第一步由 thinking / 工具自动开；从第二步起新开一步。
       if (event.index <= steps.length) return message

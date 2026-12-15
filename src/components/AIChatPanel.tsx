@@ -21,6 +21,9 @@ import {
 } from '../agent/panel-helpers.ts'
 import { applyChatEvent } from '../agent/panel-steps.ts'
 import { historyFromMessages } from '../agent/panel-history.ts'
+import { writeTargetOf, type AgentWriteHandle } from '../agent/writeSink.ts'
+import type { TaskContract } from '../agent/task.ts'
+import type { ReplyStatus } from '../agent/types.ts'
 import AgentTrace from './AgentTrace'
 
 
@@ -40,9 +43,13 @@ interface AIChatPanelProps {
   canPropose?: () => boolean
   /** 把待决定的提议画到文档里。 */
   onPropose?: (edits: import('../agent/review/pending-edit.ts').PendingEdit[]) => void
+  /** 生成类任务直接写入文档：返回流式写入句柄（预览等无编辑器时为 null）。 */
+  beginAgentWrite?: (
+    target: import('../agent/writeSink.ts').WriteTarget,
+  ) => AgentWriteHandle | null
 }
 
-export default function AIChatPanel({ open, onClose, docContent, docName, onInsert, onNewDoc, onManageSkills, getDocument, canPropose, onPropose }: AIChatPanelProps) {
+export default function AIChatPanel({ open, onClose, docContent, docName, onInsert, onNewDoc, onManageSkills, getDocument, canPropose, onPropose, beginAgentWrite }: AIChatPanelProps) {
   const { t } = useI18n()
   const { aiProvider, aiModel, aiBaseUrl, aiApiFormat, aiSystemPrompt, aiDocLimit, aiContextTurns, aiChatWidth, aiPendingAction, aiAgentMode, aiWebSearch, updateSettings } = useSettingsStore()
   const provider = providerById(aiProvider)
@@ -75,6 +82,14 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
       : undefined
   /** 当前这条流：取消与卸载时用它释放监听。 */
   const streamHandleRef = useRef<{ cancel: () => void; dispose: () => void } | null>(null)
+  /** 正在直接写入文档的句柄（生成类任务）。 */
+  const writerRef = useRef<AgentWriteHandle | null>(null)
+  /** 当前事件流里的任务约定（contract 事件在 write 之前到达）。 */
+  const contractRef = useRef<TaskContract | null>(null)
+  const finishWriter = () => {
+    writerRef.current?.finish()
+    writerRef.current = null
+  }
 
   // 拖拽调节宽度
   const [isDragging, setIsDragging] = useState(false)
@@ -356,6 +371,8 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
     setMessages([])
     setCopiedIndex(null)
     setFromSelection(false)
+    finishWriter()
+    contractRef.current = null
   }
 
   // ── Skill 输入框交互 ──────────────────────────────────────────
@@ -493,6 +510,8 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
     const userMsg: ChatMessage = { role: 'user', content: userContent }
     setMessages((prev) => [...prev, userMsg, { role: 'assistant', content: '', steps: [] }])
     setStreamingId(requestId)
+    finishWriter()
+    contractRef.current = null
 
     // 每次请求只留一个流：上一轮如果还在（用户连点），先放掉它的监听。
     streamHandleRef.current?.dispose()
@@ -576,22 +595,28 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
         // 所有流式事件都落到「最后一条助手消息的执行轨迹」上。
         setMessages((prev) => applyChatEvent(prev, event))
         switch (event.type) {
+          case 'contract':
+            contractRef.current = event.contract
+            break
+          case 'write':
+            if (!writerRef.current && beginAgentWrite) {
+              writerRef.current = beginAgentWrite(
+                writeTargetOf(contractRef.current?.target ?? 'cursor'),
+              )
+            }
+            writerRef.current?.append(event.text)
+            break
           case 'proposal':
             onPropose?.([event.edit])
             break
           case 'done': {
-            const lastAssistant = [...event.turns]
-              .reverse()
-              .find((turn) => turn.kind === 'assistant')
-            finishReply(
-              finish,
-              lastAssistant?.kind === 'assistant' ? lastAssistant.text : event.reply,
-              event.turns,
-            )
+            finishWriter()
+            finishReply(finish, event.reply, event.turns, event.status)
             break
           }
           case 'error':
-            finishError(finish, setMessages, event.message, t)
+            finishWriter()
+            finishError(finish, setMessages, event.message, t, event.status)
             break
         }
       },
@@ -655,14 +680,27 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
             <p className="text-xs">{t('ai.empty')}</p>
           </div>
         )}
-        {messages.map((m, i) => (
+        {messages.map((m, i) => {
+          const streaming = !!streamingId && i === messages.length - 1
+          return (
           <div key={i} className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'}`}>
+            {/* 任务约定与状态：做什么、落在哪、结果如何。 */}
+            {m.role === 'assistant' && (m.contract || m.status || m.errorMessage) && (
+              <TaskHeader
+                contract={m.contract}
+                status={m.status}
+                streaming={streaming}
+                writtenChars={m.writtenChars}
+                t={t}
+              />
+            )}
             {/* 执行轨迹：每一步的思考可折叠，跑完只留结果概要。 */}
             {m.role === 'assistant' && (m.steps?.length ?? 0) > 0 && (
               <AgentTrace
                 steps={m.steps ?? []}
-                streaming={!!streamingId && i === messages.length - 1}
+                streaming={streaming}
                 metrics={m.trace}
+                status={m.status}
                 t={t}
               />
             )}
@@ -672,22 +710,21 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
                 {m.content}
               </div>
             )}
-            {m.role === 'assistant' && (m.content || m.error) && (
-              <div
-                className={`max-w-[85%] px-3 py-2 rounded-lg text-[0.8125rem] leading-relaxed whitespace-pre-wrap break-words ${
-                  m.error
-                    ? 'bg-red-500/10 text-red-500 border border-red-500/30 rounded-bl-sm'
-                    : 'bg-[var(--editor-surface)] border border-[var(--editor-border)] rounded-bl-sm'
-                }`}
-              >
+            {m.role === 'assistant' && m.content && (
+              <div className="max-w-[85%] px-3 py-2 rounded-lg text-[0.8125rem] leading-relaxed whitespace-pre-wrap break-words bg-[var(--editor-surface)] border border-[var(--editor-border)] rounded-bl-sm">
                 {m.content}
-                {m.content && streamingId && i === messages.length - 1 && (
+                {streaming && (
                   <span className="inline-block w-2 h-4 ml-0.5 align-middle animate-pulse bg-[var(--editor-accent)]" />
                 )}
               </div>
             )}
+            {m.role === 'assistant' && m.errorMessage && (
+              <div className="mt-1 max-w-[85%] px-3 py-2 rounded-lg text-[0.75rem] leading-relaxed whitespace-pre-wrap break-words bg-red-500/10 text-red-500 border border-red-500/30 rounded-bl-sm">
+                {m.errorMessage}
+              </div>
+            )}
             {/* 每条 AI 回复的操作图标：图标常显，hover 显示文字说明 */}
-            {m.role === 'assistant' && m.content && !m.error && (
+            {m.role === 'assistant' && m.content.trim() !== '' && !streaming && (
               <div className="mt-1 flex items-center gap-0.5">
                 <button
                   onClick={() => handleCopy(m.content)}
@@ -716,7 +753,8 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
               </div>
             )}
           </div>
-        ))}
+          )
+        })}
       </div>
 
       {/* 计划悬浮在输入框上方：默认展开，可收折。 */}
@@ -873,4 +911,75 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
       </div>
     </div>
   )
+}
+
+/** 助手消息顶部的任务约定与状态行：做什么、落在哪、现在怎样。 */
+function TaskHeader({
+  contract,
+  status,
+  streaming,
+  writtenChars,
+  t,
+}: {
+  contract?: TaskContract
+  status?: ReplyStatus
+  streaming: boolean
+  writtenChars?: number
+  t: (key: string, values?: Record<string, string>) => string
+}) {
+  if (!contract && !status && !streaming) return null
+  const parts: string[] = []
+  if (contract) {
+    parts.push(t(kindKey(contract.kind)), t(styleKey(contract)), t(targetKey(contract.target)))
+  }
+  const statusLabel = streaming
+    ? t('ai.statusRunning')
+    : status === 'done'
+      ? t('ai.traceDone')
+      : status === 'stopped'
+        ? t('ai.statusStopped')
+        : status === 'timeout'
+          ? t('ai.statusTimeout')
+          : status === 'limited'
+            ? t('ai.traceForced')
+            : status === 'error'
+              ? t('ai.statusError')
+              : ''
+  const alarm = status === 'error' || status === 'timeout'
+  return (
+    <div className="mb-1 flex max-w-[85%] flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[0.625rem] leading-relaxed text-[var(--sidebar-text)]">
+      {parts.length > 0 && <span className="opacity-80">{parts.join(' · ')}</span>}
+      {statusLabel && (
+        <span className={alarm ? 'text-red-500' : 'opacity-70'}>{statusLabel}</span>
+      )}
+      {(writtenChars ?? 0) > 0 && (
+        <span className="opacity-70">
+          {t('ai.writtenChars', { count: String(writtenChars) })}
+        </span>
+      )}
+    </div>
+  )
+}
+
+function kindKey(kind: TaskContract['kind']): string {
+  if (kind === 'compose') return 'ai.taskKindCompose'
+  if (kind === 'revise') return 'ai.taskKindRevise'
+  if (kind === 'research') return 'ai.taskKindResearch'
+  if (kind === 'structure') return 'ai.taskKindStructure'
+  return 'ai.taskKindAnswer'
+}
+
+function styleKey(contract: TaskContract): string {
+  if (contract.outlineFirst) return 'ai.taskStyleOutline'
+  if (contract.style === 'direct') return 'ai.taskStyleDirect'
+  if (contract.style === 'review') return 'ai.taskStyleReview'
+  return 'ai.taskStyleReply'
+}
+
+function targetKey(target: TaskContract['target']): string {
+  if (target === 'end') return 'ai.taskTargetEnd'
+  if (target === 'cursor') return 'ai.taskTargetCursor'
+  if (target === 'document') return 'ai.taskTargetDocument'
+  if (target === 'selection') return 'ai.taskTargetSelection'
+  return 'ai.taskTargetChat'
 }

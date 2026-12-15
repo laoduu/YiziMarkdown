@@ -1395,6 +1395,62 @@ edit 1 uses r3y1; edit 2 uses 7e94.2 etc. Not duplicates.
 - 新增测试：`finishError` 保留轨迹与 trace；`forcedDelivery` 进入指标。
 - `npm test` 1199 条全过；`tsc --noEmit` 通过。
 
+### AI 助手重构阶段 A：任务约定、直出与流式可见（2026-12-16）
+
+**问题**
+- 文档面板里的所有模型正文都通过 `stepText` 写进 `steps[].output`，而气泡只在
+  `m.content` 非空时渲染；`content` 直到 `done` 才写入，轨迹里又被
+  `max-h-12 overflow-hidden` 截成 3 行。长任务执行过程中看不到生成了什么。
+- 停止时 `finishError` 把 `content` 清空；用户停止后已经生成的内容消失，轨迹
+  仍显示「完成」。
+- 空白文档写短文案也要经过路由/计划/`propose_edit` 待确认；简单问答也走多步
+  agent；请求没有「做什么、落在哪、何时生效」的约定。
+- 出错时整条消息被红字替换，轨迹、计划、用量丢失；成功/停止/出错/超时状态
+  无法区分。
+
+**实现**
+- 新增 `src/agent/task.ts`：保守规则判定任务约定（kind / style / target /
+  scale / outlineFirst），模式只读不写文档；带链接/核查措辞走工具通道；
+  长篇标记 `outlineFirst`；`usesDirectChannel()` 只放行单步 reply 与短 compose。
+- `chat.ts`：
+  - 新增 `contract` / `write` 事件；`done` / `error` 携带 `status`；
+  - `runDirect()` 单步直出：问答用 ask 提示词 + `tools: []`，片段发 `text`
+    事件流式进气泡；短文案用 `buildComposePrompt()`，片段发 `write` 事件流式
+    进入文档；非流式供应商没有 chunk 时在 `done` 前补发一次；
+  - 直写完成后气泡正文为空（不重复展示），历史里记一条写入标记；
+  - 取消/超时/出错/上下文到顶分别标记 `stopped` / `timeout` / `error` /
+    `limited`；取消与报错不再清空已生成内容。
+- `src/agent/prompt.ts`：新增 `buildComposePrompt()`（只输出文档 Markdown、
+  禁止解释与块 ID、按文档语言）。
+- `src/agent/writeSink.ts` + `Editor.tsx`：`beginAgentWrite(target)` 在光标/文末
+  流式追加，文末追加补空行；首次写入与 `finish()` 用 `isolateHistory` 隔离，
+  整次写入一次 Ctrl+Z 退回；停止/出错也 `finish()` 保留已写部分。
+- `App.tsx` / `AIChatPanel.tsx`：
+  - 接入 `beginAgentWrite`；`contract` 事件更新任务约定；`write` 事件转发到
+    文档写入句柄；`done` / `error` 前 `finishWriter()`；
+  - 每条助手消息顶部新增 `TaskHeader`：任务类型 · 写入方式 · 目标 + 真实状态
+    （进行中/完成/已停止/出错/超时/上下文到顶）+ 已写入字数；
+  - 正文与错误分开：`finishError` 不再覆盖 `content`，错误放 `errorMessage`
+    单独显示；停止时若正文为空则把最后一步的 `output` 提升到气泡；
+  - 流式时内容实时进入气泡可见；轨迹文本去掉 `overflow-hidden`，可滚动看全；
+  - `AgentTrace` 接收 `status`，停止/出错/超时不再显示「完成」。
+- 计划项增加 `awaitingReview`：提出修订时当前计划项标为「待确认」，后续
+  `update_plan` 按 title+scope 保留该标记；`PlanDock` 显示「待确认」徽标。
+- 16 个语言文件新增 20 个 `ai.*` 键。
+
+**验证**
+- 新增 `tests/agentTask.test.ts`（12 条）：短文案直写、改写走修订、问答直出、
+  只读不写、链接/核查走工具、长篇标记、续写落点、长篇判定、问候不写文档、
+  多步问答、文末分隔与写目标映射。
+- 新增 `tests/agentDirect.test.ts`（6 条）：问答 `text` 流式、停止保留正文且
+  stopped、空白文档 `write` 流式且气泡不重复、非流式补发 write、直写中途停止
+  保留已写、改写提议把计划项标待确认。
+- 更新/新增 `tests/agentChat.test.ts`（错误文案进 `errorMessage`、停止/出错
+  保留正文、步骤正文提升、出错保留轨迹与用量）；`tests/agentRunChat.test.ts`
+  调整只读用例为多步请求；`tests/agentRoute.test.ts` 配合「这一段写短」仍判改写。
+- `npm test` **1219 条全过**；`npx tsc --noEmit` 通过；`npm run build` 通过
+  （版本、Tauri 参数、i18n 1090 键、主题、docs、docs-site、首屏体积）。
+
 ### AI 助手产品模型与执行/反馈/落盘重构计划（2026-12-16）
 
 **问题**

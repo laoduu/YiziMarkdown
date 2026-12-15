@@ -5,6 +5,11 @@
  * 其他入口共用。放在组件里就只能靠读代码确认了。
  */
 
+import type { TaskContract } from './task.ts'
+import type { ReplyStatus } from './types.ts'
+
+export type { ReplyStatus }
+
 /** 一条聊天消息。 */
 export interface ChatMessage {
   role: 'user' | 'assistant'
@@ -20,6 +25,14 @@ export interface ChatMessage {
   /** agent 这一轮真实发过的对话（含工具调用与结果）：下一轮接着用，
    *  否则用户只发一个「？」，模型会把整件事重做一遍。 */
   turns?: import('./types.ts').AgentTurn[]
+  /** 任务约定：做什么、落在哪、何时生效。 */
+  contract?: TaskContract
+  /** 直接写入文档的字数（生成类任务）。 */
+  writtenChars?: number
+  /** 最终状态；流式中为空。 */
+  status?: ReplyStatus
+  /** 错误说明（与正文分开显示：出错时已生成的内容仍保留在 content 里）。 */
+  errorMessage?: string
   error?: boolean
 }
 
@@ -53,6 +66,7 @@ export function finishReply(
   finish: Finish,
   fullText: string,
   turns?: import('./types.ts').AgentTurn[],
+  status: ReplyStatus = 'done',
 ): void {
   finish((previous) => {
     const last = previous[previous.length - 1]
@@ -61,20 +75,23 @@ export function finishReply(
     next[next.length - 1] = {
       ...last,
       content: fullText,
+      status,
       ...(turns && turns.length > 0 ? { turns } : {}),
     }
     return next
   })
 }
 
-/** 出错了，或者被用户停下。
+/** 出错、超时或用户停止。
  *
- *  `cancelled` 不算错误：把内容留空、不标红，用户可以接着问。 */
+ *  不替换 `content`：已经流出来的正文要留下（停止后能复制、能插入）；
+ *  错误文案单独放 `errorMessage`。取消不算错误，不标红，状态为 stopped。 */
 export function finishError(
   finish: Finish,
   setMessages: SetMessages,
   message: string,
   t: (key: string, values?: Record<string, string>) => string,
+  status?: ReplyStatus,
 ): void {
   void setMessages
   finish((previous) => {
@@ -82,12 +99,27 @@ export function finishError(
     // 列表已被清空：没有可写的地方，保持清空。
     if (!last || last.role !== 'assistant') return previous
     const next = [...previous]
-    // 出错时保留已经跑出来的轨迹、计划与结论：用户要能看到停在哪、
-    // 花了多少 token，而不是只剩一行红字。
+    // 出错时保留已经跑出来的轨迹、计划、结论和正文：用户要能看到停在哪、
+    // 写了什么、花了多少 token，而不是只剩一行红字。
+    const resolved: ReplyStatus =
+      status ?? (message === 'cancelled' ? 'stopped' : /^timeout\b/.test(message) ? 'timeout' : 'error')
+    let content = last.content
+    if (content.trim() === '') {
+      // 停止在 agent 最后一步的正文中间时，正文只在 step.output 里：
+      // 提升到气泡里，别随停止一起消失。
+      const partial = [...(last.steps ?? [])]
+        .reverse()
+        .map((step) => step.output)
+        .find((output) => output.trim() !== '')
+      if (partial) content = partial
+    }
+    const errorMessage =
+      resolved === 'stopped' ? undefined : t('ai.error', { msg: message })
     next[next.length - 1] = {
       ...last,
-      content: message === 'cancelled' ? '' : t('ai.error', { msg: message }),
-      ...(message === 'cancelled' ? {} : { error: true }),
+      content,
+      status: resolved,
+      ...(errorMessage ? { error: true, errorMessage } : {}),
     }
     return next
   })

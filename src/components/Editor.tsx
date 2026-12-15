@@ -3,7 +3,7 @@ import { EditorView, keymap, lineNumbers, drawSelection, highlightActiveLine, hi
 import { EditorState, Compartment, Extension, Transaction, Prec } from '@codemirror/state'
 import { markdown, markdownLanguage, insertNewlineContinueMarkup } from '@codemirror/lang-markdown'
 import { defaultHighlightStyle, syntaxHighlighting, indentOnInput, bracketMatching, codeFolding, foldKeymap } from '@codemirror/language'
-import { defaultKeymap, history, historyKeymap, indentWithTab, undo, redo } from '@codemirror/commands'
+import { defaultKeymap, history, historyKeymap, indentWithTab, undo, redo, isolateHistory } from '@codemirror/commands'
 import { search, searchKeymap, highlightSelectionMatches, closeSearchPanel } from '@codemirror/search'
 import { autocompletion, completionKeymap } from '@codemirror/autocomplete'
 import { Search, X, Replace as ReplaceIcon, ChevronUp, ChevronDown } from 'lucide-react'
@@ -38,6 +38,7 @@ import { inlineDiffField, setInlineDiff } from '../lib/cm-inline-diff'
 import { splitPreviewChunks } from '../lib/previewChunks.ts'
 import { pendingEditsExtension, trackPendingView } from '../agent/review/extension.ts'
 import { pendingEffect } from '../agent/review/pending-edit.ts'
+import { endInsertionPrefix } from '../agent/writeSink.ts'
 import { placeDocumentFromView } from '../agent/tools/document.ts'
 import '../agent/review/pending.css'
 import { frontMatterField, frontMatterLines } from '../lib/cm-frontmatter'
@@ -192,6 +193,10 @@ export interface EditorRef {
   documentContext: () => import('../agent/tools/context.ts').DocContext | null
   /** 把待决定的提议画到文档里（v0.5.0）。 */
   showProposals: (edits: import('../agent/review/pending-edit.ts').PendingEdit[]) => void
+  /** 开始一次直接写入文档：生成内容逐字插入光标处/文末（v0.5.0 阶段 A）。 */
+  beginAgentWrite: (
+    target: import('../agent/writeSink.ts').WriteTarget,
+  ) => import('../agent/writeSink.ts').AgentWriteHandle | null
 }
 
 interface EditorProps {
@@ -1728,6 +1733,47 @@ const Editor = forwardRef<EditorRef, EditorProps>(({ content, onChange, onSearch
       const view = viewRef.current
       if (!view || edits.length === 0) return
       view.dispatch({ effects: pendingEffect.of({ type: 'add', edits }) })
+    },
+    beginAgentWrite: (target) => {
+      const view = viewRef.current
+      if (!view || viewMode === 'preview') return null
+      const atEnd = target === 'end'
+      let pos = atEnd ? view.state.doc.length : view.state.selection.main.head
+      const prefix = atEnd ? endInsertionPrefix(view.state.doc.toString()) : ''
+      let first = true
+      let started = false
+      let closed = false
+      return {
+        append: (text) => {
+          if (closed || text === '' || !viewRef.current) return
+          const live = viewRef.current
+          const length = live.state.doc.length
+          if (pos > length) pos = length
+          const firstChunk = first
+          const chunk = first ? prefix + text : text
+          first = false
+          started = true
+          // 用户本来就在底部时才跟随新内容；上翻阅读时不抢滚动。
+          const scroller = live.scrollDOM
+          const stick =
+            scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80
+          live.dispatch({
+            changes: { from: pos, insert: chunk },
+            selection: { anchor: pos + chunk.length },
+            scrollIntoView: (firstChunk && live.state.doc.length === 0) || stick,
+            annotations: firstChunk ? [isolateHistory.of('before')] : [],
+          })
+          pos += chunk.length
+        },
+        finish: () => {
+          if (closed) return
+          closed = true
+          const live = viewRef.current
+          if (!live || !started) return
+          // 关闭撤销组：整次直接写入一次 Ctrl+Z 退回。
+          live.dispatch({ annotations: isolateHistory.of('after') })
+        },
+      }
     },
     replaceContent: (markdown: string) => {
       const view = viewRef.current

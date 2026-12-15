@@ -242,7 +242,10 @@ test('只读模式下调 propose_edit 会被工具拒绝，不产生提议', asy
   }
 
   const events: ChatEvent[] = []
-  runChat(request(scripted, { mode: 'ask' }), (event) => events.push(event))
+  runChat(
+    request(scripted, { mode: 'ask', message: '第一句怎么样？第二句呢？' }),
+    (event) => events.push(event),
+  )
   await settled(events)
 
   assert.ok(

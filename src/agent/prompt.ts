@@ -122,6 +122,34 @@ export function buildSystemPrompt(
   return parts.join('\n\n')
 }
 
+/** 组装直接写入文档时的提示词。
+ *
+ *  生成内容会逐字插入光标处：模型只能输出文档正文，不能带解释、前后缀或
+ *  块 ID（ID 不是正文的一部分）。 */
+export function buildComposePrompt(
+  document: DocContext,
+  uiLanguage: string,
+  budget: number,
+): string {
+  const context =
+    document.blocks.length === 0
+      ? 'The document is empty. The text you write will become the document.'
+      : documentSection(document, budget)
+  return `You are writing Markdown directly into the user's document in YiziMarkdown. Your reply will be inserted into the document verbatim, as it streams.
+
+Rules:
+- Output ONLY the Markdown that belongs in the document. No preamble, no explanation, no notes, no surrounding code fence.
+- Do not wrap the text in quotation marks.
+- Write in the language the document uses unless the user asks for another.
+- Never write block or sentence ids such as [#k3f9] — they are not part of the document.
+- Match the surrounding Markdown style (headings, lists, paragraphs) when the document already has content.
+- Keep it to the length the user asked for; if none was given, keep it short and tight.
+
+${context}
+
+The user's interface language is ${uiLanguage}.`
+}
+
 /** 文档那一段：带 ID 的全文，或者光标附近能放下的部分 + 提纲。 */
 function documentSection(document: DocContext, budget: number): string {
   if (document.blocks.length === 0) {

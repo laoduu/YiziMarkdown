@@ -2777,6 +2777,9 @@ function App() {
                 return content.trim() ? placeDocumentFromView(content) : null
               }}
               canPropose={() => editorRef.current !== null}
+              beginAgentWrite={(target) =>
+                editorRef.current?.beginAgentWrite(target) ?? null
+              }
               onPropose={(edits) => {
                 // 预览模式下没有 CodeMirror，卡片无处可画 —— 说一声让人切过去。
                 if (tab?.viewMode === 'preview') {

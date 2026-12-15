@@ -1,0 +1,116 @@
+/**
+ * 任务约定：先判断产出什么、落在哪、何时生效，再决定执行通道。
+ *
+ * 这些规则决定「空白文档写短文案直接进文档」「改写走修订」「问答流式进气泡」，
+ * 判错会把内容放进错误的位置，所以每条分支都要锁住。
+ */
+
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { classifyTask, isLongForm, usesDirectChannel } from '../src/agent/task.ts'
+import { documentOfMarkdown } from '../src/agent/tools/document.ts'
+import { endInsertionPrefix, writeTargetOf } from '../src/agent/writeSink.ts'
+
+const EMPTY = documentOfMarkdown('')
+const DOC = documentOfMarkdown('# 标题\n\n第一段内容。\n\n第二段内容。')
+
+const task = (message: string, mode: 'ask' | 'edit' = 'edit', document = DOC) =>
+  classifyTask({ message, mode, document })
+
+// ------------------------------------------------------------------ 分类
+
+test('空白文档写短文案：直接写入，单步直出', () => {
+  const contract = task('写一段产品介绍文案，80 字左右', 'edit', EMPTY)
+  assert.equal(contract.kind, 'compose')
+  assert.equal(contract.style, 'direct')
+  assert.equal(contract.target, 'document')
+  assert.equal(contract.scale, 'single')
+  assert.equal(contract.outlineFirst, false)
+  assert.equal(usesDirectChannel(contract), true)
+})
+
+test('已有文本改写：保留修订，不走直接写入', () => {
+  const contract = task('把第二段润色一下')
+  assert.equal(contract.kind, 'revise')
+  assert.equal(contract.style, 'review')
+  assert.equal(contract.outlineFirst, false)
+  assert.equal(usesDirectChannel(contract), false)
+})
+
+test('简单问答：对话回复，流式进气泡', () => {
+  const contract = task('这段写得怎么样？')
+  assert.equal(contract.kind, 'answer')
+  assert.equal(contract.style, 'reply')
+  assert.equal(contract.target, 'chat')
+  assert.equal(contract.scale, 'single')
+  assert.equal(usesDirectChannel(contract), true)
+})
+
+test('只读模式永远不写文档', () => {
+  const contract = task('把第二段润色一下', 'ask')
+  assert.equal(contract.kind, 'answer')
+  assert.equal(contract.style, 'reply')
+  assert.equal(usesDirectChannel(contract), true)
+})
+
+test('带链接或核查措辞：走需要工具的通道', () => {
+  for (const message of ['核实文中的年份', '读一下这个链接 https://example.org/a']) {
+    const contract = task(message, 'ask')
+    assert.equal(contract.kind, 'research', message)
+    assert.equal(contract.style, 'reply', message)
+    assert.equal(contract.scale, 'multi', message)
+    assert.equal(usesDirectChannel(contract), false, message)
+  }
+})
+
+test('多章节长篇：标记为先定提纲，不走单步直出', () => {
+  const contract = task('写一部 10 章的长篇小说，先列提纲', 'edit', EMPTY)
+  assert.equal(contract.kind, 'compose')
+  assert.equal(contract.scale, 'multi')
+  assert.equal(contract.outlineFirst, true)
+  assert.equal(usesDirectChannel(contract), false)
+})
+
+test('续写/文末追加：目标在文末', () => {
+  const contract = task('在文末续写一段结尾')
+  assert.equal(contract.kind, 'compose')
+  assert.equal(contract.style, 'direct')
+  assert.equal(contract.target, 'end')
+})
+
+test('长篇判定：明确章节/大字数/提纲才触发，短文案不触发', () => {
+  assert.equal(isLongForm('写一段 80 字的产品文案'), false)
+  assert.equal(isLongForm('写一篇 2000 字的文章'), true)
+  assert.equal(isLongForm('写一部 10 章的小说'), true)
+  assert.equal(isLongForm('先给我一个提纲'), true)
+})
+
+test('greeting / 普通聊天不会被当作文档生成', () => {
+  const contract = task('你好', 'edit', EMPTY)
+  assert.equal(contract.kind, 'answer')
+  assert.equal(contract.style, 'reply')
+})
+
+test('多件事的问答仍走原来的多步通道', () => {
+  const contract = task('第一句怎么样？第二句呢？')
+  assert.equal(contract.kind, 'answer')
+  assert.equal(contract.scale, 'multi')
+  assert.equal(usesDirectChannel(contract), false)
+})
+
+// ------------------------------------------------------------------ 直接写入的拼接
+
+test('文末追加的分隔按结尾换行数决定', () => {
+  assert.equal(endInsertionPrefix(''), '')
+  assert.equal(endInsertionPrefix('abc'), '\n\n')
+  assert.equal(endInsertionPrefix('abc\n'), '\n')
+  assert.equal(endInsertionPrefix('abc\n\n'), '')
+})
+
+test('写入目标只有文末与光标两种', () => {
+  assert.equal(writeTargetOf('end'), 'end')
+  assert.equal(writeTargetOf('cursor'), 'cursor')
+  assert.equal(writeTargetOf('document'), 'cursor')
+  assert.equal(writeTargetOf('selection'), 'cursor')
+  assert.equal(writeTargetOf('chat'), 'cursor')
+})

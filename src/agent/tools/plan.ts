@@ -24,6 +24,8 @@ export interface PlanItem {
   status: PlanStatus
   /** 这一步记下的核查结论（`record_finding` 的 id）。 */
   evidence: string[]
+  /** 这一步提出了修订，尚未被用户全部接受/拒绝。 */
+  awaitingReview?: boolean
 }
 
 /** 一次请求的计划。`revision` 用来让界面知道它变了。 */
@@ -127,12 +129,15 @@ export function updatePlan(plan: PlanState, argumentsJson: string): ToolOutput {
         refused: true,
       }
     }
+    const scope = textField(entry, 'scope')
+    const prior = plan.items.find((item) => item.title === title && item.scope === scope)
     items.push({
       title,
-      scope: textField(entry, 'scope'),
+      scope,
       doneWhen: textField(entry, 'doneWhen'),
       status: statusOf((entry as { status?: unknown }).status),
       evidence: [],
+      ...(prior?.awaitingReview ? { awaitingReview: true } : {}),
     })
   }
 

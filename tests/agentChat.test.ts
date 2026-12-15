@@ -101,8 +101,10 @@ test('出错时显示错误文案并标红', () => {
     'network error',
     t,
   )
-  assert.equal(s.get()[1].content, 'ai.error:network error')
+  assert.equal(s.get()[1].content, '')
+  assert.equal(s.get()[1].errorMessage, 'ai.error:network error')
   assert.equal(s.get()[1].error, true)
+  assert.equal(s.get()[1].status, 'error')
 })
 
 test('用户主动取消不算错误：留空、不标红', () => {
@@ -111,6 +113,36 @@ test('用户主动取消不算错误：留空、不标红', () => {
   finishError((update) => s.set(update), s.set, 'cancelled', t)
   assert.equal(s.get()[1].content, '')
   assert.equal(s.get()[1].error, undefined)
+  assert.equal(s.get()[1].errorMessage, undefined)
+  assert.equal(s.get()[1].status, 'stopped')
+})
+
+test('停止在 agent 正文中途：步骤里的部分正文提升到气泡，状态 stopped', () => {
+  const s = store([
+    { role: 'user', content: '写一段' },
+    {
+      role: 'assistant',
+      content: '',
+      steps: [{ index: 1, thinking: '', output: '写了一半的正文', tools: [], proposed: false }],
+    },
+  ])
+  finishError((update) => s.set(update), s.set, 'cancelled', (key) => key, 'stopped')
+  const last = s.get()[1]
+  assert.equal(last.content, '写了一半的正文')
+  assert.equal(last.status, 'stopped')
+  assert.equal(last.errorMessage, undefined)
+})
+
+test('出错时保留已生成正文，错误文案单独放 errorMessage', () => {
+  const s = store([
+    { role: 'user', content: '写一段' },
+    { role: 'assistant', content: '已经写好的正文' },
+  ])
+  finishError((update) => s.set(update), s.set, 'network down', (key, v) => `${key}:${v?.msg}`, 'error')
+  const last = s.get()[1]
+  assert.equal(last.content, '已经写好的正文')
+  assert.equal(last.errorMessage, 'ai.error:network down')
+  assert.equal(last.status, 'error')
 })
 
 test('出错时保留已经跑出来的轨迹与用量', () => {

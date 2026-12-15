@@ -10,6 +10,7 @@ import { Check, ChevronRight, Copy, Loader2 } from 'lucide-react'
 import type { ChatStep, ToolRun } from '../agent/panel-steps.ts'
 import { stepActivity, toolTextKey } from '../agent/panel-steps.ts'
 import type { TraceMetrics } from '../agent/trace.ts'
+import type { ReplyStatus } from '../agent/types.ts'
 import { writeClipboardText } from '../lib/clipboard'
 
 interface AgentTraceProps {
@@ -18,10 +19,12 @@ interface AgentTraceProps {
   streaming: boolean
   /** 这次请求的测量结果：跑完才有。 */
   metrics?: TraceMetrics
+  /** 最终状态：停止/出错/超时/上下文到顶不能都写成「完成」。 */
+  status?: ReplyStatus
   t: (key: string, values?: Record<string, string>) => string
 }
 
-export default function AgentTrace({ steps, streaming, metrics, t }: AgentTraceProps) {
+export default function AgentTrace({ steps, streaming, metrics, status, t }: AgentTraceProps) {
   const [open, setOpen] = useState(streaming)
 
   // 跑起来时自动展开，跑完自动收折；用户手动开关后不再被下一次渲染抢走。
@@ -32,7 +35,7 @@ export default function AgentTrace({ steps, streaming, metrics, t }: AgentTraceP
   if (steps.length === 0) return null
 
   const last = steps[steps.length - 1]
-  const summary = streaming ? liveActivity(last, t) : doneSummary(steps, t)
+  const summary = streaming ? liveActivity(last, t) : doneSummary(steps, status, t)
 
   return (
     <details
@@ -189,7 +192,7 @@ function StepBlock({
       )}
 
       {step.output && (
-        <div className="max-h-12 overflow-hidden whitespace-pre-wrap break-words border-l-2 border-[var(--editor-accent)] pl-1.5 text-[0.6875rem] leading-relaxed text-[var(--editor-text)]">
+        <div className="max-h-80 overflow-y-auto whitespace-pre-wrap break-words border-l-2 border-[var(--editor-accent)] pl-1.5 text-[0.6875rem] leading-relaxed text-[var(--editor-text)]">
           {step.output}
         </div>
       )}
@@ -297,13 +300,27 @@ function doneStepSummary(
   return t('ai.stepThinking')
 }
 
-/** 跑完之后那行字：一共做了什么。 */
+/** 跑完之后那行字：一共做了什么，以及真实的结束状态。 */
 function doneSummary(
   steps: readonly ChatStep[],
+  status: ReplyStatus | undefined,
   t: (key: string, values?: Record<string, string>) => string,
 ): string {
+  const label =
+    status === 'stopped'
+      ? t('ai.statusStopped')
+      : status === 'timeout'
+        ? t('ai.statusTimeout')
+        : status === 'error'
+          ? t('ai.statusError')
+          : status === 'limited'
+            ? t('ai.traceForced')
+            : t('ai.traceDone')
   const tools = steps.flatMap((step) => step.tools)
-  if (tools.length === 0) return t('ai.traceThinkingOnly')
+  if (tools.length === 0) {
+    if (status && status !== 'done') return label
+    return t('ai.traceThinkingOnly')
+  }
 
   // 按工具名数：3 次读取、1 次提议。顺序按第一次出现的先后。
   const counts = new Map<string, number>()
@@ -311,5 +328,5 @@ function doneSummary(
   const parts = [...counts.entries()].map(([name, count]) =>
     t('ai.traceCount', { tool: t(toolTextKey(name)), count: String(count) }),
   )
-  return `${t('ai.traceDone')} · ${parts.join(t('ai.traceJoin'))}`
+  return `${label} · ${parts.join(t('ai.traceJoin'))}`
 }
