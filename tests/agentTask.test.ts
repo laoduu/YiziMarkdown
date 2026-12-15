@@ -9,7 +9,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { classifyTask, isLongForm, usesDirectChannel } from '../src/agent/task.ts'
 import { documentOfMarkdown } from '../src/agent/tools/document.ts'
-import { endInsertionPrefix, writeTargetOf } from '../src/agent/writeSink.ts'
+import { endInsertionPrefix, IdStripper, stripBlockIds, writeTargetOf } from '../src/agent/writeSink.ts'
+import { buildComposePrompt } from '../src/agent/prompt.ts'
 
 const EMPTY = documentOfMarkdown('')
 const DOC = documentOfMarkdown('# 标题\n\n第一段内容。\n\n第二段内容。')
@@ -113,4 +114,36 @@ test('写入目标只有文末与光标两种', () => {
   assert.equal(writeTargetOf('document'), 'cursor')
   assert.equal(writeTargetOf('selection'), 'cursor')
   assert.equal(writeTargetOf('chat'), 'cursor')
+})
+
+// ------------------------------------------------------------------ 块编号清理
+
+test('整段清理：去掉行首的块/句子编号，不动正文里的普通方括号', () => {
+  assert.equal(stripBlockIds('[#p4km] 第一段。'), '第一段。')
+  assert.equal(stripBlockIds('[#p4km.2] 第二句。\n[#x1] 下一段'), '第二句。\n下一段')
+  assert.equal(stripBlockIds('正文 [不是编号] 继续'), '正文 [不是编号] 继续')
+  assert.equal(stripBlockIds('[#p4km]\n正文'), '\n正文')
+})
+
+test('流式清理：编号被切在两个 chunk 之间也能去掉', () => {
+  const stripper = new IdStripper()
+  const parts = ['[#p4', 'km] 第一段', '内容。', '\n[#ab', '12.3] 第二段']
+  const out = parts.map((part) => stripper.push(part)).join('') + stripper.flush()
+  assert.equal(out, '第一段内容。\n第二段')
+})
+
+test('流式清理：普通方括号内容不会被误删', () => {
+  const stripper = new IdStripper()
+  const out = '[注] 这是正文' + stripper.push('') + stripper.flush()
+  assert.equal(out, '[注] 这是正文')
+  const stripper2 = new IdStripper()
+  const merged = stripper2.push('[注] 这') + stripper2.push('是正文') + stripper2.flush()
+  assert.equal(merged, '[注] 这是正文')
+})
+
+test('写作提示词给模型的是不带块编号的纯文档', () => {
+  const id = DOC.blocks[1].id
+  const prompt = buildComposePrompt(DOC, 'zh', 100000)
+  assert.ok(prompt.includes('第一段内容。'))
+  assert.ok(!prompt.includes(`[#${id}]`), '实际块编号不该出现在写作提示里')
 })

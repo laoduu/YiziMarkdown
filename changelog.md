@@ -1395,6 +1395,29 @@ edit 1 uses r3y1; edit 2 uses 7e94.2 etc. Not duplicates.
 - 新增测试：`finishError` 保留轨迹与 trace；`forcedDelivery` 进入指标。
 - `npm test` 1199 条全过；`tsc --noEmit` 通过。
 
+### 直写文档去掉块编号（2026-12-16）
+
+**问题**
+- 直接写入文档时，模型生成的内容开头带着 `[#p4km] ` 这样的块编号。根因是
+  `buildComposePrompt()` 复用了给工具编辑用的 `documentSection()`，它把文档
+  按 `[#id]` 标好再交给模型；模型照着抄进了正文。
+
+**实现**
+- `buildComposePrompt()` 改用 `plainDocumentSection()`：给写作模型的文档是
+  纯 Markdown，不带任何块/句子编号（仍受预算裁剪与提纲说明）。
+- `writeSink.ts` 新增 `stripBlockIds()` 与流式 `IdStripper`：去掉每行行首的
+  `[#id]` / `[#id.n]`，支持编号被切在两个 chunk 之间；普通正文里的方括号
+  不受影响。
+- `chat.ts` 的 `runDirect()` 直写路径接入 `IdStripper`；非流式补发与历史
+  标记字数使用清理后的文本。
+- 提示词仍保留「不要写编号」的规则作为第二道防线。
+
+**验证**
+- `tests/agentTask.test.ts` 新增 4 条：整段清理、跨 chunk 流式清理、普通方括号
+  不误删、写作提示词不含实际块编号。
+- `tests/agentDirect.test.ts` 新增 2 条：流式与非流式直写都去掉块编号。
+- `npm test` **1225 条全过**；`npx tsc --noEmit` 通过；`npm run build` 通过。
+
 ### AI 助手重构阶段 A：任务约定、直出与流式可见（2026-12-16）
 
 **问题**

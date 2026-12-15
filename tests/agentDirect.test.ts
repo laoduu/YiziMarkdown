@@ -185,6 +185,49 @@ test('非流式供应商没有 chunk 时，done 前补发一次 write', async ()
   assert.equal(written, '只有一段。')
 })
 
+test('直写时模型抄出的块编号会被去掉，包括跨 chunk 的编号', async () => {
+  const transport: StepTransport = (_payload, callbacks) => {
+    queueMicrotask(() => {
+      callbacks.onChunk('[#p4')
+      callbacks.onChunk('km] 第一段。')
+      callbacks.onChunk('\n[#x9] 第二段。')
+      callbacks.onStep({ kind: 'done', text: '[#p4km] 第一段。\n[#x9] 第二段。' })
+    })
+    return { requestId: 'x', cancel: () => {}, dispose: () => {} }
+  }
+  const events: ChatEvent[] = []
+  runChat(
+    request(transport, { document: EMPTY, mode: 'edit', message: '写一段产品介绍' }),
+    (event) => events.push(event),
+  )
+  await settled(events)
+
+  const written = events
+    .filter((event) => event.type === 'write')
+    .map((event) => (event.type === 'write' ? event.text : ''))
+    .join('')
+  assert.equal(written, '第一段。\n第二段。')
+})
+
+test('非流式补发时同样去掉块编号', async () => {
+  const transport: StepTransport = (_payload, callbacks) => {
+    queueMicrotask(() => callbacks.onStep({ kind: 'done', text: '[#p4km] 只有一段。' }))
+    return { requestId: 'x', cancel: () => {}, dispose: () => {} }
+  }
+  const events: ChatEvent[] = []
+  runChat(
+    request(transport, { document: EMPTY, mode: 'edit', message: '写一段产品介绍' }),
+    (event) => events.push(event),
+  )
+  await settled(events)
+
+  const written = events
+    .filter((event) => event.type === 'write')
+    .map((event) => (event.type === 'write' ? event.text : ''))
+    .join('')
+  assert.equal(written, '只有一段。')
+})
+
 test('停止在直写中途：已写入文档的部分保留（write 事件已发出），状态 stopped', async () => {
   const transport: StepTransport = (_payload, callbacks) => {
     queueMicrotask(() => callbacks.onChunk('已经写了一部分'))

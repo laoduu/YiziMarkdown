@@ -122,6 +122,21 @@ export function buildSystemPrompt(
   return parts.join('\n\n')
 }
 
+/** 直接写入时给模型看的文档：**不带块编号**。
+ *
+ *  带 `[#id]` 的版本是给工具编辑用的；生成正文时模型很容易把编号一起抄进
+ *  输出（用户看到的就是「[#p4km] 正文」），所以这里只发纯 Markdown。 */
+function plainDocumentSection(document: DocContext, budget: number): string {
+  if (document.blocks.length === 0) return ''
+  const fitted = fitDocument(document, budget, document.focusBlock)
+  const shown = fitted.blocks.map((block) => block.markdown).join('\n\n')
+  if (fitted.before === 0 && fitted.after === 0) return `Current document:\n\n${shown}`
+  return (
+    `Current document (blocks ${fitted.from + 1}–${fitted.from + fitted.blocks.length} of ${document.blocks.length}):\n\n${shown}\n\n` +
+    `What surrounds it:\n${fitted.outline}`
+  )
+}
+
 /** 组装直接写入文档时的提示词。
  *
  *  生成内容会逐字插入光标处：模型只能输出文档正文，不能带解释、前后缀或
@@ -131,23 +146,18 @@ export function buildComposePrompt(
   uiLanguage: string,
   budget: number,
 ): string {
-  const context =
-    document.blocks.length === 0
-      ? 'The document is empty. The text you write will become the document.'
-      : documentSection(document, budget)
+  const context = plainDocumentSection(document, budget)
   return `You are writing Markdown directly into the user's document in YiziMarkdown. Your reply will be inserted into the document verbatim, as it streams.
 
 Rules:
 - Output ONLY the Markdown that belongs in the document. No preamble, no explanation, no notes, no surrounding code fence.
 - Do not wrap the text in quotation marks.
 - Write in the language the document uses unless the user asks for another.
-- Never write block or sentence ids such as [#k3f9] — they are not part of the document.
+- Never write ids like [#k3f9] or [#k3f9.2] — they are not part of the document.
 - Match the surrounding Markdown style (headings, lists, paragraphs) when the document already has content.
 - Keep it to the length the user asked for; if none was given, keep it short and tight.
 
-${context}
-
-The user's interface language is ${uiLanguage}.`
+${context ? `${context}\n\n` : document.blocks.length === 0 ? 'The document is empty. The text you write will become the document.\n\n' : ''}The user's interface language is ${uiLanguage}.`
 }
 
 /** 文档那一段：带 ID 的全文，或者光标附近能放下的部分 + 提纲。 */

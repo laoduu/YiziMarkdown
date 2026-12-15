@@ -22,6 +22,7 @@ import type { DocContext } from './tools/context.ts'
 import { executeTool, howToRun, newToolEnv, toolSpecs } from './tools/index.ts'
 import type { FetchedPage, PageFetcher } from './tools/fetch.ts'
 import { nextPlanItem, planUnfinished, type PlanItem } from './tools/plan.ts'
+import { IdStripper, stripBlockIds } from './writeSink.ts'
 import type { Finding } from './findings.ts'
 import { noThinkingFor } from '../lib/providerBody.ts'
 import type { Proposal } from './tools/edit.ts'
@@ -249,6 +250,16 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
     thinkingThisStep = 0
     outputThisStep = 0
     toolsThisStep = []
+    const stripper = direct ? new IdStripper() : null
+    /** 直写时去掉行首块编号后再发给界面；编号可能被切在两个 chunk 之间。 */
+    const directEmit = (event: ChatEvent) => {
+      if (direct && stripper && event.type === 'write') {
+        const clean = stripper.push(event.text)
+        if (clean !== '') emit({ type: 'write', text: clean })
+        return
+      }
+      emit(event)
+    }
     const directStep = oneStep(
       request,
       {
@@ -260,7 +271,7 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
         extraBody: direct ? undefined : request.extraBody,
         textEvent: direct ? 'write' : 'text',
       },
-      emit,
+      directEmit,
       () => cancelled,
       (handle) => {
         inflight = handle
@@ -291,10 +302,17 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
         const reply = result.text
         if (direct) {
           // 流式阶段没有 chunk（非流式供应商/测试）时补发一次，保证文档能收到。
-          if (outputThisStep === 0 && reply !== '') emit({ type: 'write', text: reply })
+          if (stripper) {
+            if (outputThisStep === 0 && reply !== '') {
+              const clean = stripper.push(reply)
+              if (clean !== '') emit({ type: 'write', text: clean })
+            }
+            const tail = stripper.flush()
+            if (tail !== '') emit({ type: 'write', text: tail })
+          }
           const marker: AgentTurn = {
             kind: 'assistant',
-            text: `[Wrote the requested text into the document (${reply.length} characters).]`,
+            text: `[Wrote the requested text into the document (${stripBlockIds(reply).length} characters).]`,
           }
           settle({ type: 'done', turns: [userTurn, marker], reply: '', status: 'done' })
         } else {

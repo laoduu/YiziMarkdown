@@ -27,3 +27,59 @@ export function endInsertionPrefix(docText: string): string {
 export function writeTargetOf(target: 'chat' | 'cursor' | 'end' | 'document' | 'selection'): WriteTarget {
   return target === 'end' ? 'end' : 'cursor'
 }
+
+/** 文档块/句子编号：`[#p4km]`、`[#p4km.2]`。模型看到的是带编号的文档，
+ *  生成文档正文时可能把编号也抄进来；编号不是正文的一部分。 */
+const BLOCK_MARKER = /^\[#[0-9a-z][0-9a-z-]*(?:\.[0-9]+)?\][ \t]?/i
+
+/** 去掉每行行首的块/句子编号（整段文本版本，用于测试与非流式补发）。 */
+export function stripBlockIds(text: string): string {
+  return text
+    .split('\n')
+    .map((line) => line.replace(BLOCK_MARKER, ''))
+    .join('\n')
+}
+
+/** 流式去掉行首块编号：编号可能被切在两个 chunk 之间，所以要留少量缓冲。 */
+export class IdStripper {
+  private buffer = ''
+  private atLineStart = true
+
+  /** 追加一个流片段，返回现在可以安全输出的文本。 */
+  push(chunk: string): string {
+    if (chunk === '') return ''
+    this.buffer += chunk
+    let out = ''
+    for (;;) {
+      if (this.buffer === '') break
+      if (this.atLineStart && this.buffer.startsWith('[')) {
+        const marker = BLOCK_MARKER.exec(this.buffer)
+        if (marker) {
+          this.buffer = this.buffer.slice(marker[0].length)
+          continue
+        }
+        // 还可能是编号的前半截：等下一个 chunk；不是编号则照常输出。
+        if (this.buffer.length <= 40 && /^\[#?[0-9a-z.-]*$/i.test(this.buffer)) break
+      }
+      const newline = this.buffer.indexOf('\n')
+      if (newline === -1) {
+        out += this.buffer
+        this.atLineStart = false
+        this.buffer = ''
+        break
+      }
+      out += this.buffer.slice(0, newline + 1)
+      this.buffer = this.buffer.slice(newline + 1)
+      this.atLineStart = true
+    }
+    return out
+  }
+
+  /** 输出最后剩下的文本（如果等编号等到结束，就原样放出去）。 */
+  flush(): string {
+    const out = this.buffer
+    this.buffer = ''
+    this.atLineStart = false
+    return out
+  }
+}
