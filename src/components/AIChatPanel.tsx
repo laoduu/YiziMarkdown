@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { Bot, Send, Square, Trash2, Copy, Check, FileDown, FilePlus2, X, Sparkles, Zap, Settings, Globe, Plus, Download } from 'lucide-react'
+import { Bot, Send, Square, Trash2, Copy, Check, FileDown, FilePlus2, X, Sparkles, Zap, Settings, Globe, Plus, Download, ChevronDown } from 'lucide-react'
 import { useSettingsStore } from '../stores/settingsStore'
-import { providerById } from '../lib/ai-providers'
+import { PROVIDERS, presetModels, providerById, type ProviderConfig } from '../lib/ai-providers'
+import { invokeTauri } from '../lib/tauri'
 import { webSearchFor } from '../lib/webSearch'
 import { writeClipboardText } from '../lib/clipboard'
 import { loadSkills, loadSkillPrompt, type Skill } from '../lib/ai-skills'
@@ -68,7 +69,7 @@ interface AIChatPanelProps {
 
 export default function AIChatPanel({ open, onClose, docContent, docName, docKey, onUndoTask, onInsert, onNewDoc, onManageSkills, getDocument, canPropose, onPropose, beginAgentWrite }: AIChatPanelProps) {
   const { t } = useI18n()
-  const { aiProvider, aiModel, aiBaseUrl, aiApiFormat, aiSystemPrompt, aiDocLimit, aiContextTurns, aiChatWidth, aiPendingAction, aiAgentMode, aiWebSearch, updateSettings } = useSettingsStore()
+  const { aiProvider, aiModel, aiBaseUrl, aiApiFormat, aiSystemPrompt, aiDocLimit, aiContextTurns, aiChatWidth, aiPendingAction, aiAgentMode, aiWebSearch, aiProviderConfigs, updateSettings } = useSettingsStore()
   const provider = providerById(aiProvider)
   /** 实际会用的模型：空串时回落到 provider 的默认模型。 */
   const resolvedModel = aiModel || provider?.defaultModel || ''
@@ -95,6 +96,15 @@ export default function AIChatPanel({ open, onClose, docContent, docName, docKey
   const [activeConversationId, setActiveConversationId] = useState('')
   const [clearConfirm, setClearConfirm] = useState(false)
   const [exportState, setExportState] = useState<'idle' | 'copied' | 'failed'>('idle')
+  const [providerMenuOpen, setProviderMenuOpen] = useState(false)
+  const [modelMenuOpen, setModelMenuOpen] = useState(false)
+  const [keyedProviders, setKeyedProviders] = useState<ProviderConfig[] | null>(null)
+  const [loadingProviders, setLoadingProviders] = useState(false)
+  const [modelOptions, setModelOptions] = useState<string[]>([])
+  const [loadingModels, setLoadingModels] = useState(false)
+  const headerMenuRef = useRef<HTMLDivElement>(null)
+  const modelFetchTokenRef = useRef(0)
+  const modelsCacheRef = useRef<Map<string, string[]>>(new Map())
   const hydratedDocRef = useRef<string | null>(null)
   const persistedMessagesRef = useRef<ChatMessage[] | null>(null)
   const latestMessagesRef = useRef<ChatMessage[]>(messages)
@@ -253,6 +263,134 @@ export default function AIChatPanel({ open, onClose, docContent, docName, docKey
     setExportState(ok ? 'copied' : 'failed')
     setTimeout(() => setExportState('idle'), 1500)
   }
+
+  const providerLabel = (target: ProviderConfig | undefined): string => {
+    if (!target) return ''
+    if (target.id === 'custom') return t('ai.customLabel')
+    return target.i18nKey ? t(`settings.${target.i18nKey}`) : target.label || target.id
+  }
+
+  /** 只列出确实保存了 API Key 的厂商；没 key 的不显示。 */
+  const refreshKeyedProviders = async () => {
+    setLoadingProviders(true)
+    try {
+      const results = await Promise.all(
+        PROVIDERS.map(async (item) => {
+          try {
+            const ok = await invokeTauri<boolean>('ai_has_key', { provider: item.id })
+            return ok ? item : null
+          } catch {
+            return null
+          }
+        }),
+      )
+      setKeyedProviders(results.filter((item): item is ProviderConfig => item !== null))
+    } finally {
+      setLoadingProviders(false)
+    }
+  }
+
+  const toggleProviderMenu = () => {
+    const next = !providerMenuOpen
+    setProviderMenuOpen(next)
+    setModelMenuOpen(false)
+    if (next) void refreshKeyedProviders()
+  }
+
+  const switchProvider = (providerId: string) => {
+    setProviderMenuOpen(false)
+    if (providerId === aiProvider) return
+    const target = providerById(providerId)
+    const configs = { ...aiProviderConfigs }
+    configs[aiProvider] = { model: resolvedModel, baseUrl: aiBaseUrl, apiFormat: aiApiFormat }
+    const saved = configs[providerId]
+    modelFetchTokenRef.current++
+    setLoadingModels(false)
+    setModelOptions([])
+    updateSettings({
+      aiProvider: providerId,
+      aiProviderConfigs: configs,
+      aiModel: saved?.model || target?.defaultModel || '',
+      aiBaseUrl: saved?.baseUrl || '',
+      aiApiFormat: (saved?.apiFormat || (target?.apiFormat === 'anthropic' ? 'anthropic' : 'openai')) as
+        | 'openai'
+        | 'anthropic',
+    })
+  }
+
+  const toggleModelMenu = () => {
+    const next = !modelMenuOpen
+    setModelMenuOpen(next)
+    setProviderMenuOpen(false)
+    if (!next) return
+    const preset = presetModels(provider, resolvedModel)
+    setModelOptions(preset)
+    const cacheKey = `${aiProvider}:${aiBaseUrl}`
+    const cached = modelsCacheRef.current.get(cacheKey)
+    if (cached) {
+      setModelOptions([...new Set([...preset, ...cached])])
+      return
+    }
+    const token = ++modelFetchTokenRef.current
+    setLoadingModels(true)
+    void invokeTauri<string[]>('ai_list_models', {
+      provider: aiProvider,
+      key: null,
+      apiFormat: provider?.id === 'custom' ? aiApiFormat : provider?.apiFormat,
+      baseUrl: aiBaseUrl.trim() || null,
+    })
+      .then((list) => {
+        if (token !== modelFetchTokenRef.current) return
+        const fetched = (list ?? [])
+          .filter((item): item is string => typeof item === 'string' && item.trim() !== '')
+          .map((item) => item.trim())
+        modelsCacheRef.current.set(cacheKey, fetched)
+        setModelOptions([...new Set([...preset, ...fetched])])
+      })
+      .catch(() => {
+        // 拉取失败时保留预设模型列表，不打断切换。
+      })
+      .finally(() => {
+        if (token === modelFetchTokenRef.current) setLoadingModels(false)
+      })
+  }
+
+  const chooseModel = (model: string) => {
+    setModelMenuOpen(false)
+    if (model === resolvedModel) return
+    const configs = {
+      ...aiProviderConfigs,
+      [aiProvider]: {
+        ...(aiProviderConfigs[aiProvider] ?? {}),
+        model,
+        baseUrl: aiBaseUrl,
+        apiFormat: aiApiFormat,
+      },
+    }
+    updateSettings({ aiModel: model, aiProviderConfigs: configs })
+  }
+
+  useEffect(() => {
+    if (!providerMenuOpen && !modelMenuOpen) return
+    const onPointerDown = (event: MouseEvent) => {
+      if (!headerMenuRef.current?.contains(event.target as Node)) {
+        setProviderMenuOpen(false)
+        setModelMenuOpen(false)
+      }
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setProviderMenuOpen(false)
+        setModelMenuOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [providerMenuOpen, modelMenuOpen])
 
   // 拖拽调节宽度
   const [isDragging, setIsDragging] = useState(false)
@@ -925,9 +1063,91 @@ export default function AIChatPanel({ open, onClose, docContent, docName, docKey
       <div className="flex items-center gap-2 px-4 h-11 border-b border-[var(--editor-border)] shrink-0">
         <Bot size={15} className="text-[var(--editor-accent)] shrink-0" />
         <span className="text-sm font-semibold shrink-0">{t('ai.chatTitle')}</span>
-        <span className="text-[0.6875rem] text-[var(--sidebar-text)] truncate min-w-0">
-          {provider?.id === 'custom' ? t('ai.customLabel') : (provider?.i18nKey ? t(`settings.${provider.i18nKey}`) : provider?.label || aiProvider)} · {aiModel || provider?.defaultModel || ''}
-        </span>
+        <div ref={headerMenuRef} className="flex min-w-0 items-center gap-1 text-[0.6875rem] text-[var(--sidebar-text)]">
+          <button
+            type="button"
+            onClick={toggleProviderMenu}
+            aria-label={t('ai.switchProvider')}
+            title={t('ai.switchProvider')}
+            className="flex min-w-0 items-center gap-0.5 rounded px-1 py-0.5 hover:bg-[var(--editor-hover)] hover:text-[var(--editor-text)]"
+          >
+            <span className="min-w-0 max-w-[92px] truncate">{providerLabel(provider) || aiProvider}</span>
+            <ChevronDown
+              size={11}
+              className={`shrink-0 transition-transform ${providerMenuOpen ? 'rotate-180' : ''}`}
+            />
+          </button>
+          <span className="opacity-40">·</span>
+          <button
+            type="button"
+            onClick={toggleModelMenu}
+            aria-label={t('ai.switchModel')}
+            title={t('ai.switchModel')}
+            className="flex min-w-0 items-center gap-0.5 rounded px-1 py-0.5 hover:bg-[var(--editor-hover)] hover:text-[var(--editor-text)]"
+          >
+            <span className="min-w-0 max-w-[132px] truncate">{aiModel || provider?.defaultModel || ''}</span>
+            <ChevronDown
+              size={11}
+              className={`shrink-0 transition-transform ${modelMenuOpen ? 'rotate-180' : ''}`}
+            />
+          </button>
+
+          {providerMenuOpen && (
+            <div className="absolute left-3 right-3 top-11 z-50 max-h-64 overflow-y-auto rounded-lg border border-[var(--editor-border)] bg-[var(--editor-surface)] p-1 shadow-xl">
+              {loadingProviders && keyedProviders === null ? (
+                <div className="px-2 py-1.5 text-[0.6875rem] text-[var(--sidebar-text)]">
+                  {t('common.loading')}
+                </div>
+              ) : keyedProviders && keyedProviders.length > 0 ? (
+                keyedProviders.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => switchProvider(item.id)}
+                    className="flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-[0.6875rem] text-[var(--editor-text)] hover:bg-[var(--editor-hover)]"
+                  >
+                    <span className="min-w-0 flex-1 truncate">{providerLabel(item)}</span>
+                    {item.id === aiProvider && (
+                      <Check size={12} className="shrink-0 text-[var(--editor-accent)]" />
+                    )}
+                  </button>
+                ))
+              ) : (
+                <div className="px-2 py-1.5 text-[0.6875rem] leading-relaxed text-[var(--sidebar-text)]">
+                  {t('ai.noKeyedProviders')}
+                </div>
+              )}
+            </div>
+          )}
+
+          {modelMenuOpen && (
+            <div className="absolute left-3 right-3 top-11 z-50 max-h-64 overflow-y-auto rounded-lg border border-[var(--editor-border)] bg-[var(--editor-surface)] p-1 shadow-xl">
+              {loadingModels && (
+                <div className="px-2 py-1 text-[0.625rem] text-[var(--sidebar-text)] opacity-70">
+                  {t('common.loading')}
+                </div>
+              )}
+              {modelOptions.map((item) => (
+                <button
+                  key={item}
+                  type="button"
+                  onClick={() => chooseModel(item)}
+                  className="flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-[0.6875rem] text-[var(--editor-text)] hover:bg-[var(--editor-hover)]"
+                >
+                  <span className="min-w-0 flex-1 truncate">{item}</span>
+                  {item === resolvedModel && (
+                    <Check size={12} className="shrink-0 text-[var(--editor-accent)]" />
+                  )}
+                </button>
+              ))}
+              {modelOptions.length === 0 && !loadingModels && (
+                <div className="px-2 py-1.5 text-[0.6875rem] text-[var(--sidebar-text)]">
+                  {t('common.none')}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
         <div className="flex-1" />
         <button onClick={() => setClearConfirm(true)} className="p-1 rounded hover:bg-[var(--editor-hover)]" title={t('ai.clear')}>
           <Trash2 size={13} />

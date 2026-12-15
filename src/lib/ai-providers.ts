@@ -275,3 +275,21 @@ export function providerById(id: string): ProviderConfig | undefined {
   const canonical = resolveProvider(id);
   return PROVIDERS.find((p) => p.id === canonical);
 }
+
+/** 厂商预设模型列表（当前模型、默认模型、modelHint 去重），供头部快速切换用。 */
+export function presetModels(
+  provider: ProviderConfig | undefined,
+  currentModel = '',
+): string[] {
+  const out: string[] = [];
+  const push = (value: string) => {
+    const model = value.trim();
+    if (model !== '' && !out.includes(model)) out.push(model);
+  };
+  if (currentModel !== '') push(currentModel);
+  if (provider?.defaultModel) push(provider.defaultModel);
+  if (provider?.modelHint) {
+    for (const part of provider.modelHint.split(/[·・]/)) push(part);
+  }
+  return out;
+}

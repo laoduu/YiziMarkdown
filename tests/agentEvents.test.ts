@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import type { ChatEvent } from '../src/agent/chat.ts'
 import { applyChatEvent, coalesceChatEvents } from '../src/agent/panel-steps.ts'
 import { finishError, type ChatMessage } from '../src/agent/panel-helpers.ts'
+import { presetModels, providerById } from '../src/lib/ai-providers.ts'
 
 test('同一帧内相邻的文本/思考/写入合并成一次更新，其它事件保持顺序', () => {
   const events: ChatEvent[] = [
@@ -45,6 +46,16 @@ test('step 事件记录步骤预算，供 TaskHeader 展示第几步', () => {
   messages = applyChatEvent(messages, { type: 'step', index: 3, max: 20 })
   assert.deepEqual(messages[0].stepProgress, { index: 3, max: 20 })
   assert.equal(messages[0].steps?.length, 3)
+})
+
+test('头部模型切换的预设列表：当前模型在前、默认与提示模型去重', () => {
+  const provider = providerById('deepseek')
+  const models = presetModels(provider, 'custom-model')
+  assert.equal(models[0], 'custom-model')
+  assert.ok(models.includes('deepseek-v4-pro'))
+  assert.ok(models.includes('deepseek-v4-flash'))
+  assert.equal(new Set(models).size, models.length)
+  assert.deepEqual(presetModels(undefined, 'only'), ['only'])
 })
 
 test('已知内部错误转成界面语言，未知错误保持原文', () => {

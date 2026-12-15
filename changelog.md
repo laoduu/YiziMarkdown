@@ -1395,6 +1395,27 @@ edit 1 uses r3y1; edit 2 uses 7e94.2 etc. Not duplicates.
 - 新增测试：`finishError` 保留轨迹与 trace；`forcedDelivery` 进入指标。
 - `npm test` 1199 条全过；`tsc --noEmit` 通过。
 
+### 对话顶部快速切换有 Key 的厂商与模型（2026-12-16）
+
+**问题**
+- AI 面板顶部只把「厂商 · 模型」当静态文字显示，切换需要打开设置弹窗；用户
+  配了多个 API Key 时无法在工作区直接切换。
+
+**实现**
+- `AIChatPanel.tsx`：顶部厂商、模型分别变为带向下三角的按钮：
+  - 点厂商：通过 `ai_has_key` 查询 `PROVIDERS`，只列出确实保存了 API Key 的
+    厂商（没有 Key 的不列）；无可用厂商时提示去设置添加。切换时保存当前厂商
+    配置并加载目标厂商已保存配置或默认模型。
+  - 点模型：合并当前模型、默认模型、`modelHint` 预设与 `ai_list_models` 拉取
+    的模型列表（带缓存，失败回退预设），点击即切换并写入 `aiProviderConfigs`。
+  - 菜单点击外部/Esc 关闭；菜单在面板内定位，不超出窄面板。
+- `ai-providers.ts`：新增 `presetModels()` 供预设模型去重合并。
+- 16 个语言文件新增 3 个 `ai.*` 键；`tests/agentEvents.test.ts` 增加模型预设
+  去重测试。
+
+**验证**
+- `npx tsc --noEmit` 通过；`npm test` **1257 条全过**；`npm run build` 通过。
+
 ### AI 助手重构阶段 D：降噪、性能与能力边界打磨（2026-12-16）
 
 **问题**
