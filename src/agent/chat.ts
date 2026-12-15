@@ -26,6 +26,7 @@ import {
   parseRouteArguments,
   ROUTE_TOOL,
   routeSpec,
+  type RouteClarification,
   type RouteDecision,
   type RouteMode,
 } from './route.ts'
@@ -145,8 +146,16 @@ export type ChatEvent =
   | { type: 'writeRollback' }
   /** 核查结论有变化：界面据此列出「已确认 / 有矛盾 / 无法证实」。 */
   | { type: 'findings'; findings: Finding[] }
-  /** 一次请求结束。`outline` 表示这条回复是待确认的提纲（不写入文档）。 */
-  | { type: 'done'; turns: AgentTurn[]; reply: string; status?: ReplyStatus; outline?: boolean }
+  /** 一次请求结束。`outline` 表示这条回复是待确认的提纲（不写入文档）；
+   *  `clarify` 表示需求不够清楚，先请用户确认（带可点击选项）。 */
+  | {
+      type: 'done'
+      turns: AgentTurn[]
+      reply: string
+      status?: ReplyStatus
+      outline?: boolean
+      clarify?: RouteClarification
+    }
   /** 出错了。 */
   | { type: 'error'; message: string; status?: ReplyStatus }
 
@@ -863,6 +872,19 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
         planGate = routeMode !== 'direct'
         planningFast = routeMode === 'plan_fast'
         emit({ type: 'route', mode: routeMode, reason: decision?.reason ?? '' })
+        // 需求不够清楚：先问清楚再执行，不进入任何写入/工具通道。
+        if (decision?.clarify) {
+          const userTurn: AgentTurn = { kind: 'user', text: request.message }
+          const assistant: AgentTurn = { kind: 'assistant', text: decision.clarify.question }
+          settle({
+            type: 'done',
+            turns: [userTurn, assistant],
+            reply: decision.clarify.question,
+            status: 'done',
+            clarify: decision.clarify,
+          })
+          return
+        }
       }
       contract = contractFromDecision(decision, {
         message: request.message,

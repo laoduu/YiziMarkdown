@@ -513,7 +513,14 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
           break
         case 'done':
           finishWriter()
-          finishReply(finish, event.reply || summaryOf() || '', event.turns, event.status, event.outline)
+          finishReply(
+            finish,
+            event.reply || summaryOf() || '',
+            event.turns,
+            event.status,
+            event.outline,
+            event.clarify,
+          )
           break
         case 'error':
           finishWriter()
@@ -820,6 +827,24 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
                 {m.errorMessage}
               </div>
             )}
+            {m.role === 'assistant' &&
+              m.clarify &&
+              !streaming &&
+              i === messages.length - 1 &&
+              m.clarify.options.length > 0 && (
+                <div className="mb-1 mt-1 flex max-w-[85%] flex-wrap items-center gap-1.5">
+                  {m.clarify.options.map((option) => (
+                    <button
+                      key={option}
+                      type="button"
+                      onClick={() => handleSend(option)}
+                      className="rounded border border-[var(--editor-accent)] px-2 py-0.5 text-[0.6875rem] text-[var(--editor-accent)] hover:bg-[var(--editor-accent)]/10"
+                    >
+                      {option}
+                    </button>
+                  ))}
+                </div>
+              )}
             {m.role === 'assistant' &&
               m.outline &&
               m.status === 'done' &&

@@ -1395,6 +1395,38 @@ edit 1 uses r3y1; edit 2 uses 7e94.2 etc. Not duplicates.
 - 新增测试：`finishError` 保留轨迹与 trace；`forcedDelivery` 进入指标。
 - `npm test` 1199 条全过；`tsc --noEmit` 通过。
 
+### 需求不清晰时先向用户确认（2026-12-16）
+
+**问题**
+- 路由步虽然改由模型判断任务约定，但每次都强行给出 kind/style/target 并直接
+  执行；「帮我写点东西」「处理一下这段」这类缺主题、缺目标、指代不明的请求
+  会按猜测开始写或改，可能白跑一整轮甚至写错位置。
+- 执行前没有「先问清楚」的分支。
+
+**实现**
+- `route.ts`：
+  - `route` 工具新增 `needs_clarification`、`question`、`options` 字段；
+    `RouteDecision` 新增 `clarify?: { question; options }`。
+  - 路由提示词要求**只在真的无法安全判断时**才提问（缺主题/目标、指哪段不明、
+    指令矛盾），给出 1 个简短问题与 2–4 个可点击选项；有合理默认或历史已说明
+    时不要打断用户，小歧义用默认继续。
+  - `parseRouteArguments()` 解析澄清信息：问题为空的澄清视为无效；选项去空、
+    限 4 个。
+- `chat.ts`：路由返回 `clarify` 时直接以问题作为回复结束（`done.clarify`），
+  不进入写作/修订/工具通道，保留 [用户原话, 助手问题] 两轮历史，用户回答后
+  模型能带着上下文继续判断。
+- `panel-helpers.ts` / `AIChatPanel.tsx`：`finishReply()` 增加 `clarify` 参数
+  存入 `ChatMessage`；当前最后一条助手消息下方渲染可点击选项按钮，点一下即
+  把选项作为用户回复发送；也可以直接在输入框输入补充说明。
+
+**验证**
+- `tests/agentRoute.test.ts` 新增 2 条并更新 schema 断言：解析澄清问题/选项
+  （问题缺失不拦截）；不清晰需求只做一次路由调用、不产生 contract/write/
+  proposal，回复问题并带 `clarify` 与两轮历史。
+- `tests/agentBatch.test.ts` 新增 1 条：澄清问题与选项通过 `finishReply` 落到
+  消息上。
+- `npm test` **1247 条全过**；`npx tsc --noEmit` 通过；`npm run build` 通过。
+
 ### 修正逐节写作时编辑区仍不跟随滚动（2026-12-16）
 
 **问题**

@@ -18,11 +18,20 @@ export type RouteMode = 'direct' | 'plan' | 'plan_fast'
 /** 路由步给出的任务约定（scale 由 mode/outline_first 推导）。 */
 export type RouteContract = Pick<TaskContract, 'kind' | 'style' | 'target' | 'outlineFirst'>
 
+export interface RouteClarification {
+  /** 需要向用户确认的一句话问题。 */
+  question: string
+  /** 可直接点击的选项（可为空，用户也可以自己输入）。 */
+  options: string[]
+}
+
 export interface RouteDecision {
   mode: RouteMode
   reason: string
   /** 模型判断的任务约定；旧调用或字段不全时缺省，由本地规则兜底。 */
   contract?: RouteContract
+  /** 需求不够清楚：先向用户确认，不要直接执行。 */
+  clarify?: RouteClarification
 }
 
 export const ROUTE_TOOL = 'route'
@@ -69,12 +78,28 @@ export function routeSpec(): ToolSpec {
           description:
             'True when the request asks for a long or structured piece (a multi-section paper, report, or book) that should get an outline for review before writing. False for short text, answers, revisions and when the user is confirming an outline already in the conversation.',
         },
+        needs_clarification: {
+          type: 'boolean',
+          description:
+            'True only when the request is genuinely ambiguous and acting on a guess could waste work or write to the wrong place/target (e.g. unclear topic, missing goal, unclear which text or what kind of result). False for clear requests and when the history already answers the question.',
+        },
+        question: {
+          type: 'string',
+          description:
+            'When needs_clarification is true: one concise question to the user in their language. Empty otherwise.',
+        },
+        options: {
+          type: 'array',
+          items: { type: 'string' },
+          description:
+            'When needs_clarification is true: 2–4 short clickable choices the user can pick from. Empty otherwise.',
+        },
         reason: {
           type: 'string',
           description: 'One short sentence on why this choice.',
         },
       },
-      required: ['mode', 'kind', 'style', 'target', 'outline_first'],
+      required: ['mode', 'kind', 'style', 'target', 'outline_first', 'needs_clarification'],
     },
   }
 }
@@ -105,6 +130,7 @@ Judge by what the user means, not by surface words: a request may mention "sourc
 - target: chat, document (empty document), cursor, end, selection.
 - outline_first: true only for a long structured piece that should get an outline first. False if the user is confirming or refining an outline already in the conversation.
 - mode: direct for one answer or one action; plan when several parts need judgment to split; plan_fast when several parts split mechanically (one step per section, per question or per claim).
+- needs_clarification: ask before acting ONLY when the request is genuinely too vague to choose safely — e.g. no topic or goal for a writing request, unclear which passage/selection to act on, or contradictory instructions. Then set needs_clarification=true, write one concise question in the user's language and 2–4 short options (or fewer if natural). Do not ask when a sensible default is obvious, when the request is clear, or when the conversation already answers it. Small ambiguities should be resolved by choosing the best default and noting it, not by blocking.
 
 ${empty ? 'The document is currently empty.' : `Document outline:\n${outline}`}${readOnly}
 
@@ -131,6 +157,9 @@ export function parseRouteArguments(argumentsJson: string): RouteDecision | null
       style?: unknown
       target?: unknown
       outline_first?: unknown
+      needs_clarification?: unknown
+      question?: unknown
+      options?: unknown
     }
     const mode = args.mode
     if (mode !== 'direct' && mode !== 'plan' && mode !== 'plan_fast') return null
@@ -148,6 +177,19 @@ export function parseRouteArguments(argumentsJson: string): RouteDecision | null
         style: args.style as TaskStyle,
         target: args.target as TaskTarget,
         outlineFirst: args.outline_first === true,
+      }
+    }
+    if (args.needs_clarification === true) {
+      const question = typeof args.question === 'string' ? args.question.trim() : ''
+      const options = Array.isArray(args.options)
+        ? args.options
+            .filter((option): option is string => typeof option === 'string')
+            .map((option) => option.trim())
+            .filter((option) => option !== '')
+            .slice(0, 4)
+        : []
+      if (question !== '') {
+        decision.clarify = { question, options }
       }
     }
     return decision

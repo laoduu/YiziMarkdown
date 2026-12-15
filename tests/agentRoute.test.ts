@@ -57,6 +57,23 @@ test('route 参数带任务约定：解析出 kind/style/target/outline_first', 
   assert.equal(parseRouteArguments('{"mode":"direct","kind":"compose"}')?.contract, undefined)
 })
 
+test('route 参数可带澄清问题与选项；说明缺失时不拦截', () => {
+  const decision = parseRouteArguments(
+    JSON.stringify({
+      mode: 'direct',
+      needs_clarification: true,
+      question: '你想处理哪一部分？',
+      options: ['润色第二段', '压缩全文', '  ', 3],
+    }),
+  )
+  assert.deepEqual(decision?.clarify, {
+    question: '你想处理哪一部分？',
+    options: ['润色第二段', '压缩全文'],
+  })
+  const silent = parseRouteArguments('{"mode":"direct","needs_clarification":true}')
+  assert.equal(silent?.clarify, undefined)
+})
+
 test('route 工具 schema 的 required 在对象层', () => {
   const spec = routeSpec()
   assert.equal(spec.name, ROUTE_TOOL)
@@ -64,7 +81,7 @@ test('route 工具 schema 的 required 在对象层', () => {
     required?: string[]
     properties: Record<string, unknown>
   }
-  assert.deepEqual(parameters.required, ['mode', 'kind', 'style', 'target', 'outline_first'])
+  assert.deepEqual(parameters.required, ['mode', 'kind', 'style', 'target', 'outline_first', 'needs_clarification'])
   assert.equal(parameters.properties.required, undefined)
 })
 
@@ -354,6 +371,60 @@ test('模型路由说长篇先出提纲：即使消息本身没有关键词也�
   assert.match(payloads[1].system, /OUTLINE first/)
   assert.deepEqual(payloads[1].tools, [])
   assert.equal(events.some((event) => event.type === 'write'), false)
+})
+
+test('需求不清晰：路由步先向用户提问并给选项，不执行写作/工具', async () => {
+  const payloads: Parameters<StepTransport>[0][] = []
+  const transport: StepTransport = (payload, callbacks) => {
+    payloads.push(payload)
+    queueMicrotask(() => {
+      callbacks.onStep({
+        kind: 'toolCalls',
+        turns: [
+          {
+            kind: 'toolCall',
+            callId: 'r1',
+            name: ROUTE_TOOL,
+            arguments: JSON.stringify({
+              mode: 'direct',
+              kind: 'compose',
+              style: 'direct',
+              target: 'document',
+              outline_first: false,
+              needs_clarification: true,
+              question: '你想让我写什么主题、给谁看？',
+              options: ['产品介绍（面向客户）', '内部周报'],
+              reason: 'topic and audience are missing',
+            }),
+          },
+        ],
+      })
+    })
+    return { requestId: 'c', cancel: () => {}, dispose: () => {} }
+  }
+  const events: ChatEvent[] = []
+  runChat(
+    {
+      ...request(transport),
+      document: documentOfMarkdown(''),
+      message: '帮我写点东西',
+    },
+    (event) => events.push(event),
+  )
+  await settled(events)
+
+  assert.equal(payloads.length, 1, '只做了路由判断，没有调用写作模型')
+  assert.equal(events.some((event) => event.type === 'write'), false)
+  assert.equal(events.some((event) => event.type === 'proposal'), false)
+  assert.equal(events.some((event) => event.type === 'contract'), false)
+  const done = events.find((event) => event.type === 'done')
+  assert.ok(done && done.type === 'done')
+  assert.equal(done.type === 'done' ? done.reply : '', '你想让我写什么主题、给谁看？')
+  assert.deepEqual(done.type === 'done' ? done.clarify : undefined, {
+    question: '你想让我写什么主题、给谁看？',
+    options: ['产品介绍（面向客户）', '内部周报'],
+  })
+  assert.equal(done.type === 'done' ? done.turns.length : 0, 2)
 })
 
 test('路由无效时退回关键词判断', async () => {

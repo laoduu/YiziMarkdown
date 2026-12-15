@@ -5,6 +5,7 @@
  * 其他入口共用。放在组件里就只能靠读代码确认了。
  */
 
+import type { RouteClarification } from './route.ts'
 import type { TaskContract } from './task.ts'
 import type { ReplyStatus } from './types.ts'
 
@@ -35,6 +36,8 @@ export interface ChatMessage {
   routeReason?: string
   /** 这条回复是待确认的提纲（不写入文档），界面给出「按提纲写 / 修改提纲 / 直接写」。 */
   outline?: boolean
+  /** 需求不够清楚：向用户确认的问题与可点击选项。 */
+  clarify?: RouteClarification
   /** 最终状态；流式中为空。 */
   status?: ReplyStatus
   /** 错误说明（与正文分开显示：出错时已生成的内容仍保留在 content 里）。 */
@@ -74,6 +77,7 @@ export function finishReply(
   turns?: import('./types.ts').AgentTurn[],
   status: ReplyStatus = 'done',
   outline = false,
+  clarify?: RouteClarification,
 ): void {
   finish((previous) => {
     const last = previous[previous.length - 1]
@@ -85,6 +89,7 @@ export function finishReply(
       status,
       ...(turns && turns.length > 0 ? { turns } : {}),
       ...(outline ? { outline: true } : {}),
+      ...(clarify ? { clarify } : {}),
     }
     return next
   })

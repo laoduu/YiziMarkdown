@@ -669,6 +669,29 @@ test('批量任务结束/停止时生成对话小结，不会只留空回复', (
   assert.equal(messages[1].status, 'stopped')
 })
 
+test('澄清问题与选项落到消息上，供界面展示可点击选项', () => {
+  let messages: ChatMessage[] = [
+    { role: 'user', content: '帮我写点东西' },
+    { role: 'assistant', content: '', steps: [] },
+  ]
+  finishReply(
+    (update) => (messages = update(messages)),
+    '你想写什么主题？',
+    [
+      { kind: 'user', text: '帮我写点东西' },
+      { kind: 'assistant', text: '你想写什么主题？' },
+    ],
+    'done',
+    false,
+    { question: '你想写什么主题？', options: ['产品介绍', '周报'] },
+  )
+  assert.equal(messages[1].content, '你想写什么主题？')
+  assert.deepEqual(messages[1].clarify, {
+    question: '你想写什么主题？',
+    options: ['产品介绍', '周报'],
+  })
+})
+
 // ------------------------------------------------------------------ 界面呈现的状态
 
 test('路由理由与工具摘要落到消息/界面语言键', () => {
