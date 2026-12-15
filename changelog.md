@@ -1253,6 +1253,22 @@ edit 1 uses r3y1; edit 2 uses 7e94.2 etc. Not duplicates.
   缓存、15 页上限、失败原因、无实现时拒绝、runChat 注入与下一步可见。
 - `tsc --noEmit`、`check-i18n --strict` 通过。
 
+### 核查基准 fixture 与场景清单（2026-12-12）
+
+**问题**
+- 核查任务只有单测零散覆盖，缺少可重复的固定样例与场景清单，回归时难以
+  对照「应找到哪些结论、哪些无法证实」。
+
+**实现**
+- 新增 `tests/fixtures/agent/history-check.md` 与
+  `history-check.claims.json`：一篇带年份/人物/事实的历史核查样例与预期结论。
+- 新增 `tests/fixtures/agent/scenarios.json`：核查、改写、阅读等任务场景清单。
+- `AGENT-PLAN.md` 补充对应基准说明，供后续回归对照。
+
+**验证**
+- fixture 与场景清单纳入仓库，作为后续核查回归的固定对照；
+  当时 `npm test` 通过。
+
 ### 修订卡片避让与连线（2026-12-12）
 
 **问题**
