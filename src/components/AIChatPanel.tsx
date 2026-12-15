@@ -16,6 +16,7 @@ import { runChat, type ChatEvent } from '../agent/chat.ts'
 import { currentLocale } from '../agent/locale.ts'
 import type { BatchState } from '../agent/batch.ts'
 import {
+  batchSummary,
   finishError,
   finishReply,
   type ChatMessage,
@@ -361,12 +362,14 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
   // 自动滚动到底部：只跟着「本来就在底部」的用户走，用户往上翻时不抢。
   useEffect(() => {
     const el = scrollRef.current
-    if (el && stickToBottom.current) {
-      requestAnimationFrame(() => {
-        el.scrollTop = el.scrollHeight
-      })
-    }
-  }, [messages, streamingId])
+    if (!el || !stickToBottom.current) return
+    // 布局完成后再滚一次：计划条/思考/正文同时变高时也能跟到底部。
+    const raf = requestAnimationFrame(() => {
+      if (!stickToBottom.current) return
+      el.scrollTop = el.scrollHeight
+    })
+    return () => cancelAnimationFrame(raf)
+  }, [messages, streamingId, latestPlan, latestFindings])
 
   // 清空消息：先停掉正在跑的流，否则「停止」按钮会留下来。
   const handleClear = () => {
@@ -480,38 +483,43 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
   }
 
   /** 所有流式事件都落到「最后一条助手消息的执行轨迹」上。 */
-  const chatEventHandler = (finish: Finish) => (event: ChatEvent) => {
-    setMessages((prev) => applyChatEvent(prev, event))
-    switch (event.type) {
-      case 'contract':
-        contractRef.current = event.contract
-        break
-      case 'write':
-        if (!writerRef.current && beginAgentWrite) {
-          writerRef.current = beginAgentWrite(
-            writeTargetOf(contractRef.current?.target ?? 'cursor'),
-          )
-        }
-        writerRef.current?.append(event.text)
-        break
-      case 'writeBreak':
-        finishWriter()
-        break
-      case 'writeRollback':
-        writerRef.current?.rollback()
-        finishWriter()
-        break
-      case 'proposal':
-        onPropose?.([event.edit])
-        break
-      case 'done':
-        finishWriter()
-        finishReply(finish, event.reply, event.turns, event.status, event.outline)
-        break
-      case 'error':
-        finishWriter()
-        finishError(finish, setMessages, event.message, t, event.status)
-        break
+  const chatEventHandler = (finish: Finish) => {
+    let lastBatch: BatchState | null = null
+    const summaryOf = () => batchSummary(lastBatch, t)
+    return (event: ChatEvent) => {
+      if (event.type === 'batch') lastBatch = event.state
+      setMessages((prev) => applyChatEvent(prev, event))
+      switch (event.type) {
+        case 'contract':
+          contractRef.current = event.contract
+          break
+        case 'write':
+          if (!writerRef.current && beginAgentWrite) {
+            writerRef.current = beginAgentWrite(
+              writeTargetOf(contractRef.current?.target ?? 'cursor'),
+            )
+          }
+          writerRef.current?.append(event.text)
+          break
+        case 'writeBreak':
+          finishWriter()
+          break
+        case 'writeRollback':
+          writerRef.current?.rollback()
+          finishWriter()
+          break
+        case 'proposal':
+          onPropose?.([event.edit])
+          break
+        case 'done':
+          finishWriter()
+          finishReply(finish, event.reply || summaryOf() || '', event.turns, event.status, event.outline)
+          break
+        case 'error':
+          finishWriter()
+          finishError(finish, setMessages, event.message, t, event.status, summaryOf())
+          break
+      }
     }
   }
 
@@ -555,6 +563,8 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
         : `【已选择技能：${skill.name} - ${skill.summary}】`
       userContent = userContent ? `${skillInfo}\n${userContent}` : `${skillInfo}\n${t('ai.skillAutoRun')}`
     }
+    // 用户主动发新消息 / 继续任务：回到跟随状态，新回复应出现在可见范围。
+    stickToBottom.current = true
     const userMsg: ChatMessage = {
       role: 'user',
       content: outline ? t('ai.outlineWrite') : userContent,
@@ -648,6 +658,7 @@ export default function AIChatPanel({ open, onClose, docContent, docName, onInse
     const document = getDocument?.() ?? null
     if (!document) return
     const requestId = `ai-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    stickToBottom.current = true
     setMessages((prev) => [...prev, { role: 'assistant', content: '', steps: [] }])
     setStreamingId(requestId)
     finishWriter()

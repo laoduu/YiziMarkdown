@@ -921,6 +921,8 @@ const Editor = forwardRef<EditorRef, EditorProps>(({ content, onChange, onSearch
 
   const editorRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<EditorView | null>(null)
+  /** 是否跟随流式生成：在底部时为真，用户往上翻看上文时暂停，回到底部恢复。 */
+  const followOutputRef = useRef(true)
   /** 文档/提议变化时递增，右侧修订卡片据此重算位置。 */
   const [revisionTick, setRevisionTick] = useState(0)
   const revisionRaf = useRef(0)
@@ -1755,14 +1757,14 @@ const Editor = forwardRef<EditorRef, EditorProps>(({ content, onChange, onSearch
           const chunk = first ? prefix + text : text
           first = false
           started = true
-          // 用户本来就在底部时才跟随新内容；上翻阅读时不抢滚动。
-          const scroller = live.scrollDOM
-          const stick =
-            scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80
+          // 跟随状态跨写入组保留：前一节跟到底部时，下一节开始也继续跟随；
+          // 用户中途往上翻会关掉跟随，直到滚回底部才恢复。
+          const follow = followOutputRef.current
+          const scroll = follow || (firstChunk && live.state.doc.length === 0)
           live.dispatch({
             changes: { from: pos, insert: chunk },
             selection: { anchor: pos + chunk.length },
-            scrollIntoView: (firstChunk && live.state.doc.length === 0) || stick,
+            effects: scroll ? EditorView.scrollIntoView(pos + chunk.length, { y: 'nearest' }) : [],
             annotations: firstChunk ? [isolateHistory.of('before')] : [],
           })
           pos += chunk.length
@@ -2047,6 +2049,12 @@ const Editor = forwardRef<EditorRef, EditorProps>(({ content, onChange, onSearch
 
     viewRef.current = view
     trackPendingView(view)
+    followOutputRef.current = true
+    const onOutputScroll = () => {
+      const el = view.scrollDOM
+      followOutputRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 96
+    }
+    view.scrollDOM.addEventListener('scroll', onOutputScroll, { passive: true })
     syncRevision(view)
     viewReadyRef.current = true
     lastSyncedFromEditorRef.current = content
@@ -2191,6 +2199,7 @@ const Editor = forwardRef<EditorRef, EditorProps>(({ content, onChange, onSearch
 
     return () => {
       view.dom.removeEventListener('paste', onPaste, true)
+      view.scrollDOM.removeEventListener('scroll', onOutputScroll)
       editorRef.current?.removeEventListener('slash-menu-update', onSlashMenuUpdate)
       editorRef.current?.removeEventListener('slash-menu-close', onSlashMenuClose)
       if (revisionRaf.current) cancelAnimationFrame(revisionRaf.current)

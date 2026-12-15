@@ -1395,6 +1395,38 @@ edit 1 uses r3y1; edit 2 uses 7e94.2 etc. Not duplicates.
 - 新增测试：`finishError` 保留轨迹与 trace；`forcedDelivery` 进入指标。
 - `npm test` 1199 条全过；`tsc --noEmit` 通过。
 
+### 批量任务终结小结与流式输出滚动跟随（2026-12-16）
+
+**问题**
+- 按提纲逐节写完后，`runBatch()` 只把 `reply` 置空、`turns` 里放内部标记，对话气泡
+  没有任何终结反馈；用户看不出任务已完成、写了几节、内容在哪。修订批量同理。
+- 编辑区直接写入的滚动判断只在新 writer 内部按瞬时距离算；每节结束 `writeBreak`
+  后下一节另开 writer，滚动跟随丢失，活动光标跑到视口外继续生成。
+- 对话区自动滚动只依赖 `messages / streamingId`，计划条/核查结论出现改变可视高度
+  时不跟；用户之前上翻后发送新消息也不会回到跟随状态；轨迹里的步骤正文输出框
+  （`max-h-80 overflow-y-auto`）只有静态滚动，没有流式跟随。
+
+**实现**
+- `panel-helpers.ts`：新增 `batchSummary(batch, t)`：完成时按 compose/revise 输出
+  「已写完 N/M 节 / 已完成 N/M 节修订」；停止/失败输出「已停在第 N/M 节，已完成的
+  内容保留」；`finishError()` 新增可选 `summary`，正文为空时用它作为气泡内容，同时
+  保留独立错误说明。
+- `AIChatPanel.tsx`：每个请求的 `chatEventHandler` 记录最后一次 `batch` 状态，
+  `done` / `error` 时把小结交给 `finishReply` / `finishError`；对话自动滚动 effect
+  补齐 `latestPlan` / `latestFindings` 依赖，并在 rAF 内再次确认仍在跟随；发送消息 /
+  继续批量时恢复跟随状态。
+- `Editor.tsx`：新增跨写入组保留的 `followOutputRef`，由编辑区滚动事件维护（距底部
+  < 96px 为跟随，上翻即暂停，回到底部恢复）；直接写入用显式
+  `EditorView.scrollIntoView(cursor, { y: 'nearest' })` 跟随，不再因换节重置。
+- `AgentTrace.tsx`：步骤正文输出改为 `LiveOutput`，与思考框一致：运行时若在底部就
+  跟着滚，用户上翻时不抢。
+- 16 个语言文件新增 3 个 `ai.batch*` 文案。
+
+**验证**
+- `tests/agentBatch.test.ts` 新增 1 条：完成/停止/修订批量小结文本生成，以及停止
+  时 `finishError` 把小结放进正文并保持 `stopped`。
+- `npm test` **1244 条全过**；`npx tsc --noEmit` 通过；`npm run build` 通过。
+
 ### 长篇按提纲逐节写作（2026-12-16）
 
 **问题**

@@ -21,7 +21,7 @@ import {
 } from '../src/agent/batch.ts'
 import { capabilityProblem, classifyTask, isOutlineConfirmation } from '../src/agent/task.ts'
 import { applyChatEvent, toolSummary } from '../src/agent/panel-steps.ts'
-import { finishReply, type ChatMessage } from '../src/agent/panel-helpers.ts'
+import { batchSummary, finishError, finishReply, type ChatMessage } from '../src/agent/panel-helpers.ts'
 import { newLedger, proposeEdits } from '../src/agent/tools/edit.ts'
 import { pendingFrom } from '../src/agent/review/pending-edit.ts'
 
@@ -624,6 +624,49 @@ test('空白文档上 append 仍能生成写入提议，不再报「nothing to a
   assert.ok(pending)
   assert.equal(pending!.from, 0)
   assert.equal(pending!.to, 0)
+})
+
+test('批量任务结束/停止时生成对话小结，不会只留空回复', () => {
+  const doneState: BatchState = {
+    id: 'c',
+    op: 'compose',
+    instruction: '写论文',
+    units: [
+      { id: 'u1', index: 0, title: '摘要', status: 'done' },
+      { id: 'u2', index: 1, title: '引言', status: 'done' },
+    ],
+    current: -1,
+    currentChars: 0,
+    status: 'done',
+  }
+  const stoppedState: BatchState = {
+    ...doneState,
+    status: 'stopped',
+    units: [
+      { id: 'u1', index: 0, title: '摘要', status: 'done' },
+      { id: 'u2', index: 1, title: '引言', status: 'stopped' },
+    ],
+  }
+  const fakeT = (key: string, values?: Record<string, string>) => `${key}:${values?.done}/${values?.total}`
+  assert.equal(batchSummary(doneState, fakeT), 'ai.batchDoneCompose:2/2')
+  assert.equal(batchSummary({ ...doneState, op: 'polish' }, fakeT), 'ai.batchDoneRevise:2/2')
+  assert.equal(batchSummary(stoppedState, fakeT), 'ai.batchStopped:1/2')
+  assert.equal(batchSummary(undefined, fakeT), undefined)
+
+  let messages: ChatMessage[] = [
+    { role: 'user', content: '写论文' },
+    { role: 'assistant', content: '', steps: [] },
+  ]
+  finishError(
+    (update) => (messages = update(messages)),
+    () => {},
+    'cancelled',
+    (key) => key,
+    'stopped',
+    '已停在第 1/2 节',
+  )
+  assert.equal(messages[1].content, '已停在第 1/2 节')
+  assert.equal(messages[1].status, 'stopped')
 })
 
 // ------------------------------------------------------------------ 界面呈现的状态

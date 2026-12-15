@@ -100,6 +100,7 @@ export function finishError(
   message: string,
   t: (key: string, values?: Record<string, string>) => string,
   status?: ReplyStatus,
+  summary?: string,
 ): void {
   void setMessages
   finish((previous) => {
@@ -113,13 +114,17 @@ export function finishError(
       status ?? (message === 'cancelled' ? 'stopped' : /^timeout\b/.test(message) ? 'timeout' : 'error')
     let content = last.content
     if (content.trim() === '') {
-      // 停止在 agent 最后一步的正文中间时，正文只在 step.output 里：
-      // 提升到气泡里，别随停止一起消失。
-      const partial = [...(last.steps ?? [])]
-        .reverse()
-        .map((step) => step.output)
-        .find((output) => output.trim() !== '')
-      if (partial) content = partial
+      if (summary) {
+        content = summary
+      } else {
+        // 停止在 agent 最后一步的正文中间时，正文只在 step.output 里：
+        // 提升到气泡里，别随停止一起消失。
+        const partial = [...(last.steps ?? [])]
+          .reverse()
+          .map((step) => step.output)
+          .find((output) => output.trim() !== '')
+        if (partial) content = partial
+      }
     }
     const errorMessage =
       resolved === 'stopped' ? undefined : t('ai.error', { msg: message })
@@ -131,6 +136,26 @@ export function finishError(
     }
     return next
   })
+}
+
+/** 批量任务结束时给对话气泡的一句小结（按完成数与任务类型）。 */
+export function batchSummary(
+  batch: import('./batch.ts').BatchState | null | undefined,
+  t: (key: string, values?: Record<string, string>) => string,
+): string | undefined {
+  if (!batch) return undefined
+  const done = batch.units.filter(
+    (unit) => unit.status === 'done' || unit.status === 'awaiting_review',
+  ).length
+  const total = batch.units.length
+  const values = { done: String(done), total: String(total) }
+  if (batch.status === 'done') {
+    return t(batch.op === 'compose' ? 'ai.batchDoneCompose' : 'ai.batchDoneRevise', values)
+  }
+  if (batch.status === 'stopped' || batch.status === 'failed') {
+    return t('ai.batchStopped', values)
+  }
+  return undefined
 }
 
 /** 工具在界面上的名字。

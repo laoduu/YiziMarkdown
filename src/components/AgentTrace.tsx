@@ -192,14 +192,37 @@ function StepBlock({
       )}
 
       {step.output && (
-        <div className="max-h-80 overflow-y-auto whitespace-pre-wrap break-words border-l-2 border-[var(--editor-accent)] pl-1.5 text-[0.6875rem] leading-relaxed text-[var(--editor-text)]">
-          {step.output}
-        </div>
+        <LiveOutput text={step.output} live={live} />
       )}
 
       {step.tools.map((tool) => (
         <ToolRow key={`${step.index}:${tool.index ?? tool.name}`} tool={tool} t={t} />
       ))}
+    </div>
+  )
+}
+
+/** 流式输出框：只在本来就在底部/新开始时跟着滚；用户往上翻就看上文，不抢。 */
+function LiveOutput({ text, live }: { text: string; live: boolean }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const stick = useRef(true)
+
+  useEffect(() => {
+    if (!live) return
+    const el = ref.current
+    if (el && stick.current) el.scrollTop = el.scrollHeight
+  }, [text, live])
+
+  return (
+    <div
+      ref={ref}
+      onScroll={(event) => {
+        const el = event.currentTarget
+        stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 32
+      }}
+      className="max-h-80 overflow-y-auto whitespace-pre-wrap break-words border-l-2 border-[var(--editor-accent)] pl-1.5 text-[0.6875rem] leading-relaxed text-[var(--editor-text)]"
+    >
+      {text}
     </div>
   )
 }
