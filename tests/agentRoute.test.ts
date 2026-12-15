@@ -32,6 +32,31 @@ test('route 参数只接受三种模式', () => {
   assert.equal(parseRouteArguments('not json'), null)
 })
 
+test('route 参数带任务约定：解析出 kind/style/target/outline_first', () => {
+  const decision = parseRouteArguments(
+    JSON.stringify({
+      mode: 'plan',
+      kind: 'compose',
+      style: 'direct',
+      target: 'document',
+      outline_first: true,
+      reason: 'long paper',
+    }),
+  )
+  assert.deepEqual(decision, {
+    mode: 'plan',
+    reason: 'long paper',
+    contract: {
+      kind: 'compose',
+      style: 'direct',
+      target: 'document',
+      outlineFirst: true,
+    },
+  })
+  // 字段不全时退回本地规则，不生成半截约定。
+  assert.equal(parseRouteArguments('{"mode":"direct","kind":"compose"}')?.contract, undefined)
+})
+
 test('route 工具 schema 的 required 在对象层', () => {
   const spec = routeSpec()
   assert.equal(spec.name, ROUTE_TOOL)
@@ -39,7 +64,7 @@ test('route 工具 schema 的 required 在对象层', () => {
     required?: string[]
     properties: Record<string, unknown>
   }
-  assert.deepEqual(parameters.required, ['mode'])
+  assert.deepEqual(parameters.required, ['mode', 'kind', 'style', 'target', 'outline_first'])
   assert.equal(parameters.properties.required, undefined)
 })
 
@@ -216,6 +241,119 @@ test('direct：不进入计划，直接做一步', async () => {
   assert.ok(events.some((event) => event.type === 'proposal'))
   assert.ok((payloads[1].tools?.length ?? 0) > 1, '直接模式该拿到全部工具')
   assert.ok(!(payloads[1].system ?? '').includes('Current plan step'))
+})
+
+test('模型路由决定任务约定：关键词判错的请求也按模型判断走', async () => {
+  // 这句话按本地关键词很容易误判；路由步明确说是「对话回答」。
+  const seen: AgentTurn[][] = []
+  const payloads: Parameters<StepTransport>[0][] = []
+  const inner = scripted(
+    [
+      {
+        kind: 'toolCalls',
+        turns: [
+          {
+            kind: 'toolCall',
+            callId: 'r1',
+            name: ROUTE_TOOL,
+            arguments: JSON.stringify({
+              mode: 'direct',
+              kind: 'answer',
+              style: 'reply',
+              target: 'chat',
+              outline_first: false,
+              reason: 'user wants an explanation, not a draft',
+            }),
+          },
+        ],
+      },
+      { kind: 'done', text: '这是解释。' },
+    ],
+    seen,
+  )
+  const transport: StepTransport = (payload, callbacks) => {
+    payloads.push(payload)
+    return inner(payload, callbacks)
+  }
+  const events: ChatEvent[] = []
+  runChat(
+    {
+      ...request(transport),
+      document: documentOfMarkdown(''),
+      message: '撰写一段产品文案的写法是什么？',
+    },
+    (event) => events.push(event),
+  )
+  await settled(events)
+
+  const contract = events.find((event) => event.type === 'contract')
+  assert.ok(contract && contract.type === 'contract')
+  assert.equal(contract.type === 'contract' ? contract.contract.kind : '', 'answer')
+  assert.equal(contract.type === 'contract' ? contract.contract.style : '', 'reply')
+  assert.equal(events.some((event) => event.type === 'write'), false)
+  assert.equal(events.some((event) => event.type === 'text'), true)
+  // 路由步之后直接走单步直出，不再多一轮计划/工具。
+  assert.equal(payloads.length, 2)
+  assert.deepEqual(payloads[1].tools, [])
+})
+
+test('模型路由说长篇先出提纲：即使消息本身没有关键词也走提纲流程', async () => {
+  const seen: AgentTurn[][] = []
+  const payloads: Parameters<StepTransport>[0][] = []
+  const inner = scripted(
+    [
+      {
+        kind: 'toolCalls',
+        turns: [
+          {
+            kind: 'toolCall',
+            callId: 'r1',
+            name: ROUTE_TOOL,
+            arguments: JSON.stringify({
+              mode: 'direct',
+              kind: 'compose',
+              style: 'direct',
+              target: 'document',
+              outline_first: true,
+              reason: 'structured multi-section request',
+            }),
+          },
+        ],
+      },
+      { kind: 'done', text: '# 提纲\n\n## 一\n背景' },
+    ],
+    seen,
+  )
+  const transport: StepTransport = (payload, callbacks) => {
+    payloads.push(payload)
+    return inner(payload, callbacks)
+  }
+  const events: ChatEvent[] = []
+  runChat(
+    {
+      ...request(transport),
+      document: documentOfMarkdown(''),
+      // 消息故意不带论文/章节等关键词，只由路由模型判断。
+      message: '帮我准备一份可发表的东西，分几块讲清楚来龙去脉。',
+    },
+    (event) => events.push(event),
+  )
+  await settled(events)
+
+  const contract = events.find((event) => event.type === 'contract')
+  assert.ok(contract && contract.type === 'contract')
+  assert.equal(contract.type === 'contract' ? contract.contract.kind : '', 'compose')
+  assert.equal(
+    contract.type === 'contract' ? contract.contract.outlineFirst : false,
+    true,
+  )
+  const done = events.find((event) => event.type === 'done')
+  assert.ok(done && done.type === 'done')
+  assert.equal(done.type === 'done' ? done.outline : false, true)
+  assert.equal(payloads.length, 2)
+  assert.match(payloads[1].system, /OUTLINE first/)
+  assert.deepEqual(payloads[1].tools, [])
+  assert.equal(events.some((event) => event.type === 'write'), false)
 })
 
 test('路由无效时退回关键词判断', async () => {

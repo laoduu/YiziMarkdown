@@ -10,7 +10,7 @@ import { runAgentLoop } from './loop.ts'
 import type { AgentTurn, LoopEvent, ReplyStatus, StepResult, ToolOutput, ToolSpec } from './types.ts'
 import { buildBatchUnitPrompt, buildComposePrompt, buildOutlinePrompt, buildPlanningPrompt, buildSystemPrompt, MODES, type AgentMode } from './prompt.ts'
 import { needsPlan } from './planning.ts'
-import { capabilityProblem, classifyTask, isOutlineConfirmation, usesDirectChannel, type TaskContract } from './task.ts'
+import { capabilityProblem, contractFromDecision, isOutlineConfirmation, usesDirectChannel, type TaskContract } from './task.ts'
 import {
   batchPlanItems,
   cloneBatch,
@@ -25,6 +25,7 @@ import {
   parseRouteArguments,
   ROUTE_TOOL,
   routeSpec,
+  type RouteDecision,
   type RouteMode,
 } from './route.ts'
 import type { DocContext } from './tools/context.ts'
@@ -652,63 +653,6 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
     })()
   }
 
-  // 先定任务约定：输出在哪、何时生效。执行通道据此分流。
-  let contract: TaskContract = request.batchResume
-    ? request.batchResume.contract
-    : classifyTask({
-        message: request.message,
-        mode: request.mode,
-        document: request.document,
-      })
-  // 提纲确认：用户点了「按提纲写 / 直接写」，按单步直写执行，不再重复出提纲。
-  if (
-    !request.batchResume &&
-    contract.kind === 'compose' &&
-    contract.outlineFirst &&
-    isOutlineConfirmation(request.message)
-  ) {
-    contract = { ...contract, scale: 'single', outlineFirst: false, reason: 'outline confirmed' }
-  }
-  emit({ type: 'contract', contract })
-
-  // 历史超预算时丢掉最早的几条：模型看不到那部分了，告诉界面一声。
-  if (fitted.dropped > 0) emit({ type: 'forgot', dropped: fitted.dropped })
-
-  // 继续/重试一个批量任务：沿用原单元列表，从第一个未完成的单元开始。
-  if (request.batchResume) {
-    runBatch(request.batchResume.state)
-    return { cancel: cancelAll, dispose: cancelAll }
-  }
-
-  // 能力边界：一次运行做不完的超长请求，在调用模型之前就说明并给选项。
-  if (request.mode === 'edit' && contract.kind === 'compose') {
-    const problem = capabilityProblem(request.message)
-    if (problem) {
-      settle({ type: 'error', message: problem, status: 'error' })
-      return { cancel: cancelAll, dispose: cancelAll }
-    }
-  }
-
-  // 结构化批量：按章节/段落逐单元处理，单元级提交与真实进度。
-  const batch = detectBatch(contract, request.message, request.document)
-  if (batch) {
-    runBatch(batch)
-    return { cancel: cancelAll, dispose: cancelAll }
-  }
-
-  // 长篇先给提纲：提纲进对话，由用户选择按提纲写 / 修改提纲 / 直接写。
-  if (contract.kind === 'compose' && contract.outlineFirst) {
-    runOutline()
-    return { cancel: cancelAll, dispose: cancelAll }
-  }
-
-  // 单步直出：简单问答（流式进气泡）与短文案创作（流式写入文档）。
-  // 不经过路由/计划，一个模型调用完成，所以不会出现「计划几轮、正文藏着」。
-  if (usesDirectChannel(contract)) {
-    runDirect(contract)
-    return { cancel: cancelAll, dispose: cancelAll }
-  }
-
   // 计划可能有多步：每个步骤一次 update_plan + 读/改的往返，12 步不够
   // 走完 5-6 项。整体时限 20 分钟，防止真的跑飞。
   const MAX_STEPS = 20
@@ -728,6 +672,139 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
   let proposedThisStep = 0
   /** 上下文接近模型窗口：这一步起只交付，不再给工具。 */
   let forceDeliver = false
+
+  /** 路由步：一次独立的小模型调用，判断任务约定与执行方式。 */
+  const runRoute = async (): Promise<RouteDecision | null> => {
+    stepIndex++
+    thinkingThisStep = 0
+    outputThisStep = 0
+    toolsThisStep = []
+    const turns: AgentTurn[] = [...fitted.history, { kind: 'user', text: request.message }]
+    const systemForStep = buildRoutingPrompt(request.document, {
+      canEdit: request.mode === 'edit',
+    })
+    const startedAt = Date.now()
+    const requestChars = promptChars(systemForStep, turns)
+    emit({ type: 'step', index: stepIndex, max: MAX_STEPS })
+    try {
+      const result = await oneStep(
+        request,
+        {
+          system: systemForStep,
+          turns,
+          canEdit: false,
+          suppressText: true,
+          tools: [routeSpec()],
+          serverTools: [],
+          extraBody: noThinkingFor(request.provider) ?? undefined,
+        },
+        emit,
+        () => cancelled,
+        (handle) => {
+          inflight = handle
+        },
+      )
+      pushStep(trace, {
+        index: stepIndex,
+        phase: 'route',
+        promptChars: requestChars,
+        thinkingChars: thinkingThisStep,
+        outputChars: outputThisStep,
+        outcome: result.kind === 'done' ? 'done' : 'toolCalls',
+        tools: toolsThisStep,
+        ms: Date.now() - startedAt,
+        usage: result.usage,
+      })
+      if (result.kind !== 'toolCalls') return null
+      const call = result.turns.find(
+        (turn) => turn.kind === 'toolCall' && turn.name === ROUTE_TOOL,
+      )
+      return call && call.kind === 'toolCall' ? parseRouteArguments(call.arguments) : null
+    } catch (error) {
+      pushStep(trace, {
+        index: stepIndex,
+        phase: 'route',
+        promptChars: requestChars,
+        thinkingChars: thinkingThisStep,
+        outputChars: outputThisStep,
+        outcome: 'error',
+        tools: toolsThisStep,
+        ms: Date.now() - startedAt,
+      })
+      throw error
+    }
+  }
+
+  /** 路由完成后按任务约定分流。 */
+  const start = async () => {
+    let contract: TaskContract
+    if (request.batchResume) {
+      contract = request.batchResume.contract
+    } else {
+      let decision: RouteDecision | null = null
+      if (useRouter) {
+        decision = await runRoute()
+        if (cancelled) return
+        routeMode = decision?.mode ?? (needsPlan(request.message) ? 'plan' : 'direct')
+        routed = true
+        planGate = routeMode !== 'direct'
+        planningFast = routeMode === 'plan_fast'
+        emit({ type: 'route', mode: routeMode, reason: decision?.reason ?? '' })
+      }
+      contract = contractFromDecision(decision, {
+        message: request.message,
+        mode: request.mode,
+        document: request.document,
+      })
+      // 只有没拿到模型约定（未开路由/路由无效）时才用关键词兜底。
+      if (
+        !decision?.contract &&
+        contract.kind === 'compose' &&
+        contract.outlineFirst &&
+        isOutlineConfirmation(request.message)
+      ) {
+        contract = { ...contract, scale: 'single', outlineFirst: false, reason: 'outline confirmed' }
+      }
+    }
+    emit({ type: 'contract', contract })
+
+    // 历史超预算时丢掉最早的几条：模型看不到那部分了，告诉界面一声。
+    if (fitted.dropped > 0) emit({ type: 'forgot', dropped: fitted.dropped })
+
+    // 继续/重试一个批量任务：沿用原单元列表，从第一个未完成的单元开始。
+    if (request.batchResume) {
+      runBatch(request.batchResume.state)
+      return
+    }
+
+    // 能力边界：一次运行做不完的超长请求，在调用模型之前就说明并给选项。
+    if (request.mode === 'edit' && contract.kind === 'compose') {
+      const problem = capabilityProblem(request.message)
+      if (problem) {
+        settle({ type: 'error', message: problem, status: 'error' })
+        return
+      }
+    }
+
+    // 结构化批量：按章节/段落逐单元处理，单元级提交与真实进度。
+    const batch = detectBatch(contract, request.message, request.document)
+    if (batch) {
+      runBatch(batch)
+      return
+    }
+
+    // 长篇先给提纲：提纲进对话，由用户选择按提纲写 / 修改提纲 / 直接写。
+    if (contract.kind === 'compose' && contract.outlineFirst) {
+      runOutline()
+      return
+    }
+
+    // 单步直出：简单问答（流式进气泡）与短文案创作（流式写入文档）。
+    // 不经过计划循环，一个模型调用完成，所以不会出现「计划几轮、正文藏着」。
+    if (usesDirectChannel(contract)) {
+      runDirect(contract)
+      return
+    }
 
   const loop = runAgentLoop({
     history: [...fitted.history],
@@ -947,7 +1024,16 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
         status: 'error',
       })
     })
+  }
 
+  void start().catch((error: unknown) => {
+    if (cancelled) return
+    settle({
+      type: 'error',
+      message: error instanceof Error ? error.message : String(error),
+      status: 'error',
+    })
+  })
   return { cancel: cancelAll, dispose: cancelAll }
 }
 

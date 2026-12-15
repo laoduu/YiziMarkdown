@@ -9,6 +9,7 @@
  */
 
 import type { DocContext } from './tools/context.ts'
+import type { RouteDecision } from './route.ts'
 import { needsPlan } from './planning.ts'
 
 /** 任务大类。 */
@@ -236,6 +237,56 @@ export function capabilityProblem(message: string): string | null {
     '(2) ask for one section (a chapter or a few paragraphs) now, or ' +
     '(3) shorten the request.'
   )
+}
+
+/** 模型路由给出的任务约定 → 可执行的 TaskContract。
+ *
+ *  模型负责判断意图；本地只做安全校正：只读模式永不写文档、改写已有文本
+ *  必须走修订、研究类必须走工具循环、空文档上没有「选区」。
+ *  路由字段缺失或无效时退回本地规则。 */
+export function contractFromDecision(
+  decision: RouteDecision | null,
+  input: { message: string; mode: 'ask' | 'edit'; document: DocContext },
+): TaskContract {
+  if (!decision?.contract) return classifyTask(input)
+  const model = decision.contract
+  const emptyDocument = input.document.blocks.length === 0 || input.document.text.trim() === ''
+  const scale: TaskScale = decision.mode === 'direct' && !model.outlineFirst ? 'single' : 'multi'
+  const reason = decision.reason || 'model decision'
+
+  if (input.mode === 'ask') {
+    return {
+      kind: 'answer',
+      style: 'reply',
+      target: 'chat',
+      scale,
+      outlineFirst: false,
+      reason,
+    }
+  }
+
+  const kind = model.kind
+  const style =
+    kind === 'answer' || kind === 'research'
+      ? 'reply'
+      : kind === 'revise' || kind === 'structure'
+        ? 'review'
+        : model.style
+  const target: TaskTarget =
+    kind === 'answer' || kind === 'research'
+      ? 'chat'
+      : model.target === 'selection' && emptyDocument
+        ? 'document'
+        : model.target
+  return {
+    kind,
+    style,
+    target,
+    // 研究与多步请求必须走工具循环，不能因为 mode=direct 就退化成单步直出。
+    scale: kind === 'research' ? 'multi' : scale,
+    outlineFirst: kind === 'answer' || kind === 'research' ? false : model.outlineFirst,
+    reason,
+  }
 }
 
 /** 用户是否已经确认提纲方向（按提纲写 / 直接写，不再先生成提纲）。 */

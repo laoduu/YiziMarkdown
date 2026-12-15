@@ -1395,6 +1395,40 @@ edit 1 uses r3y1; edit 2 uses 7e94.2 etc. Not duplicates.
 - 新增测试：`finishError` 保留轨迹与 trace；`forcedDelivery` 进入指标。
 - `npm test` 1199 条全过；`tsc --noEmit` 通过。
 
+### 意图判定改由路由模型给出任务约定（2026-12-16）
+
+**问题**
+- 阶段 A 的 `classifyTask()` 用正则关键词判断 kind/style/target/outlineFirst。
+  关键词无法穷尽：「写论文，要有文献引用」被「引用」误判成核查，已修过一次，
+  但下一次换个说法仍可能误判；也不符合 agent 应由模型理解意图的逻辑。
+- 路由步原本只判断 direct / plan / plan_fast，任务类型与落点仍由本地规则决定，
+  模型没有机会纠正关键词的错误。
+
+**实现**
+- `route.ts`：
+  - `route` 工具扩展字段：`kind`（answer/compose/revise/research/structure）、
+    `style`（reply/direct/review）、`target`（chat/document/cursor/end/selection）、
+    `outline_first`，与 mode 一起在一次轻量调用里给出完整任务约定；
+  - `parseRouteArguments()` 解析可选 contract；字段不全时 contract 缺省，
+    由本地规则兜底（兼容旧调用/路由失败）；
+  - `buildRoutingPrompt()` 明确要求按语义判断而非表面词，说明各字段含义、
+    编辑已有文本必须 review、确认对话中的提纲时 outline_first=false，并带上
+    文档是否为空、提纲及只读模式约束。
+- `task.ts`：新增 `contractFromDecision()` 把模型约定转成 `TaskContract`，并做
+  安全校正：只读模式强制 answer/reply/chat；answer/research 不写文档；修订/
+  结构调整强制 review；研究类强制多步（走工具）；空文档不出现 selection；
+  仅当没有模型约定时退回 `classifyTask()`（规则只作兜底，不再作为主判定）。
+- `chat.ts`：`runChat()` 在分流前先执行路由步（`router: true` 时），拿到
+  contract 后再决定提纲 / 批量 / 单步直出 / 计划循环；路由无效时退回原规则。
+  无论问答、短文案还是长篇写作，生产路径都先由模型理解意图，再决定落在哪、
+  何时生效。
+
+**验证**
+- `tests/agentRoute.test.ts` 新增 3 条并更新 schema 断言：解析完整模型 contract；
+  关键词会误判的消息按模型判定走对话直出；消息不含关键词但模型判为长篇时
+  仍走提纲流程；路由无效时仍退回本地规则。
+- `npm test` **1240 条全过**；`npx tsc --noEmit` 通过；`npm run build` 通过。
+
 ### 写作请求误判为核查与空白文档无法提议写入（2026-12-16）
 
 **问题**

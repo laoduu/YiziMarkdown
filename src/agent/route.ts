@@ -1,31 +1,42 @@
 /**
- * 路由步：先判断这句话该怎么开始，再决定要不要计划、计划要不要快速出。
+ * 路由步：先判断「这句话要产出什么、落在哪、何时生效、该怎么开始」。
  *
  * 这是一次**独立的模型调用**（小提示 + 一个 `route` 工具、不思考），
- * 代替「关键词猜多件事」。模型只做分类，不回答问题。
+ * 代替「关键词猜意图」。模型只做分类，不回答问题；本地规则只在没走路由
+ * 或路由结果无效时兜底。
  *
  * 纯逻辑部分（提示词、工具 schema、解析）不引 Tauri，`node --test` 能直接跑。
  */
 
 import type { DocContext } from './tools/context.ts'
+import type { TaskContract, TaskKind, TaskStyle, TaskTarget } from './task.ts'
 import type { StepResult, ToolSpec } from './types.ts'
 
 /** 这句话该怎么开始。 */
 export type RouteMode = 'direct' | 'plan' | 'plan_fast'
 
+/** 路由步给出的任务约定（scale 由 mode/outline_first 推导）。 */
+export type RouteContract = Pick<TaskContract, 'kind' | 'style' | 'target' | 'outlineFirst'>
+
 export interface RouteDecision {
   mode: RouteMode
   reason: string
+  /** 模型判断的任务约定；旧调用或字段不全时缺省，由本地规则兜底。 */
+  contract?: RouteContract
 }
 
 export const ROUTE_TOOL = 'route'
 
-/** 路由工具：一个枚举 + 一句理由。 */
+const KINDS: readonly TaskKind[] = ['answer', 'compose', 'revise', 'research', 'structure']
+const STYLES: readonly TaskStyle[] = ['reply', 'direct', 'review']
+const TARGETS: readonly TaskTarget[] = ['chat', 'cursor', 'end', 'document', 'selection']
+
+/** 路由工具：执行方式 + 任务约定 + 一句理由。 */
 export function routeSpec(): ToolSpec {
   return {
     name: ROUTE_TOOL,
     description:
-      'Decide how the next step should start. Call this once; do not answer the user.',
+      'Decide what the user wants, where the result belongs, when it takes effect, and how to start. Call this once; do not answer the user.',
     parameters: {
       type: 'object',
       properties: {
@@ -33,20 +44,46 @@ export function routeSpec(): ToolSpec {
           type: 'string',
           enum: ['direct', 'plan', 'plan_fast'],
           description:
-            '`direct` for one passage edit or one answer; `plan` when the work has several parts and splitting it needs judgment; `plan_fast` when it obviously has several parts and the split is mechanical.',
+            '`direct` for one answer or one passage action; `plan` when the work has several parts and splitting it needs judgment; `plan_fast` when it obviously has several parts and the split is mechanical.',
+        },
+        kind: {
+          type: 'string',
+          enum: [...KINDS],
+          description:
+            '`answer` to explain or answer in chat; `compose` to create new text; `revise` to edit text that already exists; `research` when facts or web pages must be checked; `structure` to reorganise the document outline.',
+        },
+        style: {
+          type: 'string',
+          enum: [...STYLES],
+          description:
+            '`reply` to answer in the chat bubble; `direct` to write new text straight into the document as it streams; `review` to propose changes the user accepts or rejects (required when editing existing text).',
+        },
+        target: {
+          type: 'string',
+          enum: [...TARGETS],
+          description:
+            'Where the result lands: `chat`, the whole empty `document`, the `cursor`, the `end` of the document, or the current `selection`.',
+        },
+        outline_first: {
+          type: 'boolean',
+          description:
+            'True when the request asks for a long or structured piece (a multi-section paper, report, or book) that should get an outline for review before writing. False for short text, answers, revisions and when the user is confirming an outline already in the conversation.',
         },
         reason: {
           type: 'string',
-          description: 'One short sentence on why this mode.',
+          description: 'One short sentence on why this choice.',
         },
       },
-      required: ['mode'],
+      required: ['mode', 'kind', 'style', 'target', 'outline_first'],
     },
   }
 }
 
-/** 路由步的提示词：只给提纲，不给全文。 */
-export function buildRoutingPrompt(document: DocContext): string {
+/** 路由步的提示词：只给文档状态与提纲，不给全文。 */
+export function buildRoutingPrompt(
+  document: DocContext,
+  options: { canEdit?: boolean } = {},
+): string {
   const outline = document.blocks
     .slice(0, 60)
     .map((block, index) => {
@@ -54,14 +91,24 @@ export function buildRoutingPrompt(document: DocContext): string {
       return `${index + 1}. ${block.kind}: ${first}`
     })
     .join('\n')
+  const empty = document.blocks.length === 0
+  const readOnly =
+    options.canEdit === false
+      ? '\nThe document is read-only in this mode: never choose compose, revise, structure, direct or review; answer in chat (`answer`, `reply`, `chat`).\n'
+      : ''
 
-  return `You are the routing step of a writing agent. Read the user's message and the document outline, then call route once. Do not answer the user.
+  return `You are the routing step of a writing agent. Read the user's request, the conversation history and the document state, then call route once. Do not answer the user.
+Judge by what the user means, not by surface words: a request may mention "sources" or "citation" while still being a writing task, or ask to "write" while only wanting an explanation.
 
-- direct: one passage edit, one question answerable from the document or a quick lookup, or anything that does not need decomposition.
-- plan: several parts, and how to split them needs judgment — grouping by theme, deciding scope, or reorganising the article.
-- plan_fast: several parts with an obvious split — one step per section, per question, or per claim group (a fact check over an article belongs here). No deep analysis is needed to write the plan.
+- kind: answer (respond in chat), compose (create new text), revise (edit existing text), research (check facts or read web pages), structure (reorganise the document).
+- style: reply (chat bubble), direct (stream new text into the document), review (propose edits for accept/reject). Editing existing text must use review.
+- target: chat, document (empty document), cursor, end, selection.
+- outline_first: true only for a long structured piece that should get an outline first. False if the user is confirming or refining an outline already in the conversation.
+- mode: direct for one answer or one action; plan when several parts need judgment to split; plan_fast when several parts split mechanically (one step per section, per question or per claim).
 
-${outline ? `Document outline:\n${outline}\n\n` : ''}Call route now.`
+${empty ? 'The document is currently empty.' : `Document outline:\n${outline}`}${readOnly}
+
+Call route now.`
 }
 
 /** 从一次 `StepResult` 里读出路由决定；没有或无效时返回 `null`。 */
@@ -77,13 +124,33 @@ export function parseRoute(step: StepResult): RouteDecision | null {
 /** 解析 `route` 的参数；无效时返回 `null`。 */
 export function parseRouteArguments(argumentsJson: string): RouteDecision | null {
   try {
-    const args = JSON.parse(argumentsJson) as { mode?: unknown; reason?: unknown }
+    const args = JSON.parse(argumentsJson) as {
+      mode?: unknown
+      reason?: unknown
+      kind?: unknown
+      style?: unknown
+      target?: unknown
+      outline_first?: unknown
+    }
     const mode = args.mode
     if (mode !== 'direct' && mode !== 'plan' && mode !== 'plan_fast') return null
-    return {
+    const decision: RouteDecision = {
       mode,
       reason: typeof args.reason === 'string' ? args.reason.trim() : '',
     }
+    if (
+      KINDS.includes(args.kind as TaskKind) &&
+      STYLES.includes(args.style as TaskStyle) &&
+      TARGETS.includes(args.target as TaskTarget)
+    ) {
+      decision.contract = {
+        kind: args.kind as TaskKind,
+        style: args.style as TaskStyle,
+        target: args.target as TaskTarget,
+        outlineFirst: args.outline_first === true,
+      }
+    }
+    return decision
   } catch {
     return null
   }
