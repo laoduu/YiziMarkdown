@@ -1143,6 +1143,14 @@ export const zh = {
     followPreviewFont: '字体跟随预览',
     followPreviewFontHint: '关闭后使用 Word 默认字体：正文 Calibri / 等线，标题 Calibri Light / 等线 Light；缺字自动回退苹方 / 微软雅黑。',
   },
+  htmlExport: {
+    title: "导出 HTML",
+    standard: "标准导出",
+    standardHint: "完整交互：搜索、字号、明暗切换、目录同步；适合在浏览器中打开。",
+    compat: "兼容导出",
+    compatHint: "把样式写到每个元素上，不依赖样式表与脚本，并针对手机屏幕优化字号；适合在微信等受限查看器中打开。",
+    compatNote: "兼容导出固定为亮色，不显示浮动工具栏，目录改为可展开的静态列表。",
+  },
   docx: {
     tocHint: '右键目录 → 更新域（或按 F9）',
   },

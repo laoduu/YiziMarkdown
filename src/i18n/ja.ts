@@ -1125,6 +1125,14 @@ export const ja = {
     followPreviewFont: 'プレビューのフォントに合わせる',
     followPreviewFontHint: 'オフ時は Word 既定フォント（本文 Calibri / DengXian、見出し Calibri Light / DengXian Light、代替 PingFang SC / Microsoft YaHei）を使用。',
   },
+  htmlExport: {
+    title: "HTML をエクスポート",
+    standard: "標準エクスポート",
+    standardHint: "検索・文字サイズ・明暗切替・目次同期など全機能が使えます。ブラウザでの閲覧に最適です。",
+    compat: "互換エクスポート",
+    compatHint: "スタイルを各要素に直接書き込み、スタイルシートやスクリプトに依存せず、スマートフォン向けに文字サイズを最適化します。WeChat などの制限されたビューアに適しています。",
+    compatNote: "互換エクスポートは明るい配色に固定され、フローティングツールバーは表示されず、目次は展開式の静的リストになります。",
+  },
   docx: {
     tocHint: '目次を右クリック → フィールド更新（F9）',
   },

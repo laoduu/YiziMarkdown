@@ -10,7 +10,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { buildExportHtml } from '../src/lib/exportHtml.ts'
+import { buildExportHtml, filterExportRootStyle } from '../src/lib/exportHtml.ts'
 
 const base = {
   css: { base: '/* base */', math: '/* math */', theme: '/* theme */', user: '/* user */', outline: '/* outline */', reader: '/* reader */' },
@@ -31,6 +31,36 @@ test('把 <html> 上的 CSS 变量原样带进导出文档（设置面板的字�
   // 属性里的引号必须转义，否则 style 属性会被截断
   assert.match(html, /&quot;Microsoft YaHei&quot;/)
   assert.doesNotMatch(html, /style="[^"]*"Microsoft YaHei"/)
+})
+
+test('根元素内联样式去掉游标 data URL，避免 <meta charset> 被挤出前 1024 字节', () => {
+  const style = "--font-preview: 'MiSans'; --cursor-text: url(\"data:image/svg+xml;utf8,%3Csvg%3E\") 6 13, text; --preview-font-size: 20px; --cursor-arrow: url(data:image/svg+xml;base64,AAAA) 4 4, default;"
+  const filtered = filterExportRootStyle(style)
+  assert.equal(filtered, "--font-preview: 'MiSans'; --preview-font-size: 20px;")
+  const html = buildExportHtml({ ...base, rootStyle: style })
+  const htmlTag = html.match(/<html[^>]*>/)?.[0] || ''
+  assert.doesNotMatch(htmlTag, /--cursor-/)
+  assert.ok(htmlTag.length < 400)
+  // charset 声明必须落在文档前 1024 字节内
+  assert.ok(html.indexOf('<meta charset="utf-8">') < 1024)
+})
+
+test('主题变量选择器兼容 <html> class 被清除的查看器，并给不支持 color-mix 的引擎兜底', () => {
+  const html = buildExportHtml({
+    ...base,
+    css: { ...base.css, theme: ':root.theme-tech { --editor-bg: #111; } :root.theme-tech.dark { --editor-bg: #000; }' },
+  })
+  assert.match(html, /html\.theme-tech, body\.theme-tech \{ --editor-bg: #111; \}/)
+  assert.match(html, /html\.theme-tech\.dark, body\.theme-tech\.dark \{ --editor-bg: #000; \}/)
+  assert.doesNotMatch(html, /:root\.theme-tech/)
+  assert.match(html, /@supports not \(color: color-mix\(in srgb, red 10%, blue\)\)\{\.theme-tech\{--toc-bg:var\(--editor-surface\)/)
+})
+
+test('没有公式时不注入 KaTeX 样式（370 KB 字体样式不再进入普通文档）', () => {
+  const withoutMath = buildExportHtml({ ...base, css: { ...base.css, math: '' } })
+  assert.doesNotMatch(withoutMath, /<style>\/\* math \*\/<\/style>/)
+  const withMath = buildExportHtml(base)
+  assert.match(withMath, /<style>\/\* math \*\/<\/style>/)
 })
 
 test('把预览正文元素的内联样式带到导出正文（字号/行高/列宽与预览一致）', () => {
@@ -200,6 +230,73 @@ test('HTML 导出移动端 CSS 保留 900px 断点、阅读工具栏与品牌样
   assert.match(css, /\.export-readerbar/)
   assert.match(css, /\.export-brand/)
   assert.match(css, /font-size: max\(17px, var\(--preview-font-size, 20px\)\) !important/)
+})
+
+test('阅读工具栏统一底部居中，移动端搜索框限制为视口宽度百分比', () => {
+  const css = fs.readFileSync('src/styles/export-reader.css', 'utf8')
+  const bar = css.match(/\.export-readerbar \{[\s\S]*?\}/)?.[0] || ''
+  assert.match(bar, /left: var\(--export-main-center, 50%\)/)
+  assert.match(bar, /right: auto/)
+  assert.match(bar, /transform: translateX\(-50%\)/)
+  assert.match(bar, /max-width: calc\(100vw - 24px\)/)
+  assert.match(css, /\.export-readerbar button \{[\s\S]*?width: 40px/)
+  assert.match(css, /@media \(max-width: 900px\) \{[\s\S]*?\.export-readerbar button \{[^}]*width: 44px/)
+  assert.match(css, /@media \(max-width: 900px\) \{[\s\S]*?\.export-search \{[^}]*width: 92vw/)
+  assert.match(css, /@media \(max-width: 900px\) \{[\s\S]*?\.export-search \{[^}]*max-width: 560px/)
+  // 工具栏 / 搜索框以右侧正文列为中心，而不是整个视口
+  const search = css.match(/\.export-search \{[\s\S]*?\}/)?.[0] || ''
+  assert.match(search, /left: var\(--export-main-center, 50%\)/)
+  assert.match(search, /max-width: var\(--export-main-width, calc\(100vw - 32px\)\)/)
+})
+
+test('标准导出桌面端底部为固定工具栏留出空间，品牌链接不被遮挡', () => {
+  const tocCss = fs.readFileSync('src/styles/export-toc.css', 'utf8')
+  assert.match(tocCss, /\.export-shell \{[\s\S]*?padding: 24px 24px calc\(96px \+ env\(safe-area-inset-bottom\)\)/)
+})
+
+test('标准导出脚本按右侧正文列计算工具栏居中位置', () => {
+  const html = buildExportHtml({ ...base, title: '测试', lang: 'zh-CN' })
+  assert.match(html, /--export-main-center/)
+  assert.match(html, /--export-main-width/)
+  assert.match(html, /syncExportLayout/)
+  assert.match(html, /ResizeObserver/)
+})
+
+test('HTML 导出脚本强制外部链接在新窗口打开', () => {
+  const html = buildExportHtml({ ...base, title: '测试', lang: 'zh-CN' })
+  assert.match(html, /isExternalHref/)
+  assert.match(html, /setAttribute\('target', '_blank'\)/)
+  assert.match(html, /setAttribute\('rel', 'noopener noreferrer'\)/)
+  assert.match(html, /window\.open\(href, '_blank', 'noopener,noreferrer'\)/)
+  // 老版 X5 / WebView 的兼容兜底
+  assert.match(html, /webkitMatchesSelector/)
+})
+
+test('微信兼容模式：无脚本、无浮动工具栏，静态目录与回到顶部内联样式', () => {
+  const outline = { title: '目录', items: [{ level: 1, id: 't', text: '标题' }] }
+  const html = buildExportHtml({
+    ...base,
+    compat: true,
+    compatPalette: {
+      bg: '#f2fafb', text: '#132522', accent: '#0e7884', surface: '#e2f4f6', border: '#c9e8ea',
+      secondaryText: '#2f6b6f', fontFamily: 'MiSans, sans-serif', fontMono: 'Consolas, monospace', isDark: false,
+    },
+    bodyStyle: 'font-family:MiSans, sans-serif;font-size:20px;background-color:#f2fafb;color:#132522;',
+    outline,
+    title: '测试文档',
+    lang: 'zh-CN',
+  })
+  assert.match(html, /<details style="[^"]*"><summary[^>]*>目录<\/summary>/)
+  assert.match(html, /href="#t"/)
+  assert.match(html, /href="#export-top"/)
+  assert.match(html, /https:\/\/md\.yizigpt\.com\/\?utm_source=html_export/)
+  assert.match(html, /target="_blank" rel="noopener noreferrer" style="[^"]*">YiziMarkdown<\/a>/)
+  assert.match(html, /background-color:#f2fafb/)
+  assert.doesNotMatch(html, /export-readerbar/)
+  assert.doesNotMatch(html, /export-search/)
+  assert.doesNotMatch(html, /<script/)
+  assert.doesNotMatch(html, /<style>/)
+  assert.match(html, /yizimarkdown-export-version" content="3"/)
 })
 
 test('目录过长时限制高度并在卡片内滚动，不一路顶到页面底部', () => {

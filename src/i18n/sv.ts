@@ -1125,6 +1125,14 @@ export const sv = {
     followPreviewFont: 'Använd förhandsgranskningens teckensnitt',
     followPreviewFontHint: 'Av: Words standardteckensnitt – brödtext Calibri / DengXian, rubriker Calibri Light / DengXian Light (reserv PingFang SC / Microsoft YaHei).',
   },
+  htmlExport: {
+    title: "Exportera HTML",
+    standard: "Standardexport",
+    standardHint: "Full interaktivitet: sökning, teckenstorlek, ljus/mörk, synkroniserad innehållsförteckning. Bäst i webbläsare.",
+    compat: "Kompatibel export",
+    compatHint: "Skriver stilar direkt på varje element, utan stilmall eller skript, och optimerar teckenstorlekar för telefoner. Bäst för begränsade visare som WeChat.",
+    compatNote: "Kompatibel export använder alltid ljusa färger, döljer den flytande verktygsraden och visar en utfällbar statisk innehållsförteckning.",
+  },
   docx: {
     tocHint: 'Högerklicka på innehållsförteckningen → Uppdatera fält (F9)',
   },

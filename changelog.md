@@ -6,6 +6,265 @@
 >
 > **更新重点**：AI 助手从「prompt 拼接」改造为工具调用 Agent —— 按块／句子定位的结构化编辑、逐句接受或拒绝的提议审阅、多步推理。计划见仓库根目录 `AGENT-PLAN.md`。
 
+### HTML 标准导出：裁剪基础样式，导出体积再降（2026-12-17，阶段 3）
+
+**问题**
+- 标准导出一直把完整的 `globals.css`（约 184 KB 处理前）注入导出文件，其中包含
+  侧栏、工具栏、状态栏、AI 面板、设置弹窗等应用界面样式，导出页根本用不到。
+- 阶段 3 计划把基础样式裁剪到正文相关部分，降低单文件体积。
+
+**实现**
+- 新增 `scripts/build-export-css.mjs`：按 section 标题从 `src/styles/globals.css`
+  抽取正文需要的段落（主题变量、基础样式、主编辑区、编辑器内容样式、任务列表、
+  KaTeX 溢出修复、TOC 目录、提示块、选择 / 焦点），生成
+  `src/styles/export-base.css`；并去掉 `@tailwind utilities`（导出页只用
+  components 层的 `prose` / `prose-lg`）。
+- `src/App.tsx`：标准导出改为动态导入 `export-base.css?inline` 作为 `css.base`；
+  插件导出仍用完整 `globals.css`。
+- `package.json`：`predev` 自动生成导出样式；`build` 链路增加
+  `build-export-css.mjs --check`，防止 `globals.css` 改动后生成文件过期；
+  新增 `npm run check:export-css`。
+- `src/styles/export-base.css`：提交生成结果（约 36 KB 源文件；Vite + Tailwind
+  处理后约 71 KB，原来约 184 KB）。
+
+**验证**
+- `node scripts/build-export-css.mjs --check`：同步。
+- 处理后基础样式从约 184 KB 降到约 71 KB，标准导出文件预计再减少约 110 KB。
+- `npx tsc --noEmit`：无错误。
+- `npm test`：1266 条全部通过。
+- `npm run build`：全部检查与构建通过（主包 gzip 878.1 KB，预算内）。
+
+### HTML 标准导出：工具栏按正文列居中与底部留白（2026-12-17）
+
+**问题**
+- 有左侧目录时，底部阅读工具栏和搜索框仍按整个视口居中，相对右侧正文列偏左。
+- 电脑浏览器滚到页面底部时，固定工具栏会盖住品牌 footer 里的 YiziMarkdown 链接
+  （桌面端 `.export-shell` 底部只有 48px 留白，移动端已有 96px）。
+
+**实现**
+- `src/styles/export-reader.css`：`.export-readerbar` 与 `.export-search` 的 `left`
+  改为 `var(--export-main-center, 50%)`；搜索框基础 `max-width` 改为
+  `var(--export-main-width, calc(100vw - 32px))`，不超出右侧正文列。
+- `src/lib/exportHtmlScript.ts`：新增 `syncExportLayout()`，读取 `.export-main` 的
+  `getBoundingClientRect()`，把中心点与宽度写入 `--export-main-center` /
+  `--export-main-width`；在初始化、resize、load 与 `ResizeObserver` 时同步。
+  无脚本时回退 `50%`，仍按视口居中。
+- `src/styles/export-toc.css`：`.export-shell` 底部 padding 从 `48px` 改为
+  `calc(96px + env(safe-area-inset-bottom))`，桌面端滚到底时品牌链接位于工具栏上方。
+- `tests/exportHtml.test.ts`：新增工具栏 / 搜索框变量居中、底部留白与脚本布局同步断言。
+
+**验证**
+- `node --test tests/exportHtml.test.ts`：29 条通过。
+- `npx tsc --noEmit`：无错误。
+- `npm test`：1266 条全部通过。
+- `npm run build`：全部检查与构建通过。
+
+### HTML 导出：修复暗色标准导出加粗不可见与兼容导出品牌链接（2026-12-17）
+
+**问题**
+- 标准导出切到暗色后，加粗文字仍是浅色主题的深色 `#132522`，在暗背景上几乎不可见。
+- 兼容导出底部缺少 YiziMarkdown 品牌链接（标准导出有）。
+
+**实现**
+- `src/lib/exportHtml.ts`：
+  - 主题变量选择器从 `.theme-x` 改为 `html.theme-x, body.theme-x`。此前 `.theme-x` 也会命中
+    正文容器 `.editor-content.theme-x`，把浅色主题的 `--strong-color` 等变量定义在容器上，
+    暗色模式下覆盖了从 body 继承的深色值；改回只挂在 html / body 后，容器继承暗色令牌。
+  - 兼容导出在「回到顶部」下方补 YiziMarkdown 品牌链接（内联样式 + `target="_blank"`
+    + `rel="noopener noreferrer"`，复用 `BRAND_URL`）。
+- `tests/exportHtml.test.ts`：更新主题选择器断言，新增兼容导出品牌链接断言。
+
+**验证**
+- 浏览器内实测标准导出切暗色：`strong` 计算色 `rgb(201, 232, 230)`（#C9E8E6），
+  H1 切到暗色强调色 `#67E8F9`，背景 `#0B1A1C`。
+- `npx tsc --noEmit`：无错误。
+- `npm test`：1264 条全部通过。
+- `npm run build`：全部检查与构建通过。
+
+### HTML 兼容导出：修复子元素字号被二次缩放（2026-12-17）
+
+**问题**
+- 用户反馈兼容导出中加粗、行内代码、有序 / 无序列表等文字字号与正文不统一，页面字号忽大忽小。
+- 实测导出文件：正文 `p` 出现 `16px` 与 `10.4px` 两种，`strong` 出现 `12.9 / 10.4 / 8.4px`，
+  `li` 全为 `12.9px`，`td` 全为 `8.4px`。
+- 根因：`flattenComputedStyles` 边遍历边写 `style`。父元素先被改成缩放后的 `16px`，
+  子元素再读 `getComputedStyle` 时继承到的已经是缩放后的字号，又乘了一次缩放比例；
+  嵌套越深字号越小（12.9 → 10.4 → 8.4）。
+- 另外 Tailwind typography 给行内 `code` 设了 `0.875em`，在正文里会突然变小。
+
+**实现**
+- `src/lib/exportBody.ts`：
+  - 改为两阶段：先把所有元素的 computed style 计算完并放进 `pending`，最后统一写回
+    `style`，保证子元素读到的都是原始继承值；
+  - 行内 `code`（不在 `pre` 内）改为跟随父元素缩放后的字号，与正文 / 标题一致；
+  - 代码块 `pre code` 保留略小字号，但手机端下限 14px。
+- 浏览器内重新验证：`p` / `strong` / `li` / `td` / 行内 `code` 均为 `16px`，
+  `h1 28px` / `h2 22px`，代码块 `14px`。
+
+**验证**
+- `npx tsc --noEmit`：无错误。
+- `npm test`：1264 条全部通过。
+- `npm run build`：全部检查与构建通过。
+
+### HTML 导出：兼容模式更名与手机字号优化（2026-12-17）
+
+**问题**
+- 兼容导出在手机微信里正文 19.8px、H1 39.6px、H2 29.7px，标题与正文都偏大；
+  兼容模式面向手机屏幕，不应沿用桌面预览的 20px 基准。
+- 导出配置面板把第二个选项叫「微信兼容」，但兼容导出并不只针对微信，命名过窄。
+
+**实现**
+- `src/lib/exportBody.ts`：
+  - 导出 `COMPAT_BASE_FONT_SIZE = 16`；`flattenComputedStyles` 按容器当前字号计算
+    缩放比例（`16 / 容器字号`），把字号缩到 16px 基准；标题再按上限收敛：
+    H1 28px / H2 22px / H3 19px / H4 17px / H5–H6 16px；
+  - 行高、字距、内外边距按该元素实际缩放比例同步缩小，避免字小了间距仍很大。
+- `src/App.tsx`：兼容导出的外层容器 `font-size` 改为 16px，不再使用桌面预览字号。
+- 兼容模式内部值 `wechat` → `compat`：`settingsStore.htmlExportMode` 类型、默认值与
+  存量迁移（旧 `wechat` 自动转为 `compat`）、`HtmlExportDialog`、`App.handleExport`
+  同步调整。
+- `src/i18n/*.ts`：16 种语言的 `htmlExport` 词条改为通用「兼容导出」文案，
+  说明面向手机屏幕与微信等受限查看器。
+- `changelog` / 发布说明同步更名与字号优化说明。
+
+**验证**
+- `npx tsc --noEmit`：无错误。
+- `npm test`：1264 条全部通过。
+- `npm run build`：全部检查与构建通过。
+- 浏览器内验证兼容导出：H1 28px / H2 22px / H3 19px / 正文 16px，行高与边距同步缩小。
+
+### HTML 导出：新增微信兼容模式与导出配置面板（2026-12-17）
+
+**问题**
+- 微信本地文件预览器不执行 `<style>` 与 `<script>`：标准导出在微信里会变成黑白、
+  字号退回默认、工具栏点击无反应；系统浏览器打开同一文件完全正常。
+- 用户希望增加兼容方式，但不能只加一个空选项：需要先把「逐元素内联计算样式」
+  的兼容导出真正做出来，再通过导出配置面板让用户选择。
+
+**实现**
+- 新增 `src/components/HtmlExportDialog.tsx`：导出 HTML 前先选「标准导出 / 微信兼容」，
+  仿 DOCX 弹窗样式；选择写入 `settingsStore.htmlExportMode`（默认 `standard`，存量存档
+  缺键时回落标准）。
+- `src/lib/exportBody.ts`：新增 `compat` 选项与 `flattenComputedStyles()`：
+  - 兼容模式先移除 `root/body` 的 `dark` 类固定亮色，渲染完成后恢复；
+  - 遍历正文元素，用 `getComputedStyle` 把颜色、背景、字体、字号、行高、字重、对齐、
+    内外边距、边框、圆角、列表样式、图片 `max-width`、表格 `border-collapse` 等
+    解析成实色/像素值写入 `style=""`；跳过 SVG 子树；
+  - 外部链接强制写入 `target="_blank"` / `rel="noopener noreferrer"`；
+  - 返回离屏容器的实色 `palette`，供外壳、静态目录和回到顶部链接使用。
+- `src/lib/exportHtml.ts`：
+  - 新增 `compat` / `compatPalette` 输入与兼容版页面分支：不输出 `<style>`、不输出
+    脚本、无浮动工具栏/搜索；正文前是纯 HTML `<details>` 静态目录，文末是
+    `↑ 回到顶部` 锚点，全部内联样式；
+  - 导出标记版本 `2 → 3`。
+- `src/App.tsx`：工具栏点「导出 HTML」改为打开配置弹窗；`handleExport` 增加 HTML
+  选项参数；导出模块（`exportBody` / `exportHtml`）改为按需动态导入，避免主包膨胀。
+- `src/i18n/*.ts`：16 种语言补充 `htmlExport.*` 6 个词条。
+- `tests/exportHtml.test.ts`：新增微信兼容模式断言（无脚本/无样式表、静态目录、
+  回到顶部、版本号 3）。
+
+**验证**
+- `node --test tests/exportHtml.test.ts`：27 条通过。
+- `npm test`：1264 条全部通过。
+- `npx tsc --noEmit`：无错误。
+- `npm run build`：全部检查与构建通过（主包 gzip 877 KB，回到 880 KB 预算内）。
+- 浏览器内用离屏 iframe 验证兼容模式：无 `<script>` / `<style>`，正文、表格、目录、
+  回到顶部均正常渲染；微信真机效果待用户用新导出的文件确认。
+
+### HTML 导出：放大阅读工具栏、微信兼容与体积优化（2026-12-17）
+
+**问题**
+- 阅读工具栏按钮偏小，触屏上不易点中。
+- 导出的 HTML 在微信里打开出现主题色丢失（黑白）、字体异常、工具栏点击无响应。
+  排查发现：
+  - `<html style>` 里带了自绘光标的 SVG data URL，把 `<meta charset="utf-8">`
+    推到文件约 2.2 KB 处，超出浏览器预扫描的前 1024 字节；查看器可能按本地编码
+    解码或忽略后续样式。
+  - 无公式文档也总是注入 371 KB 的 KaTeX 样式（含 20 个内联 woff2 字体），
+    使导出文件膨胀到 600 KB+；旧版导出约 534 KB，微信查看器对超大文件/样式更易失败。
+  - 主题变量选择器是 `:root.theme-x`，一旦查看器清掉 `<html>` 的 class，主题色
+    全部退回 `:root` 默认黑白；旧引擎不支持 `color-mix()` / `:where()` 等也会丢样式。
+  - 导出脚本直接依赖 `Element.closest`、`classList.toggle(force)` 等新 API。
+
+**实现**
+- `src/styles/export-reader.css`：工具栏按钮基础 34→40px（A-/A+ 30→36px，图标 16→18px），
+  移动端 36→44px（A-/A+ 40px）；补 `-webkit-backdrop-filter`、旧引擎 `font-size` /
+  `min()` / `inset` 回退；移动端目录宽度改为 `86vw + max-width:320px`。
+- `src/lib/exportHtml.ts`：
+  - 新增 `filterExportRootStyle`：按顶层分号解析内联样式，剔除 `--cursor-*` 变量
+    （含引号 / 括号内分号），保留字体、字号、行高、列宽等变量；`<meta charset>`
+    回到文件前 1024 字节内。
+  - 主题 CSS 的 `:root.theme-` 选择器导出时改为 `.theme-`，让 body / 正文容器上
+    的主题类也能生效；新增 `@supports not (color: color-mix(...))` 令牌兜底。
+  - 空的 `math` / `user` / `outline` 样式块不再输出空 `<style>`；`SCREEN_CSS`
+    补 `width:auto` 与 `text-size-adjust:100% !important`。
+- `src/App.tsx`：仅当导出正文含 KaTeX 节点（`class` 含 `katex`）时才注入 `katexCss`；
+  普通文档导出体积从 600 KB+ 降到约 250 KB。
+- `src/lib/exportHtmlScript.ts`：新增 `closestEl`（`matches` / `webkitMatchesSelector`
+  + 向上遍历）、`requestAnimationFrame` 回退；`classList.toggle(force)` 改为
+  `add/remove`，兼容旧版 X5 / WebView。
+- `tests/exportHtml.test.ts`：新增根样式过滤 / charset 位置、主题选择器与 color-mix
+  兜底、KaTeX 按需注入、工具栏尺寸与脚本兜底断言。
+
+**验证**
+- `node --test tests/exportHtml.test.ts`：26 条通过。
+- `npm test`：1263 条全部通过。
+- `npx tsc --noEmit`：无错误。
+- `npm run build`：全部检查与构建通过。
+
+### HTML 导出：工具栏 / 搜索框移动端适配与外部链接新窗口（2026-12-17）
+
+**问题**
+- 导出的 HTML 在小屏上，右下角阅读工具栏（搜索、A-/A+、明暗、回到顶部等）
+  偏右且显示不全；搜索面板打开后也过宽，窄屏上超出可视区域。
+- 正文中的外部链接没有 `target="_blank"`，点击后会直接把当前导出页导航走。
+
+**实现**
+- `src/styles/export-reader.css`：
+  - `.export-readerbar` 改为 `left: 50%; right: auto; transform: translateX(-50%)`，
+    桌面与移动端统一在底部居中浮于内容上；补 `max-width: calc(100vw - 24px)`
+    与 `box-sizing: border-box`，移动端 `max-width: calc(100vw - 16px)`。
+  - 移动端 `.export-search` 改为 `left: 50%; width: 92vw; max-width: 560px;`
+    `transform: translateX(-50%)`，用百分比限制搜索框宽度；`.export-search-box`
+    补 `min-width: 0`，基础搜索框补 `max-width` / `box-sizing`。
+- `src/lib/exportHtmlScript.ts`：新增 `isExternalHref`（匹配 `http://`、`https://`、
+  `//`），初始化时给所有外部 `<a>` 强制写入 `target="_blank"` 与
+  `rel="noopener noreferrer"`；点击事件里再兜底 `window.open(..., '_blank',
+  'noopener,noreferrer')`，覆盖页面内写死的 `target="_self"`。
+- `tests/exportHtml.test.ts`：新增工具栏/搜索框 CSS 断言与外部链接脚本断言。
+
+**验证**
+- `node --test tests/exportHtml.test.ts`：23 条通过（新增 2 条）。
+- `npm test`：1260 条全部通过。
+- `npx tsc --noEmit`：无错误。
+- `npm run build`：全部检查与构建通过。
+
+### 修复源码 / 实时模式导出 HTML、PDF 正文空白（2026-12-17）
+
+**问题**
+- 用户在源码 / 实时模式导出 HTML，打开后只有外壳与工具栏，正文空白；查看源码可见
+  `<div class="editor-content ..."></div>` 为空（导出的 607 KB 文件里只有样式和脚本）。
+- 根因：`App.tsx` 的 `buildExportHtml` 与 PDF 分支直接读当前 `.editor-content` 的
+  innerHTML，而 `PreviewPane` 只在 preview / split 模式下才渲染正文（`active=false`
+  时把 `renderedChunks` 清空）。源码 / 实时模式下该节点存在但为空，导出因此拿到空串。
+- 同样地，预览有 150 ms 防抖与分块空闲渲染，刚输入完就导出还可能拿到旧内容或半截正文；
+  PDF 分支克隆同一个空节点，也会得到空白 PDF。
+
+**实现**
+- 新增 `src/lib/exportBody.ts`：`renderExportBody()` 在离屏容器里直接从 Markdown 源码
+  走一遍与预览同源的流程 —— 插件 `extendMarkdownIt` / `postRender`、`postRenderCore`
+  （公式与 Mermaid）、代码块 `withCodeLineNumbers`、`img-para` 标记、本地图片经
+  `read_image_base64` 转 data URL（失败回退 alt 文本），并返回正文 HTML、大纲与纯文本。
+- `App.tsx` 的 `buildExportHtml` 改为始终调用 `renderExportBody` 生成正文与大纲 /
+  摘要，不再读预览 DOM；PDF 分支删除克隆预览节点与重渲染 Mermaid 的旧逻辑，统一走
+  `buildExportHtml({ print: true })`（打印亮色 Mermaid 由既有 `prepareMermaidForExport` 处理）。
+- HTML 与 PDF 导出不再受当前视图模式、预览防抖或分块渲染进度影响。
+
+**验证**
+- `npx tsc --noEmit`：无错误。
+- `npm test`：1258 条全部通过。
+- `npm run build`：版本 / i18n / 主题 / 文档 / 站点门禁与 Vite 构建全部通过。
+
 ### AI 助手改造：计划文档与 agent 循环骨架（2026-12-09）
 
 **问题**

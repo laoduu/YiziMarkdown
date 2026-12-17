@@ -1125,6 +1125,14 @@ export const es = {
     followPreviewFont: 'Usar la fuente de la vista previa',
     followPreviewFontHint: 'Desactivado: fuentes predeterminadas de Word: texto Calibri / DengXian, títulos Calibri Light / DengXian Light (respaldo PingFang SC / Microsoft YaHei).',
   },
+  htmlExport: {
+    title: "Exportar HTML",
+    standard: "Exportación estándar",
+    standardHint: "Interactividad completa: búsqueda, tamaño de fuente, claro/oscuro, índice sincronizado. Ideal para navegadores.",
+    compat: "Exportación compatible",
+    compatHint: "Escribe los estilos directamente en cada elemento, sin hoja de estilos ni scripts, y optimiza los tamaños de fuente para teléfonos. Ideal para visores restringidos como WeChat.",
+    compatNote: "La exportación compatible usa siempre colores claros, oculta la barra flotante y muestra un índice estático desplegable.",
+  },
   docx: {
     tocHint: 'Haz clic derecho en el índice → Actualizar campo (F9)',
   },

@@ -240,6 +240,9 @@ export interface SettingsState {
   /** 字体跟随预览 */
   docxFollowPreviewFont: boolean
 
+  // HTML 导出弹窗：标准 / 兼容，记住上次选择
+  htmlExportMode: 'standard' | 'compat'
+
   // 插件导出弹窗（EPUB 等，v0.4.4）
   /** 按 `${pluginId}:${format}` 记住的偏好项（只存 checkbox / select，见 lib/exportOptions.ts） */
   pluginExportOptions: Record<string, Record<string, unknown>>
@@ -391,6 +394,8 @@ export const useSettingsStore = create<SettingsState>()(
       docxThemeColors: true,
       docxFollowPreview: true,
       docxFollowPreviewFont: true,
+      // HTML 导出：默认标准导出
+      htmlExportMode: 'standard',
 
       // 插件导出弹窗（v0.4.4）：默认没有任何记住项
       pluginExportOptions: {},
@@ -527,6 +532,8 @@ export const useSettingsStore = create<SettingsState>()(
           if (typeof state.docxThemeColors !== 'boolean') state.docxThemeColors = true
           if (typeof state.docxFollowPreview !== 'boolean') state.docxFollowPreview = true
           if (typeof state.docxFollowPreviewFont !== 'boolean') state.docxFollowPreviewFont = true
+          if ((state.htmlExportMode as string) === 'wechat') state.htmlExportMode = 'compat'
+          if (state.htmlExportMode !== 'compat') state.htmlExportMode = 'standard'
           if (
             !state.pluginExportOptions ||
             typeof state.pluginExportOptions !== 'object' ||

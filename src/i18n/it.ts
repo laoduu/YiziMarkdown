@@ -1125,6 +1125,14 @@ export const it = {
     followPreviewFont: 'Usa il font dell\'anteprima',
     followPreviewFontHint: 'Disattivato: font predefiniti di Word: testo Calibri / DengXian, titoli Calibri Light / DengXian Light (fallback PingFang SC / Microsoft YaHei).',
   },
+  htmlExport: {
+    title: "Esporta HTML",
+    standard: "Esportazione standard",
+    standardHint: "Interattività completa: ricerca, dimensione carattere, chiaro/scuro, indice sincronizzato. Ideale nei browser.",
+    compat: "Esportazione compatibile",
+    compatHint: "Scrive gli stili direttamente su ogni elemento, senza fogli di stile né script, e ottimizza le dimensioni del carattere per i telefoni. Ideale per visualizzatori limitati come WeChat.",
+    compatNote: "L’esportazione compatibile usa sempre colori chiari, nasconde la barra flottante e mostra un indice statico espandibile.",
+  },
   docx: {
     tocHint: 'Fai clic con il pulsante destro sul sommario → Aggiorna campo (F9)',
   },

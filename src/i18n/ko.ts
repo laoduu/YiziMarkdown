@@ -1125,6 +1125,14 @@ export const ko = {
     followPreviewFont: '미리보기 글꼴 따르기',
     followPreviewFontHint: '끄면 Word 기본 글꼴 사용: 본문 Calibri / DengXian, 제목 Calibri Light / DengXian Light (대체 PingFang SC / Microsoft YaHei).',
   },
+  htmlExport: {
+    title: "HTML 내보내기",
+    standard: "표준 내보내기",
+    standardHint: "검색, 글꼴 크기, 밝기/어둡기 전환, 목차 동기화 등 모든 기능을 사용합니다. 브라우저에 적합합니다.",
+    compat: "호환 내보내기",
+    compatHint: "스타일을 모든 요소에 직접 기록하여 스타일시트와 스크립트에 의존하지 않으며, 휴대폰 화면에 맞게 글꼴 크기를 최적화합니다. WeChat 등 제한된 뷰어에 적합합니다.",
+    compatNote: "호환 내보내기는 밝은 색상으로 고정되며, 플로팅 도구 모음이 숨겨지고 목차는 접을 수 있는 정적 목록으로 바뀝니다.",
+  },
   docx: {
     tocHint: '목차를 마우스 오른쪽 버튼으로 클릭 → 필드 업데이트(F9)',
   },

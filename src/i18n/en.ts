@@ -1143,6 +1143,14 @@ export const en = {
     followPreviewFont: 'Match preview font',
     followPreviewFontHint: 'When off, uses Word default fonts: body Calibri / DengXian, headings Calibri Light / DengXian Light, with PingFang SC / Microsoft YaHei fallbacks.',
   },
+  htmlExport: {
+    title: "Export HTML",
+    standard: "Standard export",
+    standardHint: "Full interactivity: search, font size, light/dark switch, synced table of contents. Best for browsers.",
+    compat: "Compatible export",
+    compatHint: "Writes styles inline on every element, with no stylesheet or scripts, and optimizes font sizes for phones. Best for restricted viewers such as WeChat.",
+    compatNote: "Compatible export is fixed to light colors, hides the floating toolbar, and uses a collapsible static table of contents.",
+  },
   docx: {
     tocHint: 'Right-click the table of contents → Update Field (F9)',
   },

@@ -1125,6 +1125,14 @@ export const pl = {
     followPreviewFont: 'Użyj czcionki podglądu',
     followPreviewFontHint: 'Wyłączone: domyślne czcionki Word – tekst Calibri / DengXian, nagłówki Calibri Light / DengXian Light (zapasowe PingFang SC / Microsoft YaHei).',
   },
+  htmlExport: {
+    title: "Eksportuj HTML",
+    standard: "Eksport standardowy",
+    standardHint: "Pełna interaktywność: wyszukiwanie, rozmiar czcionki, jasny/ciemny, zsynchronizowany spis treści. Najlepszy w przeglądarce.",
+    compat: "Eksport zgodny",
+    compatHint: "Zapisuje style bezpośrednio w każdym elemencie, bez arkusza stylów i skryptów, oraz optymalizuje rozmiary czcionek dla telefonów. Najlepszy dla ograniczonych przeglądarek, takich jak WeChat.",
+    compatNote: "Eksport zgodny ma stałe jasne kolory, ukrywa pływający pasek narzędzi i używa rozwijanego statycznego spisu treści.",
+  },
   docx: {
     tocHint: 'Kliknij prawym przyciskiem myszy spis treści → Aktualizuj pole (F9)',
   },

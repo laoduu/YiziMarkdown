@@ -1125,6 +1125,14 @@ export const nl = {
     followPreviewFont: 'Lettertype van voorbeeld gebruiken',
     followPreviewFontHint: 'Uit: standaardlettertypen van Word – tekst Calibri / DengXian, koppen Calibri Light / DengXian Light (terugval PingFang SC / Microsoft YaHei).',
   },
+  htmlExport: {
+    title: "HTML exporteren",
+    standard: "Standaardexport",
+    standardHint: "Volledige interactie: zoeken, lettergrootte, licht/donker, gesynchroniseerde inhoudsopgave. Ideaal in browsers.",
+    compat: "Compatibele export",
+    compatHint: "Schrijft stijlen direct op elk element, zonder stylesheet of scripts, en optimaliseert lettergroottes voor telefoons. Ideaal voor beperkte viewers zoals WeChat.",
+    compatNote: "De compatibele export gebruikt altijd lichte kleuren, verbergt de zwevende werkbalk en toont een uitklapbare statische inhoudsopgave.",
+  },
   docx: {
     tocHint: 'Rechtsklik op de inhoudsopgave → Veld bijwerken (F9)',
   },

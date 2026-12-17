@@ -14,7 +14,8 @@
   gap: 24px;
   max-width: 1280px;
   margin: 0 auto;
-  padding: 24px 24px 48px;
+  /* 底部留出阅读工具栏的高度，滚到底时品牌链接不会被 fixed 工具栏盖住 */
+  padding: 24px 24px calc(96px + env(safe-area-inset-bottom));
   box-sizing: border-box;
 }
 
@@ -35,6 +36,7 @@
   max-width: 28vw;
   /* 目录过长时不要一路顶到页面底部：限制成一张可滚动的小卡片，
      既保留全部条目，也不破坏正文的留白与版式。 */
+  max-height: 480px;
   max-height: min(58vh, calc(100vh - var(--toc-top, 96px) - 32px), 480px);
   display: flex;
   flex-direction: column;

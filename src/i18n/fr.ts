@@ -1125,6 +1125,14 @@ export const fr = {
     followPreviewFont: 'Reprendre la police de l\'aperçu',
     followPreviewFontHint: 'Désactivé : polices Word par défaut – texte Calibri / DengXian, titres Calibri Light / DengXian Light (repli PingFang SC / Microsoft YaHei).',
   },
+  htmlExport: {
+    title: "Exporter en HTML",
+    standard: "Export standard",
+    standardHint: "Interactivité complète : recherche, taille de police, clair/sombre, sommaire synchronisé. Idéal dans un navigateur.",
+    compat: "Export compatible",
+    compatHint: "Écrit les styles directement sur chaque élément, sans feuille de style ni script, et optimise les tailles de police pour les téléphones. Idéal pour les visionneuses restreintes comme WeChat.",
+    compatNote: "L’export compatible est fixé en couleurs claires, masque la barre d’outils flottante et utilise un sommaire statique dépliable.",
+  },
   docx: {
     tocHint: 'Clic droit sur la table des matières → Mettre à jour le champ (F9)',
   },

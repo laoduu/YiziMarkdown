@@ -10,6 +10,53 @@ export const EXPORT_SCREEN_SCRIPT = `
   var content = doc.querySelector('.editor-content');
   if (!content) return;
 
+  // 有左侧目录时，阅读工具栏 / 搜索框以右侧正文列为基准居中，而不是整个视口。
+  var main = doc.querySelector('.export-main');
+  function syncExportLayout() {
+    if (!main) return;
+    var rect = main.getBoundingClientRect();
+    if (!rect.width) return;
+    root.style.setProperty('--export-main-center', Math.round(rect.left + rect.width / 2) + 'px');
+    root.style.setProperty('--export-main-width', Math.round(rect.width) + 'px');
+  }
+  if (main) {
+    syncExportLayout();
+    window.addEventListener('resize', syncExportLayout);
+    window.addEventListener('load', syncExportLayout);
+    if (window.ResizeObserver) {
+      try { new ResizeObserver(syncExportLayout).observe(main); } catch (e) {}
+    }
+  }
+
+  function isExternalHref(href) {
+    return /^(https?:)?\\/\\//i.test(href || '');
+  }
+
+  // 老版 X5 / WebView 没有 Element.closest，用 matches + 向上遍历兜底。
+  function closestEl(el, selector) {
+    while (el && el !== doc) {
+      if (el.nodeType === 1) {
+        var matches = el.matches || el.webkitMatchesSelector || el.msMatchesSelector;
+        if (matches && matches.call(el, selector)) return el;
+      }
+      el = el.parentNode;
+    }
+    return null;
+  }
+
+  var raf = window.requestAnimationFrame || window.webkitRequestAnimationFrame || function (cb) {
+    return setTimeout(cb, 16);
+  };
+
+  // 外部链接强制新窗口打开：连页面内原生写死的 target="_self" 也一并覆盖。
+  var externalLinks = doc.querySelectorAll('a[href]');
+  for (var li = 0; li < externalLinks.length; li++) {
+    var linkHref = externalLinks[li].getAttribute('href') || '';
+    if (!isExternalHref(linkHref)) continue;
+    externalLinks[li].setAttribute('target', '_blank');
+    externalLinks[li].setAttribute('rel', 'noopener noreferrer');
+  }
+
   var lang = (root.lang || 'en').toLowerCase();
   var zh = lang.indexOf('zh') === 0;
   var L = zh
@@ -199,7 +246,7 @@ export const EXPORT_SCREEN_SCRIPT = `
   if (toc) {
     toc.addEventListener('click', function (event) {
       var target = event.target;
-      if (target && target.closest && target.closest('a')) closeToc();
+      if (closestEl(target, 'a')) closeToc();
     });
   }
 
@@ -234,7 +281,8 @@ export const EXPORT_SCREEN_SCRIPT = `
     if (!activeId || activeId === tocActiveId) return;
     tocActiveId = activeId;
     for (var j = 0; j < tocLinks.length; j++) {
-      tocLinks[j].classList.toggle('is-active', tocLinks[j].getAttribute('href') === '#' + activeId);
+      if (tocLinks[j].getAttribute('href') === '#' + activeId) tocLinks[j].classList.add('is-active');
+      else tocLinks[j].classList.remove('is-active');
     }
     var activeLink = tocLinkMap[activeId];
     if (activeLink) {
@@ -249,7 +297,7 @@ export const EXPORT_SCREEN_SCRIPT = `
   function onTocScroll() {
     if (tocTick) return;
     tocTick = true;
-    requestAnimationFrame(function () {
+    raf(function () {
       tocTick = false;
       syncToc();
     });
@@ -300,8 +348,13 @@ export const EXPORT_SCREEN_SCRIPT = `
 
   function toggleTheme() {
     var dark = !root.classList.contains('dark');
-    root.classList.toggle('dark', dark);
-    doc.body.classList.toggle('dark', dark);
+    if (dark) {
+      root.classList.add('dark');
+      doc.body.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+      doc.body.classList.remove('dark');
+    }
     try { localStorage.setItem(THEME_KEY, dark ? '1' : '0'); } catch (e) {}
   }
 
@@ -315,7 +368,16 @@ export const EXPORT_SCREEN_SCRIPT = `
 
   doc.addEventListener('click', function (event) {
     var target = event.target;
-    var button = target && target.closest ? target.closest('[data-action]') : null;
+    var link = closestEl(target, 'a[href]');
+    if (link) {
+      var href = link.getAttribute('href') || '';
+      if (isExternalHref(href)) {
+        event.preventDefault();
+        window.open(href, '_blank', 'noopener,noreferrer');
+        return;
+      }
+    }
+    var button = closestEl(target, '[data-action]');
     if (!button) return;
     var action = button.getAttribute('data-action');
     if (action === 'search') openSearch();

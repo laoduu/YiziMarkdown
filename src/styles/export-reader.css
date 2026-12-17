@@ -25,29 +25,35 @@ body {
 
 .export-readerbar {
   position: fixed;
-  right: 18px;
+  left: var(--export-main-center, 50%);
+  right: auto;
   bottom: calc(18px + env(safe-area-inset-bottom));
   z-index: 50;
   display: flex;
   align-items: center;
-  gap: 2px;
-  padding: 4px;
+  justify-content: center;
+  gap: 4px;
+  max-width: calc(100vw - 24px);
+  box-sizing: border-box;
+  padding: 5px;
   border: 1px solid var(--editor-border);
   border-radius: 999px;
   background: var(--editor-surface);
   background: color-mix(in srgb, var(--editor-surface) 94%, transparent);
   box-shadow: var(--menu-shadow, 0 8px 24px rgba(0, 0, 0, 0.18));
+  -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
   font-family: var(--font-ui);
   color: var(--editor-text);
+  transform: translateX(-50%);
 }
 
 .export-readerbar button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
+  width: 40px;
+  height: 40px;
   padding: 0;
   border: 0;
   border-radius: 999px;
@@ -67,14 +73,14 @@ body {
 
 .export-readerbar button[data-action='font-dec'],
 .export-readerbar button[data-action='font-inc'] {
-  width: 30px;
-  font-size: 12px;
+  width: 36px;
+  font-size: 14px;
   font-weight: 600;
 }
 
 .export-readerbar svg {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
 }
 
 .export-readerbar .export-icon-sun {
@@ -94,9 +100,12 @@ html.dark .export-readerbar .export-icon-moon {
 .export-search {
   position: fixed;
   top: calc(14px + env(safe-area-inset-top));
-  left: 50%;
+  left: var(--export-main-center, 50%);
   z-index: 60;
+  width: 560px;
   width: min(560px, calc(100vw - 32px));
+  max-width: var(--export-main-width, calc(100vw - 32px));
+  box-sizing: border-box;
   transform: translateX(-50%);
   border: 1px solid var(--editor-border);
   border-radius: 12px;
@@ -237,7 +246,10 @@ html.dark .mermaid-dark {
 
 .export-toc-backdrop {
   position: fixed;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   z-index: 55;
   background: rgba(0, 0, 0, 0.42);
 }
@@ -266,13 +278,12 @@ html.dark .mermaid-dark {
 
   .export-toc {
     position: fixed;
-    inset: 0 auto 0 0;
     top: 0;
     right: auto;
     bottom: 0;
     left: 0;
-    width: min(86vw, 320px);
-    max-width: none;
+    width: 86vw;
+    max-width: 320px;
     max-height: none;
     margin-top: 0;
     padding: 0;
@@ -301,28 +312,40 @@ html.dark .mermaid-dark {
   }
 
   .export-readerbar {
-    right: 12px;
     bottom: calc(12px + env(safe-area-inset-bottom));
+    max-width: calc(100vw - 16px);
   }
 
   .export-readerbar button {
-    width: 36px;
-    height: 36px;
+    width: 44px;
+    height: 44px;
+  }
+
+  .export-readerbar button[data-action='font-dec'],
+  .export-readerbar button[data-action='font-inc'] {
+    width: 40px;
+    font-size: 15px;
   }
 
   .editor-content {
     max-width: 100% !important;
     margin: 0 !important;
     padding: 18px 16px 0 !important;
+    font-size: var(--preview-font-size, 20px) !important;
     font-size: max(17px, var(--preview-font-size, 20px)) !important;
   }
 
   .export-search {
     top: calc(8px + env(safe-area-inset-top));
-    right: 8px;
-    left: 8px;
-    width: auto;
-    transform: none;
+    right: auto;
+    left: var(--export-main-center, 50%);
+    width: 92vw;
+    max-width: 560px;
+    transform: translateX(-50%);
+  }
+
+  .export-search-box {
+    min-width: 0;
   }
 
   .export-brand {

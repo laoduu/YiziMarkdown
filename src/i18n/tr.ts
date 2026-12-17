@@ -1125,6 +1125,14 @@ export const tr = {
     followPreviewFont: 'Önizleme yazı tipini kullan',
     followPreviewFontHint: 'Kapalı: Word varsayılan yazı tipleri – gövde Calibri / DengXian, başlıklar Calibri Light / DengXian Light (yedek PingFang SC / Microsoft YaHei).',
   },
+  htmlExport: {
+    title: "HTML dışa aktar",
+    standard: "Standart dışa aktarma",
+    standardHint: "Tam etkileşim: arama, yazı tipi boyutu, açık/koyu geçişi, eşitlenen içindekiler. Tarayıcılar için idealdir.",
+    compat: "Uyumlu dışa aktarma",
+    compatHint: "Stilleri her öğeye doğrudan yazar; stil sayfası veya betik gerektirmez ve telefonlar için yazı tipi boyutlarını optimize eder. WeChat gibi kısıtlı görüntüleyiciler için idealdir.",
+    compatNote: "Uyumlu dışa aktarma sabit açık renkler kullanır, yüzen araç çubuğunu gizler ve açılır statik bir içindekiler listesi gösterir.",
+  },
   docx: {
     tocHint: 'İçindekiler tablosuna sağ tıklayın → Alanı güncelle (F9)',
   },

@@ -6,6 +6,7 @@ import StatusBar from './components/StatusBar'
 import TabBar from './components/TabBar'
 import HomePage from './components/HomePage'
 import type { DocxExportOptions } from './components/DocxExportDialog'
+import type { HtmlExportOptions } from './components/HtmlExportDialog'
 import type { PluginExportSource } from './components/PluginExportDialog'
 import ZenScrollIndicator from './components/ZenScrollIndicator'
 import ZenIcon from './components/ZenIcon'
@@ -62,7 +63,7 @@ import { prepareMarkdownForDocx, DOCX_TOC_MARKER } from './lib/docxPrepare'
 import { buildDocxLayout } from './lib/docxLayout'
 import { renderMermaidSvgForExport, renderMermaidSvgForHtml } from './renderers/mermaid'
 import { readThemePalette, type ThemePalette } from './lib/themePalette'
-import { buildExportHtml as buildExportDocumentHtml } from './lib/exportHtml'
+
 import { parseEpub, EpubOpenError, type EpubBookSource } from './lib/epubReader'
 import { isEpubPath } from './lib/epubPath'
 // 导出 PDF 用的内联样式（globals.css 已包含 Tailwind prose / 编辑器排版；KaTeX 样式保证公式还原）
@@ -281,6 +282,7 @@ const Slideshow = lazy(() => import('./components/Slideshow'))
 const Reader = lazy(() => import('./components/Reader'))
 const PptxExportDialog = lazy(() => import('./components/PptxExportDialog'))
 const DocxExportDialog = lazy(() => import('./components/DocxExportDialog'))
+const HtmlExportDialog = lazy(() => import('./components/HtmlExportDialog'))
 const ExportResultDialog = lazy(() => import('./components/ExportResultDialog'))
 const PluginExportDialog = lazy(() => import('./components/PluginExportDialog'))
 const AIChatPanel = lazy(() => import('./components/AIChatPanel'))
@@ -356,6 +358,8 @@ function App() {
   const [pluginExportDialog, setPluginExportDialog] = useState<{ pluginId: string; format: string } | null>(null)
   /** DOCX 导出弹窗：先选「主题色 / 跟随预览」，确认后再走保存对话框 */
   const [docxDialogOpen, setDocxDialogOpen] = useState(false)
+  /** HTML 导出弹窗：先选「标准 / 兼容」，确认后再走保存对话框 */
+  const [htmlDialogOpen, setHtmlDialogOpen] = useState(false)
   const [exportResultPath, setExportResultPath] = useState<string | null>(null)
   /** 从工具栏「先看演示效果 / 告警跳页」启动演示时的首屏页码（0-based） */
   const [slideshowStart, setSlideshowStart] = useState<number | undefined>(undefined)
@@ -1477,7 +1481,7 @@ function App() {
 
   // 会盖住正文的浮层：禅模式 Esc 需要让位，划词浮栏也要跟着收起。
   const overlayOpen =
-    isSettingsOpen || showShortcutsPanel || isSearchOpen || docxDialogOpen ||
+    isSettingsOpen || showShortcutsPanel || isSearchOpen || docxDialogOpen || htmlDialogOpen ||
     pptxDialog !== null || pluginExportDialog !== null || exportResultPath !== null ||
     isReader || isSlideshow || epubSession !== null ||
     conflict !== null || remoteVersion !== null || cloudSave !== null ||
@@ -2156,13 +2160,24 @@ function App() {
   //   · 正文 innerHTML（图片在预览里已转 data URL）
   //   · 正文元素的**内联样式**（预览字体 / 字号 / 行高 / 正文列宽 —— innerHTML 带不走）
   //   · `<html>` 的内联样式（设置面板写入的 CSS 变量，漏搬就会退回主题默认字体字号）
-  const buildExportHtml = useCallback(async (opts?: { print?: boolean; bodyHtml?: string }): Promise<string> => {
+  const buildExportHtml = useCallback(async (opts?: { print?: boolean; compat?: boolean }): Promise<string> => {
+    const compat = !!opts?.compat
     const themeCss = document.getElementById('yizimarkdown-theme-css')?.textContent || ''
     const userCss = document.getElementById('yizimarkdown-user-css')?.textContent || ''
     const contentEl = document.querySelector<HTMLElement>('.editor-content')
     const tab = useEditorStore.getState().currentTab()
     const docTitle = tab ? (deriveDocumentTitle(tab.content) || tab.name.replace(/\.\w+$/, '')) : ''
-    const description = (contentEl?.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 140)
+    const docBaseDir = tab?.filePath ? dirOf(tab.filePath) : null
+    // 导出模块按需加载：正文渲染 / 样式组装只在点导出时用到，避免拖大首屏主包。
+    const [
+      { renderExportBody, COMPAT_BASE_FONT_SIZE },
+      { buildExportHtml: buildExportDocumentHtml },
+      { default: exportBaseCss },
+    ] = await Promise.all([
+      import('./lib/exportBody'),
+      import('./lib/exportHtml'),
+      import('./styles/export-base.css?inline'),
+    ])
 
     // Mermaid 的 SVG 颜色是渲染时烘进去的：导出 HTML 的明暗按钮不能只切 CSS，
     // 否则暗色下会保留亮色图的浅底/浅字。这里同时渲染亮色 + 暗色两版，
@@ -2209,22 +2224,63 @@ function App() {
       return host.innerHTML
     }
 
-    // 大纲：直接从**渲染后的标题元素**取 —— 与正文同源，锚点 id 必然一致，
-    // 不必再跑一遍 Markdown（也就不会出现"大纲与正文对不上"）。
-    // PDF/打印**不带**侧栏：侧边栏是屏幕导航元素，不该出现在纸面上。
-    const outlineItems = contentEl
-      ? Array.from(contentEl.querySelectorAll<HTMLElement>('h1[id],h2[id],h3[id],h4[id],h5[id],h6[id]'))
-        .map((el) => ({ level: Number(el.tagName.charAt(1)), id: el.id, text: (el.textContent || '').trim() }))
-        .filter((it) => it.id && it.text)
-      : []
+    // 始终从 Markdown 源码渲染一份导出正文：预览节点在源码 / 实时模式下是空的，
+    // 直接读它的 innerHTML 会导出空白文档（预览还有防抖，刚输入完也可能读到旧内容）。
+    // renderExportBody 与预览同源（插件 / 公式 / Mermaid / 代码行号 / 本地图片），
+    // 并顺带从渲染后的标题元素取大纲，锚点 id 必然一致。
+    const rendered = await renderExportBody({
+      content: tab?.content ?? '',
+      theme: currentTheme,
+      enabledPlugins,
+      pluginConfigs,
+      docBaseDir,
+      compat,
+    })
+    const description = rendered.text.replace(/\s+/g, ' ').trim().slice(0, 140)
+    // KaTeX 样式含 20 个内联 woff2 字体（约 370 KB）；没有公式的文档不注入。
+    const hasMath = /\bclass="[^"]*\bkatex\b/.test(rendered.html)
 
-    const rawBodyHtml = (opts?.bodyHtml ?? contentEl?.innerHTML) || ''
-    const bodyHtml = await prepareMermaidForExport(rawBodyHtml, !!opts?.print)
+    if (compat) {
+      const p = rendered.palette
+      const compatBodyStyle = [
+        `font-family:${p?.fontFamily || previewFontFamily}`,
+        `font-size:${COMPAT_BASE_FONT_SIZE}px`,
+        `line-height:${previewLineHeight}`,
+        `max-width:${contentMaxWidth}px`,
+        'margin:0 auto',
+        'padding:24px 16px',
+        'box-sizing:border-box',
+        `background-color:${p?.bg || '#ffffff'}`,
+        `color:${p?.text || '#222222'}`,
+      ].join(';') + ';'
+      return buildExportDocumentHtml({
+        css: {
+          base: '', math: hasMath ? katexCss : '', theme: '', user: '',
+          outline: '', reader: '',
+        },
+        bodyHtml: rendered.html,
+        bodyClass: `editor-content theme-${currentTheme}`,
+        bodyStyle: compatBodyStyle,
+        rootStyle: '',
+        title: docTitle || 'YiziMarkdown',
+        description,
+        lang: document.documentElement.lang || getCurrentLang() || 'zh-CN',
+        theme: currentTheme,
+        isDark: false,
+        outline: { title: t('sidebar.outline'), items: rendered.outline },
+        print: false,
+        tocFrame: false,
+        codeBlockLineNumbers,
+        compat: true,
+        compatPalette: p,
+      })
+    }
 
+    const bodyHtml = await prepareMermaidForExport(rendered.html, !!opts?.print)
     return buildExportDocumentHtml({
       css: {
-        base: globalsCss,
-        math: katexCss,
+        base: exportBaseCss,
+        math: hasMath ? katexCss : '',
         theme: themeCss,
         user: userCss,
         outline: exportTocCss,
@@ -2239,12 +2295,13 @@ function App() {
       lang: document.documentElement.lang || getCurrentLang() || 'zh-CN',
       theme: currentTheme,
       isDark,
-      outline: opts?.print ? undefined : { title: t('sidebar.outline'), items: outlineItems },
+      // PDF/打印**不带**侧栏：侧边栏是屏幕导航元素，不该出现在纸面上。
+      outline: opts?.print ? undefined : { title: t('sidebar.outline'), items: rendered.outline },
       print: !!opts?.print,
       tocFrame,
       codeBlockLineNumbers,
     })
-  }, [currentTheme, isDark, t, tocFrame, codeBlockLineNumbers])
+  }, [currentTheme, isDark, t, tocFrame, codeBlockLineNumbers, enabledPlugins, pluginConfigs, previewFontFamily, previewFontSize, previewLineHeight, contentMaxWidth])
 
   /** 构建插件导出上下文：预览现场 + 主题 CSS + 文档元信息。 */
   const buildPluginExportSource = useCallback((tab: ReturnType<typeof currentTab>): PluginExportSource | null => {
@@ -2272,7 +2329,7 @@ function App() {
     }
   }, [currentTheme, isDark])
 
-  const handleExport = useCallback(async (format: string, docxOptions?: DocxExportOptions) => {
+  const handleExport = useCallback(async (format: string, docxOptions?: DocxExportOptions, htmlOptions?: HtmlExportOptions) => {
     const tab = currentTab()
     if (!tab) return
     // 新一次导出开始时先收起上一次的完成弹窗
@@ -2422,51 +2479,17 @@ function App() {
           },
         })
       } else if (format === 'pdf') {
-        // 纸面不带 dark：Mermaid SVG 的颜色是渲染时写死的，必须在导出前用
-        // 白底/亮色 palette 重新渲染，否则暗色主题会得到「白纸上的暗色图表」。
-        const contentEl = document.querySelector<HTMLElement>('.editor-content')
-        let bodyHtml: string | undefined
-        if (contentEl) {
-          const current = readThemePalette(contentEl)
-          const paper = buildDocxPalette({
-            isDark,
-            accent: current.accent,
-            text: current.text,
-            surface: current.surface,
-            border: current.border,
-          })
-          const paperPalette: ThemePalette = {
-            bg: '#ffffff',
-            text: paper.text,
-            accent: paper.accent,
-            surface: paper.surface,
-            border: paper.border,
-            secondaryText: paper.text,
-            fontFamily: current.fontFamily,
-            fontMono: current.fontMono,
-            isDark: false,
-          }
-          const clone = contentEl.cloneNode(true) as HTMLElement
-          const mermaidEls = Array.from(clone.querySelectorAll<HTMLElement>('.mermaid'))
-          for (const el of mermaidEls) {
-            const code = el.getAttribute('data-source') || el.textContent || ''
-            if (!code.trim()) continue
-            try {
-              const svg = await renderMermaidSvgForExport(code, paperPalette, false)
-              if (svg) el.innerHTML = svg
-            } catch { /* 保持预览 SVG/代码，不阻塞 PDF */ }
-          }
-          bodyHtml = clone.innerHTML
-        }
+        // 纸面不带 dark、固定白底；正文与 Mermaid 亮色版由 buildExportHtml 从源码渲染，
+        // 不再依赖预览 DOM（源码 / 实时模式下预览节点是空的）。
         await invokeTauriOrThrow('export_pdf', {
           path: savedPath,
-          html: await buildExportHtml({ print: true, bodyHtml }),
+          html: await buildExportHtml({ print: true }),
         })
       } else {
         let output = ''
         if (format === 'html') {
           // 完整独立 HTML：内联主题/用户/KaTeX 样式，与预览显示一致
-          output = await buildExportHtml()
+          output = await buildExportHtml({ compat: htmlOptions?.mode === 'compat' })
         } else if (format === 'md') {
           output = tab.content
         } else {
@@ -2673,6 +2696,8 @@ function App() {
         onExport={(format) => {
           // DOCX 先开选项弹窗（主题色 / 字号行距），确认后由弹窗回调再走保存对话框
           if (format === 'docx') { setDocxDialogOpen(true); return }
+          // HTML 先选标准 / 兼容
+          if (format === 'html') { setHtmlDialogOpen(true); return }
           handleExport(format)
         }}
         pluginExports={pluginExports.map(({ format, labelKey }) => ({ format, labelKey }))}
@@ -3203,6 +3228,17 @@ function App() {
             open
             onClose={() => setDocxDialogOpen(false)}
             onExport={(options) => { handleExport('docx', options) }}
+          />
+        </Suspense>
+      )}
+
+      {/* 导出 HTML：先选标准 / 兼容，再走保存对话框 */}
+      {htmlDialogOpen && (
+        <Suspense fallback={null}>
+          <HtmlExportDialog
+            open
+            onClose={() => setHtmlDialogOpen(false)}
+            onExport={(options) => { handleExport('html', undefined, options) }}
           />
         </Suspense>
       )}

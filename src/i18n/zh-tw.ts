@@ -1141,6 +1141,14 @@ export const zhTW = {
     followPreviewFont: '字型跟隨預覽',
     followPreviewFontHint: '關閉後使用 Word 預設字型：內文 Calibri / 等線，標題 Calibri Light / 等線 Light；缺字自動回退蘋方 / 微軟雅黑。',
   },
+  htmlExport: {
+    title: "匯出 HTML",
+    standard: "標準匯出",
+    standardHint: "完整互動：搜尋、字級、明暗切換、目錄同步；適合在瀏覽器中開啟。",
+    compat: "相容匯出",
+    compatHint: "將樣式寫到每個元素上，不依賴樣式表與腳本，並針對手機螢幕最佳化字級；適合在微信等受限檢視器中開啟。",
+    compatNote: "相容匯出固定為亮色，不顯示浮動工具列，目錄改為可展開的靜態清單。",
+  },
   docx: {
     tocHint: '右鍵目錄 → 更新功能變數（或按 F9）',
   },

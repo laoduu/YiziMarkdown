@@ -1125,6 +1125,14 @@ export const de = {
     followPreviewFont: 'Vorschauschrift übernehmen',
     followPreviewFontHint: 'Aus: Word-Standardschriften – Text Calibri / DengXian, Überschriften Calibri Light / DengXian Light (Fallback PingFang SC / Microsoft YaHei).',
   },
+  htmlExport: {
+    title: "HTML exportieren",
+    standard: "Standardexport",
+    standardHint: "Volle Interaktion: Suche, Schriftgröße, Hell/Dunkel-Umschaltung, synchrones Inhaltsverzeichnis. Ideal für Browser.",
+    compat: "Kompatibler Export",
+    compatHint: "Schreibt Stile direkt in jedes Element, ohne Stylesheet oder Skripte, und optimiert die Schriftgrößen für Smartphones. Ideal für eingeschränkte Viewer wie WeChat.",
+    compatNote: "Der kompatible Export ist fest auf helle Farben eingestellt, blendet die schwebende Symbolleiste aus und zeigt ein aufklappbares statisches Inhaltsverzeichnis.",
+  },
   docx: {
     tocHint: 'Rechtsklick auf das Inhaltsverzeichnis → Feld aktualisieren (F9)',
   },
