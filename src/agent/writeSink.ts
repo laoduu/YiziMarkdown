@@ -15,8 +15,8 @@ export interface AgentWriteHandle {
   rollback: () => void
 }
 
-/** 写入目标：光标处，还是文末。 */
-export type WriteTarget = 'cursor' | 'end'
+/** 写入目标：光标处、文末，或新建文档。 */
+export type WriteTarget = 'cursor' | 'end' | 'new_document'
 
 /** 文末追加时，与已有内容之间的分隔。 */
 export function endInsertionPrefix(docText: string): string {
@@ -26,8 +26,12 @@ export function endInsertionPrefix(docText: string): string {
 }
 
 /** 任务目标 → 编辑器写入目标。 */
-export function writeTargetOf(target: 'chat' | 'cursor' | 'end' | 'document' | 'selection'): WriteTarget {
-  return target === 'end' ? 'end' : 'cursor'
+export function writeTargetOf(
+  target: 'chat' | 'cursor' | 'end' | 'document' | 'selection' | 'new_document',
+): WriteTarget {
+  if (target === 'end') return 'end'
+  if (target === 'new_document') return 'new_document'
+  return 'cursor'
 }
 
 /** 文档块/句子编号：`[#p4km]`、`[#p4km.2]`。模型看到的是带编号的文档，

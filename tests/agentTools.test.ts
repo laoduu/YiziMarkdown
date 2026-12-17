@@ -756,3 +756,84 @@ test('成功的输出里带改动大小，且写「不要再说一遍」', async
   assert.match(output.text, /characters|words/)
   assert.match(output.text, /don't send another one/)
 })
+
+// ------------------------------------------------------------------ 多文档工作区
+
+test('工作区工具：列文档、读指定文档、直接写入与新建文档', async () => {
+  const other = documentOfMarkdown('# 另一篇\n\n另一篇正文。')
+  const writes: Array<{ query: string | null; text: string; position: string }> = []
+  const created: Array<{ title?: string; content?: string }> = []
+  const workspace = {
+    listDocuments: () => [
+      { id: 'doc1', name: '当前.md', active: true, saved: true, chars: 10, headings: ['指南'] },
+      { id: 'doc2', name: '另一篇.md', active: false, saved: false, chars: 12, headings: ['另一篇'] },
+    ],
+    readDocument: (query: string) => (query === 'doc2' || query === '另一篇.md' ? other : null),
+    writeDocument: (query: string | null, text: string, position: 'cursor' | 'end') => {
+      writes.push({ query, text, position })
+      return { ok: true, message: `wrote to ${query ?? 'active'}` }
+    },
+    createDocument: (input: { title?: string; content?: string }) => {
+      created.push(input)
+      return { ok: true, id: 'new1', name: input.title || 'AI 生成文档', message: 'created id=new1' }
+    },
+  }
+  const env = newToolEnv(documentOfMarkdown(DOC), true, workspace)
+  const specs = toolSpecs(true, { directWrite: true, workspace: true }).map((s) => s.name)
+  assert.ok(specs.includes('list_documents'))
+  assert.ok(specs.includes('write_document'))
+  assert.ok(specs.includes('create_document'))
+  assert.equal(howToRun('list_documents'), 'concurrent')
+  assert.equal(howToRun('write_document'), 'inOrder')
+
+  const list = await executeTool(env, { callId: 'c1', name: 'list_documents', arguments: '{}' })
+  assert.equal(list.refused, undefined)
+  assert.match(list.text, /\[active\] id=doc1/)
+  assert.match(list.text, /id=doc2 name="另一篇\.md"/)
+
+  const read = await executeTool(env, {
+    callId: 'c2', name: 'read_document', arguments: JSON.stringify({ document: 'doc2', heading: '另一篇' }),
+  })
+  assert.equal(read.refused, undefined)
+  assert.match(read.text, /另一篇正文/)
+
+  const missing = await executeTool(env, {
+    callId: 'c3', name: 'read_document', arguments: JSON.stringify({ document: '不存在' }),
+  })
+  assert.equal(missing.refused, true)
+  assert.match(missing.text, /list_documents/)
+
+  const write = await executeTool(env, {
+    callId: 'c4', name: 'write_document',
+    arguments: JSON.stringify({ document: 'doc2', text: '追加一段', position: 'end' }),
+  })
+  assert.equal(write.refused, undefined)
+  assert.deepEqual(writes[0], { query: 'doc2', text: '追加一段', position: 'end' })
+
+  const create = await executeTool(env, {
+    callId: 'c5', name: 'create_document',
+    arguments: JSON.stringify({ title: '新文档', content: '# 新文档' }),
+  })
+  assert.equal(create.refused, undefined)
+  assert.match(create.text, /id=new1/)
+  assert.deepEqual(created[0], { title: '新文档', content: '# 新文档' })
+  assert.equal(env.newDocumentId, 'new1')
+
+  // 新建文档任务里 write_document 不传 document：默认继续写到刚创建的新文档
+  env.taskTarget = 'new_document'
+  const followUp = await executeTool(env, {
+    callId: 'c6', name: 'write_document', arguments: JSON.stringify({ text: '续写' }),
+  })
+  assert.equal(followUp.refused, undefined)
+  assert.deepEqual(writes[1], { query: 'new1', text: '续写', position: 'end' })
+})
+
+test('直接写入工具只给直接写入任务，修订任务仍只给 propose_edit', () => {
+  const direct = toolSpecs(true, { directWrite: true, workspace: true }).map((s) => s.name)
+  assert.ok(direct.includes('write_document'))
+  assert.ok(direct.includes('create_document'))
+  const review = toolSpecs(true, { directWrite: false, workspace: true }).map((s) => s.name)
+  assert.ok(!review.includes('write_document'))
+  assert.ok(!review.includes('create_document'))
+  assert.ok(review.includes('propose_edit'))
+})

@@ -19,7 +19,7 @@ export type TaskKind = 'answer' | 'compose' | 'revise' | 'research' | 'structure
 export type TaskStyle = 'reply' | 'direct' | 'review'
 
 /** 写入/回答的目标位置。 */
-export type TaskTarget = 'chat' | 'cursor' | 'end' | 'document' | 'selection'
+export type TaskTarget = 'chat' | 'cursor' | 'end' | 'document' | 'selection' | 'new_document'
 
 /** 一次任务可完成还是需要多步。 */
 export type TaskScale = 'single' | 'multi'
@@ -51,6 +51,10 @@ const APPEND =
 const INSERT =
   /(插入|添加|补充|加一段|另起一段|光标|这里|insert|add)/i
 
+/** 明确要求新开一个文档 / 文件来写，而不是写到当前文档。 */
+const NEW_DOCUMENT =
+  /((新建|创建|新开|另开|另建|开一个|开个)\s*(一个|一份|一篇|个|份)?\s*(文档|文件|笔记|页面|文章)|(以|用|在|到|进|入|打开)\s*(一个|一份|一篇|个|份)?\s*新\s*(文档|文件|笔记|页面|文章)|新\s*(文档|文件|笔记|页面)\s*(来|里|中|写|继续|接着)|(?:写|放|存|输出)\s*(到|进|入)\s*(一个|一份)?\s*(新的?|另一个)\s*(文档|文件|笔记|页面|文章)|new\s+(document|file|note|page)|create\s+(a\s+)?(new\s+)?(document|file|note|page)|in\s+a\s+new\s+(document|file|note))/i
+
 const SELECTION = /(选中|这段|这句|这一句|这一段|该段|本节|这一节|第.{1,4}[节段章]|selection|this\s+(paragraph|section|sentence))/i
 
 /** 需要工具才能回答的线索：给了 URL / 要读网页或来源。 */
@@ -58,6 +62,10 @@ const LINK = /(https?:\/\/|www\.|链接|网址|网页|url|link)/i
 
 const QUESTION =
   /([?？]\s*$|吗\s*$|吗[，。,.!！\s]|什么|为什么|怎么|如何|哪(里|儿|些)?|是否|是不是|能不能|可不可以|讲讲|解释|总结|概括|梳理|what\b|why\b|how\b|explain|summarize|summarise|is it|does it|can you tell)/i
+
+/** 问已打开文档列表 / 其他文档的问题：必须走工具循环，不能走无工具的直答。 */
+const DOCUMENT_TOOLS =
+  /((打开|开着|已打开|目前有|现在有).{0,6}(哪些|什么|几个|哪几).{0,4}(文档|文件|标签|页)|(文档|文件|标签)(列表|清单)|(列出|列举|罗列|显示).{0,6}(文档|文件|标签)|(哪些|哪个|哪篇).{0,4}(文档|文件|标签).{0,6}(打开|开着)|(另一篇|另一个|其他|别的|其它).{0,4}(文档|文件|标签)|(哪个|哪篇|哪个标签).{0,6}(文档|文件)|list\s+(the\s+)?(open\s+)?(documents|files|tabs)|which\s+(documents|files|tabs)|open\s+(documents|files|tabs)|other\s+(open\s+)?(documents|files|tabs)|another\s+(document|file|tab))/i
 
 const LONG_FORM_WORDS =
   /(提纲|大纲|目录|分章节|分章|多章|章节|长篇|长文|论文|报告|方案|计划书|第一卷|第[一二三四五六七八九十\d]+卷|outline|chapters?|sections?|multi[\s-]?part)/i
@@ -172,6 +180,18 @@ export function classifyTask(input: {
     }
   }
 
+  if (NEW_DOCUMENT.test(text)) {
+    const longForm = isLongForm(text)
+    return {
+      kind: 'compose',
+      style: 'direct',
+      target: 'new_document',
+      scale: longForm || multi ? 'multi' : 'single',
+      outlineFirst: longForm,
+      reason: 'new document',
+    }
+  }
+
   if (!emptyDocument && reviseIntent) {
     return {
       kind: 'revise',
@@ -207,7 +227,7 @@ export function classifyTask(input: {
     kind: 'answer',
     style: 'reply',
     target: 'chat',
-    scale: multi ? 'multi' : 'single',
+    scale: multi || DOCUMENT_TOOLS.test(text) ? 'multi' : 'single',
     outlineFirst: false,
     reason: question ? 'question' : 'default answer',
   }
@@ -300,5 +320,10 @@ export function isOutlineConfirmation(message: string): boolean {
 export function usesDirectChannel(contract: TaskContract): boolean {
   if (contract.scale !== 'single') return false
   if (contract.outlineFirst) return false
-  return contract.style === 'reply' || contract.style === 'direct'
+  // 新文档必须经过 create_document / write_document 工具：直写通道没有工具，
+  // 模型可能把工具调用 XML 当正文写进新文档，或直接写错落点。
+  if (contract.target === 'new_document') return false
+  // 回答类走 agent 循环（同样是路由后一次执行调用，但带 read/search/list 等工具，
+  // 模型需要查文档或列文档时不会因为无工具而把工具调用写成正文 XML）。
+  return contract.style === 'direct'
 }

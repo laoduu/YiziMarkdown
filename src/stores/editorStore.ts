@@ -58,6 +58,8 @@ interface EditorState {
     opts?: { forceReload?: boolean }
   ) => string
   openNewFile: (content?: string) => string
+  /** 新建一个标签页但不切换活动标签（AI 兼容写入 / 新建文档用）。 */
+  createTab: (name: string, content?: string) => string
   closeTab: (tabId: string) => void
   forceCloseTab: (tabId: string) => void
   switchTab: (tabId: string | null) => void
@@ -188,6 +190,21 @@ export const useEditorStore = create<EditorState>()(
         const id = 'new-' + Date.now()
         const newTab: FileTab = { id, name: '未命名新文件', filePath: null, content, isSaved: content === '', saveStatus: 'saved', viewMode: 'edit' }
         set({ tabs: [...get().tabs, newTab], activeTabId: id })
+        return id
+      },
+
+      createTab: (name, content = '') => {
+        const id = `new-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+        const newTab: FileTab = {
+          id,
+          name: name.trim() || '未命名新文件',
+          filePath: null,
+          content,
+          isSaved: content === '',
+          saveStatus: content === '' ? 'saved' : 'unsaved',
+          viewMode: 'edit',
+        }
+        set({ tabs: [...get().tabs, newTab] })
         return id
       },
 

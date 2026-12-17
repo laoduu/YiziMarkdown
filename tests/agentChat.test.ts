@@ -291,3 +291,26 @@ test('模式表把编辑能力标对', () => {
   assert.equal(MODES.edit.canEdit, true)
   assert.equal(MODES.ask.canEdit, false)
 })
+
+test('系统提示词带上任务约定：修订必须 propose_edit，直接写入用 write_document，新文档用 create_document', () => {
+  const baseContract = { scale: 'single' as const, outlineFirst: false, reason: '' }
+  const review = buildSystemPrompt('edit', DOC, 'zh-CN', ROOM, false, {
+    ...baseContract, kind: 'revise', style: 'review', target: 'document',
+  })
+  assert.match(review, /Current task contract: kind=revise, style=review, target=document/)
+  assert.match(review, /MUST go through propose_edit/)
+  assert.match(review, /Do not use write_document for revisions/)
+
+  const append = buildSystemPrompt('edit', DOC, 'zh-CN', ROOM, false, {
+    ...baseContract, kind: 'compose', style: 'direct', target: 'end',
+  })
+  assert.match(append, /use write_document/)
+  assert.match(append, /append at the end of the document/)
+  assert.match(append, /action `append`/)
+
+  const fresh = buildSystemPrompt('edit', DOC, 'zh-CN', ROOM, false, {
+    ...baseContract, kind: 'compose', style: 'direct', target: 'new_document',
+  })
+  assert.match(fresh, /create_document/)
+  assert.match(fresh, /new document/)
+})

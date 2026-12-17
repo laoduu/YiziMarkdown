@@ -8,6 +8,7 @@
  */
 
 import type { DocContext } from './tools/context.ts'
+import type { TaskContract } from './task.ts'
 import { fitDocument } from './room.ts'
 import { documentForModel } from './document/annotate.ts'
 
@@ -20,13 +21,15 @@ Language: reply in the language of the user's own message, not the language of t
 
 /** 怎么用工具。 */
 const TOOL_RULES = `Using the tools:
-- Anything meant to land in the document MUST go through propose_edit — never written only in your reply. "Continue the draft" means proposing the continuation, not narrating it.
+- Respect the current task contract below. For a review task (style=review, e.g. revising existing text) every document change MUST go through propose_edit — never written only in your reply. For a direct-write task (style=direct) use write_document to put new content into the document at the target position (end for append, cursor for insert, or create_document / write_document with a document id for a new or another document). Never leave content that belongs in a document only in your reply.
 - One propose_edit call may carry several edits. Work through the plan one step at a time; a later step may propose a different passage. Never propose the same passage twice.
 - To revise prose, send ONE \`replace\` per passage naming \`block\` (the first) and \`last_block\` (the last, for a run) with \`sentences\`: only the sentences you change, each \`{id, text}\` with the whole sentence as it should read. Sentences you leave out stay exactly as they are — never repeat them. A section or a whole document is one proposal per passage, not one giant proposal.
 - \`text\` is for whole blocks: a heading, list, table, code block, a translation, or a reorganisation that moves paragraphs.
+- \`append\` in propose_edit adds new blocks at the very end of the document and needs no block id.
 - Name places by id (\`[#k3f9]\`, \`[#k3f9.2]\`), never by searching for the text. Ids are not part of the document; never write them in \`text\`.
 - Read before you edit when the passage is not in what you were shown: read_document by heading, or search_document to find where something is.
-- Pictures in a passage stay as they are. A text edit never changes or removes a picture.`
+- Pictures in a passage stay as they are. A text edit never changes or removes a picture.
+- When several documents are open, call list_documents first to identify the target by id/name; pass that \`document\` to read_document / search_document / write_document. Use create_document for a brand-new document.`
 
 /** 怎么规划。两种模式都用得到：查资料同样可能是多步的。 */
 const PLAN_RULES = `Planning:
@@ -101,6 +104,30 @@ ${outline ? `Document outline:\n${outline}\n\n` : ''}Call update_plan now.`
 /** 这次请求的模式。 */
 export type AgentMode = 'ask' | 'edit'
 
+/** 把路由步选定的任务约定告诉执行模型：写哪里、走修订还是直接写。 */
+function contractSection(contract?: TaskContract): string {
+  if (!contract) return ''
+  const lines = [
+    `Current task contract: kind=${contract.kind}, style=${contract.style}, target=${contract.target}, scale=${contract.scale}.`,
+    contract.style === 'reply'
+      ? 'This is a reply task: answer in the chat bubble. Use read_document / search_document / list_documents when the answer needs document information; do not edit or create documents unless the user asks for a change.'
+      : '',
+    contract.style === 'review' || contract.kind === 'revise' || contract.kind === 'structure'
+      ? 'This is a review task: every change to existing text MUST go through propose_edit; the user accepts or rejects each change. Do not use write_document for revisions.'
+      : '',
+    contract.style === 'direct'
+      ? `This is a direct-write task: put new content into the document with write_document at the contract target (${contract.target === 'end' ? 'append at the end of the document' : contract.target === 'new_document' ? 'create_document, or write_document with the new document id' : 'the cursor'}). The user sees it directly; one undo reverts it.`
+      : '',
+    contract.target === 'end'
+      ? 'For an append task, use action `append` (no block id) for revisions, or write_document with position=end for direct writing.'
+      : '',
+    contract.target === 'new_document'
+      ? 'The user asked for a new document: create it with create_document (or write_document targeting the new document id). Do not write the result only into the current document unless the user also asked for that.'
+      : '',
+  ].filter(Boolean)
+  return lines.join('\n')
+}
+
 /** 组装这次请求的完整系统提示词。
  *
  *  `document` 会被裁到 `budget` 个单位内（见 `room.ts`）：超预算时只发
@@ -111,10 +138,13 @@ export function buildSystemPrompt(
   uiLanguage: string,
   budget: number,
   webSearch = false,
+  contract?: TaskContract,
 ): string {
   const parts = [ROLE]
   const canEdit = MODES[mode].canEdit
   if (canEdit) parts.push(TOOL_RULES)
+  const contractText = contractSection(contract)
+  if (contractText) parts.push(contractText)
   parts.push(PLAN_RULES, FINDING_RULES, intentRules(canEdit), FETCH_RULES, REPLY_RULES)
   if (webSearch) parts.push(WEB_RULES)
   parts.push(documentSection(document, budget))

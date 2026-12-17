@@ -560,3 +560,36 @@ test('缓存友好：前面的读取原样保留，system 全程不变', async (
   const done = events.find((event) => event.type === 'done')
   assert.equal(done?.type === 'done' ? done.reply : '', '完成。')
 })
+
+test('模型把 propose_edit 写成正文 XML（LongCat）时仍能解析为工具调用并产生提议', async () => {
+  const blockId = DOC.blocks[1].id
+  let call = 0
+  const scripted: StepTransport = (_payload, callbacks) => {
+    if (call++ === 0) {
+      queueMicrotask(() => callbacks.onStep({
+        kind: 'done',
+        text: `准备修改。
+<longcat_tool_call>propose_edit
+<longcat_arg_key>edits</longcat_arg_key>
+<longcat_arg_value>[{"action":"replace","block":"${blockId}","sentences":[{"id":"${blockId}.2","text":"短的第二句。"}]}]</longcat_arg_value>
+</longcat_tool_call>`,
+      }))
+    } else {
+      queueMicrotask(() => callbacks.onStep({ kind: 'done', text: '已经改好了。' }))
+    }
+    return { requestId: 'x', cancel: () => {}, dispose: () => {} }
+  }
+
+  const events: ChatEvent[] = []
+  runChat(request(scripted), (event) => events.push(event))
+  await settled(events)
+
+  const kinds = events.map((event) => event.type)
+  assert.ok(kinds.includes('toolStart'), `缺 toolStart：${kinds.join(',')}`)
+  const proposal = events.find((event) => event.type === 'proposal')
+  assert.ok(proposal, `缺 proposal：${kinds.join(',')}`)
+  const done = events.find((event) => event.type === 'done')
+  // propose_edit 是 settled 工具：工具执行完就用同一步的正文收尾，不再多跑一步。
+  assert.equal(done?.type === 'done' ? done.reply : '', '准备修改。')
+  assert.ok(!events.some((event) => event.type === 'stepText' && event.text.includes('longcat_tool_call')))
+})

@@ -75,6 +75,24 @@ test('按文档保存多条会话，标题取第一条用户消息，列表按�
   assert.deepEqual(listConversations(loaded, 'general'), [])
 })
 
+test('刷新恢复：中断消息把最后一步的中间输出提升为正文', () => {
+  const restored = sanitizeConversation(conv('x', [
+    { role: 'user', content: '帮我编排 30 分钟视频结构' },
+    {
+      role: 'assistant',
+      content: '',
+      plan: [{ title: '编排低门槛组', scope: '一至五', doneWhen: '写出时长与过渡', status: 'in_progress', evidence: [] }],
+      steps: [
+        { index: 1, thinking: '先看文档', output: '', tools: [], proposed: false },
+        { index: 2, thinking: '开始编排', output: '这是中断前写出的草稿正文', tools: [], proposed: false },
+      ],
+    },
+  ]))
+  const assistant = restored.messages[1]
+  assert.equal(assistant.status, 'stopped')
+  assert.equal(assistant.content, '这是中断前写出的草稿正文')
+})
+
 test('刷新恢复：运行中的助手消息收成 stopped，运行中的批量单元标 stopped 可继续，空占位丢弃', () => {
   let messages: ChatMessage[] = [
     { role: 'user', content: '逐节润色全文' },

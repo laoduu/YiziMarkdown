@@ -31,10 +31,12 @@ import {
   type RouteMode,
 } from './route.ts'
 import type { DocContext } from './tools/context.ts'
+import type { AgentWorkspace } from './tools/workspace.ts'
 import { executeTool, howToRun, newToolEnv, toolSpecs } from './tools/index.ts'
 import type { FetchedPage, PageFetcher } from './tools/fetch.ts'
 import { nextPlanItem, planUnfinished, type PlanItem } from './tools/plan.ts'
 import { IdStripper, stripBlockIds } from './writeSink.ts'
+import { normalizeTextToolCalls } from './textToolCalls.ts'
 import type { Finding } from './findings.ts'
 import { noThinkingFor } from '../lib/providerBody.ts'
 import { proposeEdits, type Proposal } from './tools/edit.ts'
@@ -61,6 +63,8 @@ export interface ChatRequest {
   baseUrl?: string | null
   /** 这次请求针对的文档。 */
   document: DocContext
+  /** 已打开文档 / 新建文档的工作区能力（工具 list_documents 等用）。 */
+  workspace?: AgentWorkspace
   /** 之前的对话。 */
   history: AgentTurn[]
   /** 用户这句话。 */
@@ -89,6 +93,8 @@ export interface ChatRequest {
   outline?: { text: string; request: string }
   /** 上一条助手消息是待确认的提纲（用户可能用自然语言确认，由路由模型判断）。 */
   outlineContext?: { text: string; request: string }
+  /** 用户点击了澄清选项：直接采用该选项携带的任务约定，不再重新路由。 */
+  forcedRoute?: RouteDecision
 }
 
 /** 一次模型步骤的传输：给定请求，把流翻译成一个 `StepResult`。
@@ -199,7 +205,7 @@ function withTailNote(turns: readonly AgentTurn[], note: string): AgentTurn[] {
 
 /** 跑一次。`onEvent` 会被调很多次；返回的句柄用来取消。 */
 export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => void): ChatHandle {
-  const env = newToolEnv(request.document, MODES[request.mode].canEdit)
+  const env = newToolEnv(request.document, MODES[request.mode].canEdit, request.workspace)
   env.fetcher = request.fetcher ?? defaultPageFetcher
   const room = roomOfWindow(windowFor(request.model))
   // 只有这次真的带上了供应商联网配置，才告诉模型可以联网。
@@ -216,7 +222,7 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
     webSearch,
   )
   const extra = request.instructions?.trim()
-  const system = extra ? `${base}\n\n${extra}` : base
+  let system = extra ? `${base}\n\n${extra}` : base
   const fitted = fitHistory(request.history, room.history)
   /** 这次请求的测量记录：哪一步慢、想了多少、重复读了什么。 */
   const trace = newTrace(Date.now())
@@ -802,9 +808,15 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
     outputThisStep = 0
     toolsThisStep = []
     const turns: AgentTurn[] = [...fitted.history, { kind: 'user', text: request.message }]
+    const availableTools = toolSpecs(request.mode === 'edit', {
+      directWrite: request.mode === 'edit',
+      workspace: Boolean(request.workspace),
+    }).map((spec) => spec.name)
     const systemForStep = buildRoutingPrompt(request.document, {
       canEdit: request.mode === 'edit',
       uiLanguage: request.uiLanguage,
+      tools: availableTools,
+      documents: request.workspace?.listDocuments() ?? [],
     })
     const startedAt = Date.now()
     const requestChars = promptChars(systemForStep, turns)
@@ -867,7 +879,15 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
     } else {
       const explicitOutline = Boolean(request.outline && request.mode === 'edit')
       let decision: RouteDecision | null = null
-      if (useRouter && !explicitOutline) {
+      if (request.forcedRoute) {
+        // 用户点了澄清选项：采用选项携带的任务约定与工具配置，不再让模型重新猜。
+        decision = request.forcedRoute
+        routeMode = decision.mode
+        routed = true
+        planGate = routeMode !== 'direct'
+        planningFast = routeMode === 'plan_fast'
+        emit({ type: 'route', mode: routeMode, reason: decision.reason })
+      } else if (useRouter && !explicitOutline) {
         decision = await runRoute()
         if (cancelled) return
         routeMode = decision?.mode ?? (needsPlan(request.message) ? 'plan' : 'direct')
@@ -927,7 +947,11 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
             ...contract,
             kind: 'compose',
             style: 'direct',
-            target: emptyDocument ? 'document' : 'end',
+            target: contract.target === 'new_document'
+              ? 'new_document'
+              : emptyDocument
+                ? 'document'
+                : 'end',
             scale: 'multi',
             outlineFirst: false,
             reason: 'confirmed outline sections',
@@ -936,6 +960,19 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
       }
     }
     emit({ type: 'contract', contract })
+    // 执行阶段的 system 要带上最终任务约定：写哪里、走修订还是直接写入。
+    // 路由步之前不知道 contract，所以在这里重建一次（只用于后面的循环步骤）。
+    const contractedBase = buildSystemPrompt(
+      request.mode,
+      request.document,
+      request.uiLanguage,
+      room.document,
+      webSearch,
+      contract,
+    )
+    system = extra ? `${contractedBase}\n\n${extra}` : contractedBase
+    env.taskTarget = contract.target
+    env.defaultWritePosition = contract.target === 'end' || contract.target === 'new_document' ? 'end' : 'cursor'
 
     // 历史超预算时丢掉最早的几条：模型看不到那部分了，告诉界面一声。
     if (fitted.dropped > 0) emit({ type: 'forgot', dropped: fitted.dropped })
@@ -1043,6 +1080,10 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
               system: systemForStep,
               turns: sentTurns,
               canEdit: env.canEdit,
+              directWrite: contract.style === 'direct',
+              workspace: Boolean(request.workspace),
+              allowEdit: contract.style !== 'reply',
+              textEvent: contract.style === 'reply' ? 'text' : undefined,
               suppressText: planning,
               planningOnly: planning,
               planningFast: planning && planningFast,
@@ -1160,7 +1201,7 @@ export function runChat(request: ChatRequest, onEvent: (event: ChatEvent) => voi
       // 这次调用新产出的提议：定位到文档里，交给界面画卡片。
       if (env.proposals.length > before) {
         const fresh = env.proposals.slice(before)
-        for (const edit of pendingFromProposals(fresh, request.document.text)) {
+        for (const edit of pendingFromProposals(fresh, env.document.text)) {
           emit({ type: 'proposal', edit })
         }
       }
@@ -1222,7 +1263,13 @@ interface OneStepOptions {
   planningOnly?: boolean
   /** 计划可以快速出：计划步关掉思考（支持的厂商）。 */
   planningFast?: boolean
-  /** 直接指定工具表；不给就用 `toolSpecs(canEdit)`。 */
+  /** 直接写入类任务才提供 write_document / create_document。 */
+  directWrite?: boolean
+  /** 有工作区能力时提供 list_documents。 */
+  workspace?: boolean
+  /** 回答类任务不提供 propose_edit。 */
+  allowEdit?: boolean
+  /** 直接指定工具表；不给就用 `toolSpecs(canEdit, options)`。 */
   tools?: ToolSpec[]
   serverTools?: unknown[]
   extraBody?: Record<string, unknown>
@@ -1248,7 +1295,11 @@ function oneStep(
       return
     }
     const { system, turns } = options
-    const specs = options.tools ?? toolSpecs(options.canEdit)
+    const specs = options.tools ?? toolSpecs(options.canEdit, {
+      directWrite: options.directWrite,
+      workspace: options.workspace,
+      allowEdit: options.allowEdit,
+    })
     // 计划步只做计划：关掉思考（支持的厂商），也不带联网 —— 先看清要做
     // 哪几件事，别在这一步就去搜资料。
     const extraBody = options.planningOnly
@@ -1299,12 +1350,19 @@ function oneStep(
         lengths.set(index, total)
         const name = names.get(index)
         // 只报会写内容的工具：读文档的参数就几个字，报进度反而吵。
-        if (name === 'propose_edit')
+        if (name === 'propose_edit' || name === 'write_document')
           onEvent({ type: 'toolProgress', index, name, characters: total })
       },
-      onStep: (step) => {
+      onStep: (rawStep) => {
         if (done) return
         done = true
+        // 少数模型把工具调用写成正文里的 XML（如 LongCat）；带工具的步骤里兜底解析，
+        // 否则它会被当成普通回复显示，文档什么也不会发生。直写 / 提纲 / 批量单元
+        // 显式传 tools=[]，不走这里，避免把正文里举例的标签误当工具。
+        const hasTools = options.canEdit || options.tools === undefined || options.tools.length > 0
+        const step = hasTools
+          ? normalizeTextToolCalls(rawStep, `call_text_${Math.random().toString(36).slice(2, 8)}`)
+          : rawStep
         // 供应商整块发工具调用时不走流式（测试里的假传输也是）——
         // 从完整结果补报一次，轨迹里才不会缺这一步。
         if (step.kind === 'toolCalls' && lengths.size === 0) {

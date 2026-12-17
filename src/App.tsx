@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react'
+import { useState, useEffect, useCallback, useRef, useMemo, lazy, Suspense } from 'react'
 import Toolbar from './components/Toolbar'
 import Sidebar from './components/Sidebar'
 import Editor, { EditorRef } from './components/Editor'
@@ -26,6 +26,8 @@ import { adoptStagedAssets, cleanupPastedAssets, saveFileWithAssets, stagePendin
 import Dialog from './components/Dialog'
 import { useSettingsStore, UI_TEXT_SCALE_BASE, UI_TEXT_SCALE_DEFAULT } from './stores/settingsStore'
 import { placeDocumentFromView } from './agent/tools/document.ts'
+import type { AgentWorkspace, OpenDocumentInfo, WriteDocumentResult, CreateDocumentResult, WritePosition } from './agent/tools/workspace.ts'
+import { endInsertionPrefix } from './agent/writeSink.ts'
 import { sessionDocKey } from './agent/sessions.ts'
 import { useUpdateStore } from './stores/updateStore'
 import { loadKeybindings, resolveAction, getKeybindingsMap, formatKey, SHORTCUT_ACTIONS } from './lib/keybindings'
@@ -2155,6 +2157,101 @@ function App() {
     openNewFile(text)
   }, [openNewFile])
 
+  /** AI 工具的工作区能力：查看已打开文档、读写指定文档、新建后台文档标签。 */
+  const agentWorkspace = useMemo<AgentWorkspace>(() => {
+    const findTab = (query: string | null) => {
+      const { tabs, activeTabId } = useEditorStore.getState()
+      if (!query || query.trim() === '') return tabs.find((t) => t.id === activeTabId) ?? null
+      const q = query.trim()
+      const lower = q.toLowerCase()
+      return (
+        tabs.find((t) => t.id === q) ??
+        tabs.find((t) => t.name === q) ??
+        tabs.find((t) => t.filePath === q) ??
+        tabs.find((t) => t.remote?.path === q) ??
+        tabs.find((t) =>
+          t.name.toLowerCase() === lower ||
+          (t.filePath || '').toLowerCase().endsWith(lower) ||
+          (t.remote?.path || '').toLowerCase().endsWith(lower),
+        ) ??
+        null
+      )
+    }
+
+    return {
+      listDocuments: (): OpenDocumentInfo[] => {
+        const { tabs, activeTabId } = useEditorStore.getState()
+        return tabs.map((t) => {
+          const headings = [...t.content.matchAll(/^#{1,3}\s+(.+)$/gm)]
+            .slice(0, 6)
+            .map((m) => m[1].trim())
+          return {
+            id: t.id,
+            name: t.name,
+            filePath: t.filePath,
+            remotePath: t.remote?.path ?? null,
+            active: t.id === activeTabId,
+            saved: t.isSaved,
+            chars: t.content.length,
+            headings,
+          }
+        })
+      },
+      readDocument: (query: string) => {
+        const tab = findTab(query)
+        if (!tab) return null
+        const { activeTabId } = useEditorStore.getState()
+        if (tab.id === activeTabId) {
+          const fromEditor = editorRef.current?.documentContext()
+          if (fromEditor) return fromEditor
+        }
+        return placeDocumentFromView(tab.content)
+      },
+      writeDocument: (query: string | null, text: string, position: WritePosition): WriteDocumentResult => {
+        const tab = findTab(query)
+        if (!tab) {
+          return {
+            ok: false,
+            message: `No open document matches "${query ?? ''}". Call list_documents to see the open document ids and names.`,
+          }
+        }
+        const store = useEditorStore.getState()
+        const active = store.activeTabId === tab.id
+        if (active) {
+          const handle = editorRef.current?.beginAgentWrite(position)
+          if (handle) {
+            handle.append(text)
+            handle.finish()
+            return {
+              ok: true,
+              message: `Wrote ${text.length} characters into "${tab.name}" at the ${position === 'end' ? 'end' : 'cursor'}.`,
+            }
+          }
+        }
+        const current = useEditorStore.getState().tabs.find((t) => t.id === tab.id)
+        if (!current) return { ok: false, message: 'The target document is no longer open.' }
+        const prefix = position === 'end' ? endInsertionPrefix(current.content) : ''
+        store.setTabContent(tab.id, current.content + prefix + text)
+        store.markTabUnsaved(tab.id)
+        return {
+          ok: true,
+          message: `Wrote ${text.length} characters into "${current.name}" at the ${position === 'end' ? 'end' : 'cursor'} (document tab is not active; it will be there when opened).`,
+        }
+      },
+      createDocument: ({ title, content }): CreateDocumentResult => {
+        const name = (title || '').trim() || 'AI 生成文档'
+        const body = content ?? ''
+        const id = useEditorStore.getState().createTab(name, body)
+        return {
+          ok: true,
+          id,
+          name,
+          message: `Created new document "${name}" (id=${id})${body ? ` with ${body.length} characters` : ''}. Use write_document with document="${id}" to add more; it is available in a new tab.`,
+        }
+      },
+    }
+  }, [])
+
   // 组装独立文档 HTML：内联全部样式（主题/用户/KaTeX/基础排版），与预览还原度一致。
   // 拼装与打印规则都在 lib/exportHtml.ts，这里只负责把「预览现场」读出来：
   //   · 正文 innerHTML（图片在预览里已转 data URL）
@@ -2805,9 +2902,38 @@ function App() {
                 return content.trim() ? placeDocumentFromView(content) : null
               }}
               canPropose={() => editorRef.current !== null}
-              beginAgentWrite={(target) =>
-                editorRef.current?.beginAgentWrite(target) ?? null
-              }
+              workspace={agentWorkspace}
+              beginAgentWrite={(target) => {
+                if (target === 'new_document') {
+                  const id = useEditorStore.getState().createTab('AI 生成文档', '')
+                  let content = ''
+                  let closed = false
+                  return {
+                    append: (text) => {
+                      if (closed || text === '') return
+                      content += text
+                      const store = useEditorStore.getState()
+                      store.setTabContent(id, content)
+                      store.markTabUnsaved(id)
+                    },
+                    finish: () => {
+                      if (closed) return
+                      closed = true
+                      // 等会话落盘（250ms）后再切到新文档，避免切标签立刻取消当前会话。
+                      window.setTimeout(() => {
+                        const store = useEditorStore.getState()
+                        if (store.tabs.some((t) => t.id === id)) store.switchTab(id)
+                      }, 450)
+                    },
+                    rollback: () => {
+                      if (closed) return
+                      closed = true
+                      useEditorStore.getState().forceCloseTab(id)
+                    },
+                  }
+                }
+                return editorRef.current?.beginAgentWrite(target) ?? null
+              }}
               onPropose={(edits) => {
                 // 预览模式下没有 CodeMirror，卡片无处可画 —— 说一声让人切过去。
                 if (tab?.viewMode === 'preview') {

@@ -107,6 +107,18 @@ export function sanitizeMessageForRestore(message: ChatMessage): ChatMessage {
       }
     }
   }
+  // 运行中被刷新 / 重启打断时没有走到 finishError，中间步骤写出的正文只留在
+  // step.output 里。恢复时提升到 content：界面能看到草稿，下一轮历史也能带上。
+  if (
+    next.content.trim() === '' &&
+    (next.status === 'stopped' || next.status === 'limited' || next.status === 'timeout')
+  ) {
+    const partial = [...(next.steps ?? [])]
+      .reverse()
+      .map((step) => step.output)
+      .find((output) => output.trim() !== '')
+    if (partial) next.content = partial
+  }
   return next
 }
 

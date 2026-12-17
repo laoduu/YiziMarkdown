@@ -25,6 +25,22 @@ import type {
 export const OUT_OF_STEPS =
   '(Stopped at the step limit before finishing. Ask me to continue, or narrow the request.)'
 
+/** Told to the model when it ends a step with no text at all (some reasoning
+ *  models emit only thinking); retried once so the user does not get a blank bubble. */
+export const EMPTY_REPLY_NUDGE =
+  '[Your last response contained no text. Answer the user in plain text, or call a tool if you still need to do work.]'
+
+/** 内部记账用的助手标记（直接写入 / 批量写入），不是给用户看的回复。
+ *  它们会留在历史里，模型偶尔会原样抄回来，需要当作空回复重试。 */
+export function isInternalMarker(text: string): boolean {
+  const value = text.trim()
+  return (
+    /^\[Wrote the requested text into the document \(\d+ characters\)\.\]$/.test(value) ||
+    /^\[Wrote \d+ sections into the document\.\]$/.test(value) ||
+    /^\[Revised \d+ sections; changes are pending review in the document\.\]$/.test(value)
+  )
+}
+
 /** How many read-only calls of one step run at once. */
 export const MAX_CONCURRENT_TOOLS = 4
 
@@ -86,6 +102,7 @@ export async function runAgentLoop(options: LoopOptions): Promise<AgentTurn[]> {
   const added: AgentTurn[] = [options.userTurn]
   turns.push(options.userTurn)
   let retried = false
+  let emptyRetried = false
   /** How many text-only steps were rejected for skipping the plan. Capped so
    *  a model that refuses to plan cannot loop for the whole budget. */
   let planRejections = 0
@@ -111,6 +128,13 @@ export async function runAgentLoop(options: LoopOptions): Promise<AgentTurn[]> {
       if (options.planRequired?.() && planRejections < 2) {
         planRejections++
         appendNudge(turns, PLAN_FIRST)
+        continue
+      }
+      // 空回复（只有思考、没有正文）或模型把内部写入标记抄回来时重试一次，
+      // 避免用户只看到一个空白气泡或 `[Wrote ...]` 这种内部文字。
+      if ((result.text.trim() === '' || isInternalMarker(result.text)) && !emptyRetried) {
+        emptyRetried = true
+        appendNudge(turns, EMPTY_REPLY_NUDGE)
         continue
       }
       const turn: AgentTurn = { kind: 'assistant', text: result.text }

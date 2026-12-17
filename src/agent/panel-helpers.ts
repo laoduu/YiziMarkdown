@@ -199,6 +199,12 @@ export function toolLabel(name: string): string {
       return 'Preparing a change…'
     case 'update_plan':
       return 'Updating the plan…'
+    case 'list_documents':
+      return 'Listing open documents…'
+    case 'write_document':
+      return 'Writing to the document…'
+    case 'create_document':
+      return 'Creating a document…'
     default:
       return 'Working…'
   }

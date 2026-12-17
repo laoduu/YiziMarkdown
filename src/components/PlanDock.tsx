@@ -10,21 +10,24 @@ import { useState } from 'react'
 import { Check, ChevronDown, Circle, ListChecks, Loader2, ShieldCheck, X } from 'lucide-react'
 import type { Finding } from '../agent/findings.ts'
 import type { PlanItem } from '../agent/tools/plan.ts'
+import type { ReplyStatus } from '../agent/types.ts'
 
 interface PlanDockProps {
   plan?: readonly PlanItem[]
   findings?: readonly Finding[]
+  /** 计划所属回复的状态：结束/停止后不再转圈。 */
+  planStatus?: ReplyStatus
   t: (key: string, values?: Record<string, string>) => string
 }
 
-export default function PlanDock({ plan, findings, t }: PlanDockProps) {
+export default function PlanDock({ plan, findings, planStatus, t }: PlanDockProps) {
   const hasPlan = !!plan && plan.length > 0
   const hasFindings = !!findings && findings.length > 0
   if (!hasPlan && !hasFindings) return null
 
   return (
     <div className="mx-3 mb-1 space-y-1">
-      {hasPlan && <PlanBox plan={plan} t={t} />}
+      {hasPlan && <PlanBox plan={plan} status={planStatus} t={t} />}
       {hasFindings && <FindingsBox findings={findings} t={t} />}
     </div>
   )
@@ -32,9 +35,11 @@ export default function PlanDock({ plan, findings, t }: PlanDockProps) {
 
 function PlanBox({
   plan,
+  status,
   t,
 }: {
   plan: readonly PlanItem[]
+  status?: ReplyStatus
   t: (key: string, values?: Record<string, string>) => string
 }) {
   const [open, setOpen] = useState(true)
@@ -71,7 +76,8 @@ function PlanBox({
             >
               {item.status === 'done' ? (
                 <Check size={11} className="mt-0.5 shrink-0 text-[var(--editor-accent)]" />
-              ) : item.status === 'in_progress' ? (
+              ) : item.status === 'in_progress' && !status ? (
+                // 只有仍在流式运行（没有最终状态）时才转圈；停止/出错/完成后不再转。
                 <Loader2
                   size={11}
                   className="mt-0.5 shrink-0 animate-spin text-[var(--editor-accent)]"

@@ -11,6 +11,7 @@ import {
   OUT_OF_STEPS,
   budgetNote,
   garbled,
+  isInternalMarker,
   runAgentLoop,
 } from '../src/agent/loop.ts'
 import type {
@@ -415,4 +416,29 @@ test('garbled reads a plain done reply and a call the same way', () => {
   assert.equal(garbled(calls(call('c', 'x', '{"a":"ok"}'))), false)
   // The escaped form some servers send for the same character.
   assert.equal(garbled(done('broken \\uFFFD')), true)
+})
+
+test('an empty done reply is retried once with a nudge', async () => {
+  const model = scripted([done(''), done('正常回答')])
+
+  const turns = await loop({ step: model.step, maxSteps: 4 })
+
+  assert.equal(model.stepsTaken(), 2)
+  assert.equal(model.seen[1].some((t) => t.kind === 'user' && t.text.includes('contained no text')), true)
+  assert.deepEqual(turns[turns.length - 1], { kind: 'assistant', text: '正常回答' })
+})
+
+test('an internal direct-write marker echoed as the reply is retried once', async () => {
+  const model = scripted([
+    done('[Wrote the requested text into the document (155 characters).]'),
+    done('计划已经全部完成。'),
+  ])
+
+  const turns = await loop({ step: model.step, maxSteps: 4 })
+
+  assert.equal(model.stepsTaken(), 2)
+  assert.equal(model.seen[1].some((t) => t.kind === 'user' && t.text.includes('contained no text')), true)
+  assert.deepEqual(turns[turns.length - 1], { kind: 'assistant', text: '计划已经全部完成。' })
+  assert.equal(isInternalMarker('[Wrote the requested text into the document (155 characters).]'), true)
+  assert.equal(isInternalMarker('普通回答'), false)
 })

@@ -7,7 +7,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { classifyTask, isLongForm, usesDirectChannel } from '../src/agent/task.ts'
+import { classifyTask, contractFromDecision, isLongForm, usesDirectChannel } from '../src/agent/task.ts'
 import { documentOfMarkdown } from '../src/agent/tools/document.ts'
 import { endInsertionPrefix, IdStripper, stripBlockIds, writeTargetOf } from '../src/agent/writeSink.ts'
 import { buildComposePrompt } from '../src/agent/prompt.ts'
@@ -38,20 +38,20 @@ test('已有文本改写：保留修订，不走直接写入', () => {
   assert.equal(usesDirectChannel(contract), false)
 })
 
-test('简单问答：对话回复，流式进气泡', () => {
+test('简单问答：对话回复，走带只读工具的 agent 循环', () => {
   const contract = task('这段写得怎么样？')
   assert.equal(contract.kind, 'answer')
   assert.equal(contract.style, 'reply')
   assert.equal(contract.target, 'chat')
   assert.equal(contract.scale, 'single')
-  assert.equal(usesDirectChannel(contract), true)
+  assert.equal(usesDirectChannel(contract), false)
 })
 
 test('只读模式永远不写文档', () => {
   const contract = task('把第二段润色一下', 'ask')
   assert.equal(contract.kind, 'answer')
   assert.equal(contract.style, 'reply')
-  assert.equal(usesDirectChannel(contract), true)
+  assert.equal(usesDirectChannel(contract), false)
 })
 
 test('空白文档写长篇论文（含文献引用）：是创作而非核查，先出提纲', () => {
@@ -157,4 +157,74 @@ test('写作提示词给模型的是不带块编号的纯文档', () => {
   const prompt = buildComposePrompt(DOC, 'zh', 100000)
   assert.ok(prompt.includes('第一段内容。'))
   assert.ok(!prompt.includes(`[#${id}]`), '实际块编号不该出现在写作提示里')
+})
+
+test('新建文档写入：目标为新文档，必须走工具循环（不能走无工具的直写通道）', () => {
+  const short = task('新建一个文档，写一段产品介绍', 'edit', DOC)
+  assert.equal(short.kind, 'compose')
+  assert.equal(short.style, 'direct')
+  assert.equal(short.target, 'new_document')
+  assert.equal(short.scale, 'single')
+  assert.equal(usesDirectChannel(short), false)
+  assert.equal(writeTargetOf(short.target), 'new_document')
+
+  const long = task('新建一个文档，写一篇 3000 字的论文', 'edit', DOC)
+  assert.equal(long.target, 'new_document')
+  assert.equal(long.outlineFirst, true)
+  assert.equal(usesDirectChannel(long), false)
+
+  // 「写到文档末尾」不能被误判成新建文档
+  const append = task('写到文档末尾', 'edit', DOC)
+  assert.equal(append.target, 'end')
+})
+
+test('路由模型决定文档列表问题走工具循环，contractFromDecision 不再用关键词改写', () => {
+  // 模型选择 plan：contract.scale 跟随 mode 变成 multi，进入带工具的循环。
+  const routed = contractFromDecision(
+    {
+      mode: 'plan',
+      reason: '需要先列出已打开文档',
+      contract: { kind: 'answer', style: 'reply', target: 'chat', outlineFirst: false },
+    },
+    { message: '列出我打开的文档', mode: 'edit', document: DOC },
+  )
+  assert.equal(routed.scale, 'multi')
+  assert.equal(usesDirectChannel(routed), false)
+
+  // 模型选 direct 时保持 direct，不再由本地关键词强制改成 multi。
+  const direct = contractFromDecision(
+    {
+      mode: 'direct',
+      reason: '直接回答',
+      contract: { kind: 'answer', style: 'reply', target: 'chat', outlineFirst: false },
+    },
+    { message: '列出我打开的文档', mode: 'edit', document: DOC },
+  )
+  assert.equal(direct.scale, 'single')
+})
+
+test('新文档目标由路由模型给出，contractFromDecision 原样采用', () => {
+  const routed = contractFromDecision(
+    {
+      mode: 'direct',
+      reason: '用户要求以新文档写回忆文章',
+      contract: { kind: 'compose', style: 'direct', target: 'new_document', outlineFirst: false },
+    },
+    { message: '以新文档，写一篇回忆老宅的文章', mode: 'edit', document: DOC },
+  )
+  assert.equal(routed.kind, 'compose')
+  assert.equal(routed.style, 'direct')
+  assert.equal(routed.target, 'new_document')
+
+  const long = contractFromDecision(
+    {
+      mode: 'plan',
+      reason: '长篇先出提纲',
+      contract: { kind: 'compose', style: 'direct', target: 'new_document', outlineFirst: true },
+    },
+    { message: '以新文档，写一篇 3000 字论文', mode: 'edit', document: DOC },
+  )
+  assert.equal(long.target, 'new_document')
+  assert.equal(long.outlineFirst, true)
+  assert.equal(usesDirectChannel(long), false)
 })

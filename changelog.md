@@ -6,6 +6,254 @@
 >
 > **更新重点**：AI 助手从「prompt 拼接」改造为工具调用 Agent —— 按块／句子定位的结构化编辑、逐句接受或拒绝的提议审阅、多步推理。计划见仓库根目录 `AGENT-PLAN.md`。
 
+### AI 助手：过滤模型抄回的内部写入标记（2026-12-17）
+
+**问题**
+- 用户问「计划列表为什么没有更新？」时，回复正文变成了
+  `[Wrote the requested text into the document (155 characters).]`。
+- 这不是 prompt 本体，而是之前直写通道写入文档后存进历史的内部助手标记；
+  模型在下一轮把它原样抄回来当成回复，用户看到的就是内部记账文字。
+
+**实现**
+- `src/agent/loop.ts`：新增 `isInternalMarker()`，识别
+  `[Wrote the requested text into the document (N characters).]`、
+  `[Wrote N sections into the document.]`、
+  `[Revised N sections; changes are pending review in the document.]`；
+  `done` 步骤的正文若命中内部标记，按空回复处理：追加 `EMPTY_REPLY_NUDGE` 重试一次，
+  不把标记作为最终回复展示。
+- `tests/agentLoop.test.ts`：新增模型抄回内部标记时重试并返回正常回答的回归测试。
+
+**验证**
+- `npx tsc --noEmit`：无错误。
+- `npm test`：1282 条全部通过。
+- `npm run build`：全部检查与构建通过（主包 gzip 879.1 KB，预算内）。
+
+### AI 助手：回答类改为带只读工具循环，修复 list_documents XML 暴露（2026-12-17）
+
+**问题**（会话记录 `conv-mxr8ouxx-1920a98j` 最后两条）
+- 用户问「为什么不回答我？」：路由给出 `answer / reply / chat / single`，
+  又走了无工具的直写通道；LongCat 输出
+  `<longcat_tool_call>list_documents</longcat_tool_call>`，因为直答通道没有工具、
+  也不做文本工具调用解析，这段 XML 被直接当成回复正文显示。
+- 上一轮「计划执行完了吗？」被中断后 `PlanDock` 仍对 `in_progress` 转圈（已在同批
+  修复：只有流式运行中没有最终状态时才转圈）。
+
+**实现**
+- `src/agent/task.ts`：`usesDirectChannel` 只对 `style=direct`（且非 `new_document`）
+  返回 `true`；`answer / reply` 也走 agent 循环——路由后同样是一次模型调用，但带
+  `read_document` / `search_document` / `list_documents` / `fetch_url` 等只读工具。
+- `src/agent/tools/index.ts`：`ToolSpecOptions` 增加 `allowEdit`；回答类任务
+  `allowEdit=false`，不提供 `propose_edit` / `write_document` / `create_document`，
+  避免问答越权改文档。
+- `src/agent/chat.ts`：循环步骤按 `contract.style` 传 `allowEdit` 与
+  `textEvent='text'`（回答仍然流式进气泡）；LongCat XML 解析对带工具步骤生效，
+  `list_documents` 能正常执行。
+- 测试更新：`agentTask` / `agentRoute` / `agentDirect` 断言回答类走只读工具循环、
+  工具清单不含写入工具、回复文本正常返回。
+
+**验证**
+- `npx tsc --noEmit`：无错误。
+- `npm test`：1281 条全部通过。
+- `npm run build`：全部检查与构建通过（主包 gzip 879.1 KB，预算内）。
+
+### AI 助手：修复新文档任务计划卡住与追问误建新文档（2026-12-17）
+
+**问题**（来自本地会话记录 `conv-mxr8ouxx-1920a98j`）
+- 「新建文档，撰写一篇关于老宅的回忆，800字」：第一次路由给 `scale=single`，走无工具的
+  直写通道，模型返回空正文，什么都没创建；第二次走计划，`create_document` 已写出
+  《老宅的门槛》796 字，但任务被中断/恢复（`restored: true`）时最后一项计划仍是
+  `in_progress`，`PlanDock` 只看到 `in_progress` 就永远转圈，没有最终更新与回执。
+- 紧接着问「执行完了吗？」：路由沿用了上一轮 `target=new_document` 的约定，
+  又走无工具直写通道，模型把 `<longcat_tool_call>…` 当成正文写进了另一个新文档。
+
+**实现**
+- `src/agent/task.ts`：`usesDirectChannel` 对 `target=new_document` 返回 `false`。
+  新文档任务一律走带工具的循环（可用 `create_document` / `write_document`，且
+  LongCat XML 兜底解析生效），不再由无工具直写通道把工具调用 XML 当正文写入新文档。
+- `src/agent/route.ts`：路由提示词补充「按最新一条用户消息分类」规则——短追问
+  （`？`、`完成了吗？`、`执行完了吗？`、`为什么停了？`、`继续`）应判为
+  `answer / reply / chat / direct`，不得沿用上一轮的 `new_document`。
+- `src/components/PlanDock.tsx` / `AIChatPanel.tsx`：计划条接收所属助手消息的最终状态；
+  只有仍在流式运行（没有最终状态）时 `in_progress` 才显示转圈，已停止 / 出错 / 完成
+  后改为静态圆点，不再永久转圈。
+- 测试更新：`usesDirectChannel` 新文档返回 `false`；路由提示词断言最新消息规则。
+
+**验证**
+- `npx tsc --noEmit`：无错误。
+- `npm test`：1281 条全部通过。
+- `npm run build`：全部检查与构建通过。
+
+### AI 助手：路由改为模型结合工具与文档决策，澄清选项携带执行配置（2026-12-17）
+
+**问题**
+- 用户指出：路由判断仍依赖关键词（`NEW_DOCUMENT` / `DOCUMENT_TOOLS` 等正则兜底），
+  关键词无法穷尽，容易把「以新文档写」误判成修订、把「列出已打开文档」误判成无工具直答。
+- 路由提示词里没有「执行阶段可用哪些工具」「当前已打开哪些文档」，模型只能凭措辞猜。
+- 澄清选项只是纯文本，用户点选后仍把选项文字当新消息重新路由，无法把
+  「新建文档 / 追加到当前文档」这类选择对应的工具配置直接带进执行。
+
+**实现**
+- `src/agent/route.ts`：
+  - `buildRoutingPrompt` 增加 `tools` 与 `documents`：把执行阶段可用工具清单
+    （read_document / search_document / list_documents / fetch_url / propose_edit /
+    write_document / create_document / update_plan 等）和已打开文档列表（id、名称、
+    活动态、标题）与当前文档提纲一起交给路由模型；
+  - 明确规则：只有无需工具的单次回答 / 短直写才选 `mode=direct`；可能需要
+    read/search/list/fetch/create 或需要多步时必须选 `plan` / `plan_fast`；
+  - 澄清选项从 `string[]` 升级为结构化 `ClarifyOption`：
+    `{ label, mode?, kind?, style?, target?, outlineFirst?, reason? }`；路由 schema
+    要求选项携带执行配置；解析同时兼容旧存档的纯字符串选项。
+- `src/agent/chat.ts` / `src/components/AIChatPanel.tsx`：
+  - 点击澄清选项时若带完整任务约定，作为 `forcedRoute` 直接执行，不再重新路由；
+  - 路由步把可用工具与已打开文档传给 `buildRoutingPrompt`。
+- `src/agent/task.ts`：`contractFromDecision` 删除 `NEW_DOCUMENT` / `DOCUMENT_TOOLS`
+  关键词覆盖，模型给出的任务约定原样采用；`classifyTask` 只保留为路由调用失败时的
+  最后兜底（不再在正常模型路由路径上改写决策）。
+- 测试更新：路由提示词含工具与文档列表；结构化澄清选项解析与旧字符串兼容；
+  `contractFromDecision` 不再用关键词改写 scale / target；`agentChat` / `agentTask`
+  既有断言同步。
+
+**验证**
+- `npx tsc --noEmit`：无错误。
+- `npm test`：1281 条全部通过。
+- `npm run build`：全部检查与构建通过（主包 gzip 879.1 KB，预算内）。
+
+### AI 助手：修复「以新文档写…」被误判为没有新建文档权限（2026-12-17）
+
+**问题**
+- 用户请求「以新文档，写一篇回忆老宅的文章」，模型新建了文档却回复
+  「没有新建文档的权限，只能往当前打开的《灶边的光》里写」，并让用户手动新建。
+- 根因：`NEW_DOCUMENT` 正则只覆盖「新建 / 创建 / 新开 / 写到新文档」，
+  漏了「以新文档 / 用新文档 / 在新文档里」；路由又把「写一篇…」判成
+  `revise / review`，而 `contractFromDecision` 只在 `kind=compose` 时纠正目标。
+  最终任务落进无工具的直答通道（或只有 `propose_edit` 的循环），模型自然没有
+  `create_document` / `write_document` 可用。
+
+**实现**
+- `src/agent/task.ts`：
+  - 扩展 `NEW_DOCUMENT`：覆盖「以 / 用 / 在 / 到 / 进 / 入 + 新文档 / 新文件 /
+    新笔记 / 新页面」「新文档来 / 里 / 中 / 写」以及「新建 / 创建 / 新开 / 另开 /
+    另建 + 文档」等说法；
+  - `contractFromDecision` 在编辑模式下，只要用户明确要求新文档写作且路由不是
+    `answer` / `research`，本地强制纠正为 `kind=compose, style=direct,
+    target=new_document`（长篇同时 `outlineFirst=true`），避免路由误判成修订。
+- `tests/agentTask.test.ts`：新增「以新文档 / 用新文档 / 在新文档里写…」分类与
+  路由误判修订时纠正的回归测试。
+
+**验证**
+- `npx tsc --noEmit`：无错误。
+- `npm test`：1281 条全部通过。
+- `npm run build`：全部检查与构建通过（主包 gzip 879.1 KB，预算内）。
+
+### AI 助手：解析 LongCat 文本工具调用与文档列表问题走工具循环（2026-12-17）
+
+**问题**
+- 使用 LongCat 模型时，`propose_edit` 被模型写成正文里的 XML：
+  `<longcat_tool_call>propose_edit <longcat_arg_key>edits</longcat_arg_key>
+  <longcat_arg_value>[...]</longcat_arg_value></longcat_tool_call>`；
+  现有传输只识别 OpenAI `tool_calls` / Anthropic `tool_use`，于是整段 XML 被当成普通回复，
+  没有产生 proposal，文档什么也没改。
+- 问「列出已打开文档」时，路由判成 `answer / reply / single`，走无工具的直答通道，
+  模型只能回答「看不到其他文档，没有文档列表访问权限」。
+
+**实现**
+- 新增 `src/agent/textToolCalls.ts`：`extractTextToolCalls` 解析
+  `<longcat_tool_call>` / `<longcat_arg_key>` / `<longcat_arg_value>`，把参数值按 JSON
+  解析后拼成标准 `arguments`，并从正文剥离 XML；`normalizeTextToolCalls` 把 `done`
+  结果转成 `toolCalls`，保留 XML 前的说明文字。
+- `src/agent/chat.ts`：`oneStep` 的 `onStep` 对带工具的步骤做文本工具调用兜底解析；
+  直写 / 提纲 / 批量单元显式 `tools=[]`，不做解析，避免误伤正文示例。
+- `src/agent/task.ts`：新增 `needsDocumentTools()`（打开文档列表 / 其他文档 / 哪篇文档等
+  问法）；`classifyTask` 与 `contractFromDecision` 遇到这类问题强制 `scale=multi`，
+  不再走无工具直答；路由提示词补充「需要工具的问题必须用 plan / plan_fast」。
+- `src/agent/prompt.ts`：reply 任务约定补充「回答在气泡，需要文档信息时使用
+  read_document / search_document / list_documents，不要擅自改文档」。
+- 测试：新增 `tests/agentTextToolCalls.test.ts`（4 条）；`agentRunChat` 增加 LongCat XML
+  产生 proposal 的端到端测试；`agentTask` 增加文档列表问题走工具循环的断言。
+
+**验证**
+- `npx tsc --noEmit`：无错误。
+- `npm test`：1280 条全部通过。
+- `npm run build`：全部检查与构建通过（主包 gzip 879.1 KB，预算内）。
+
+### AI 助手：多文档工作区、直接写入与新文档落点（2026-12-17）
+
+**问题**
+- Agent 工具只认识当前活动文档：`read_document` / `search_document` / `propose_edit`
+  都围绕单个 `env.document`，没有工具列出已打开的标签页、分辨目标文档或写入另一篇文档。
+- 没有新建文档的落点：任务目标只有 chat / cursor / end / document / selection，
+  路由提示词、本地规则与直接写入句柄都不支持 `new_document`。
+- 没有直接写入工具：agent 循环里只有 `propose_edit`（修订），多步的「文末追加 /
+  续写 / 新文档写作」落入循环后只能提议修订，不能直接落盘；`propose_edit` 的
+  描述也没说明 `append` 动作。
+- 路由步选出的任务约定（style / target）没有传给执行模型，模型不知道当前是修订
+  还是直接写入、该落在哪里。
+
+**实现**
+- 新增 `src/agent/tools/workspace.ts`：`AgentWorkspace` 接口（listDocuments /
+  readDocument / writeDocument / createDocument）与文档信息类型。
+- `src/agent/tools/index.ts`：
+  - 新增 `list_documents`（列出已打开文档 id、名称、路径、活动态、保存态、字数与标题）；
+    `read_document` / `search_document` 支持可选 `document` 参数读其他已打开文档；
+  - 新增 `write_document`（直接写入，仅 `style=direct` 任务提供；支持 `document`、
+    `position=end|cursor`）与 `create_document`（新建后台文档标签并写入内容）；
+  - `toolSpecs(canEdit, { directWrite, workspace })` 按能力下发工具；
+    `ToolEnv` 增加 `workspace` / `taskTarget` / `newDocumentId`；`new_document`
+    任务下 `write_document` 默认落到新文档，不误写当前文档。
+- `src/agent/task.ts` / `route.ts` / `writeSink.ts`：新增 `new_document` 目标与
+  「新建文档」意图识别；路由 target 枚举、提示词、`writeTargetOf` 同步支持；
+  用户明确说「新建文档写」时即使路由漏选也会纠正到新文档。
+- `src/agent/prompt.ts`：`buildSystemPrompt` 增加任务约定段，明确修订走
+  `propose_edit`、直接写入走 `write_document`、文末追加用 `append` / position=end、
+  新文档用 `create_document`；补充多文档 `list_documents` 使用规则。
+- `src/agent/chat.ts`：路由后重建带任务约定的 system；按 `style=direct` 下发
+  `write_document` / `create_document`；`new_document` 提纲确认后保留新文档目标；
+  `write_document` 流式参数进度上报。
+- `src/stores/editorStore.ts`：新增 `createTab(name, content)`（后台新建标签，不切换）。
+- `src/App.tsx` / `src/components/AIChatPanel.tsx`：实现并传入 `AgentWorkspace`
+  （列文档、读指定文档、写当前/其他文档、新建后台文档）；`beginAgentWrite` 支持
+  `new_document`（后台创建标签并流式写入，结束后延迟切过去，避免切标签取消会话）；
+  逐节写新文档时 `writeBreak` 不关闭写入句柄，防止每节新建一个文档。
+- 测试：`agentTask`（新文档目标与「写到文档末尾」不误判）、`agentTools`（工作区
+  工具读写/新建、修订任务不提供直接写入工具）、`agentRoute`（new_document 枚举）、
+  `agentChat`（任务约定提示词）新增断言。
+
+**验证**
+- `npx tsc --noEmit`：无错误。
+- `npm test`：1274 条全部通过。
+- `npm run build`：全部检查与构建通过（主包 gzip 879.1 KB，预算内）。
+
+### AI 助手：修复中断会话丢失上下文与空回复（2026-12-17）
+
+**问题**
+- 用户第一轮请求编排 30 分钟视频结构，跑了 14 步后中断（会话记录 `restored: true`，
+  计划 1/5 完成、第 7 步已有草稿输出），但消息 `content` 为空，界面没有任何回复。
+- 用户追问「为什么停止了？」，模型回答里判断「对话中没有之前中断的写作任务记录」，
+  且最终回复气泡仍为空。
+- 根因三处：
+  1. 应用刷新 / 重启时 `sanitizeMessageForRestore` 只把运行态改成 `stopped`，没有把
+     最后一步 `step.output` 的草稿提升到 `content`；
+  2. `historyFromMessages` 跳过 `content` 为空的助手消息，导致它前面的用户请求变成
+     「结尾未回答的用户消息」被 `pop()` 丢掉，下一轮历史为空；
+  3. 模型以 `done` 返回空文本（只有思考）时，loop 直接接受，产生空白回复。
+
+**实现**
+- `src/agent/sessions.ts`：恢复 `stopped` / `limited` / `timeout` 且正文为空的助手消息时，
+  取最后一条非空 `step.output` 提升为 `content`，草稿不随重启消失。
+- `src/agent/panel-history.ts`：新增 `interruptedSummary()`；被中断、无正文的助手消息
+  用计划状态（done / in progress / pending）或步骤合成一句上下文，避免前一条用户请求被丢弃。
+- `src/agent/loop.ts`：新增 `EMPTY_REPLY_NUDGE`；模型返回空 `done` 回复时追加提示重试一次。
+- 新增回归测试：`tests/agentSessions.test.ts`（草稿提升）、
+  `tests/agentPanelHistory.test.ts`（中断摘要保留上一轮请求）、
+  `tests/agentLoop.test.ts`（空回复重试一次）。
+
+**验证**
+- `node --test tests/agentSessions.test.ts tests/agentPanelHistory.test.ts tests/agentLoop.test.ts`：
+  36 条通过。
+- `npm test`：1269 条全部通过。
+- `npx tsc --noEmit`：无错误。
+- `npm run build`：全部检查与构建通过。
+
 ### HTML 标准导出：裁剪基础样式，导出体积再降（2026-12-17，阶段 3）
 
 **问题**

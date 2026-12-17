@@ -11,6 +11,26 @@
 import type { ChatMessage } from './panel-helpers.ts'
 import type { AgentTurn } from './types.ts'
 
+/**
+ * 一条被中断、没有正文的助手消息：用计划 / 步骤合成一句摘要。
+ * 如果直接跳过它，它前面的用户请求会被当成「结尾未回答的用户消息」丢掉，
+ * 下一轮模型就完全看不到上一轮在做什么。
+ */
+function interruptedSummary(message: ChatMessage): string {
+  const plan = (message.plan ?? [])
+    .map((item) => {
+      const status = item.status === 'done' ? 'done' : item.status === 'in_progress' ? 'in progress' : 'pending'
+      return `${status}: ${item.title}`
+    })
+  if (plan.length > 0) {
+    return `[Previous task was interrupted before a final reply. Plan: ${plan.join('; ')}]`
+  }
+  if ((message.steps?.length ?? 0) > 0) {
+    return '[Previous task was interrupted before a final reply.]'
+  }
+  return ''
+}
+
 /** 从消息里还原历史。
  *
  *  - 助手消息带 `turns` 时整段回放（里面已经包含它对应的 user turn）；
@@ -33,6 +53,12 @@ export function historyFromMessages(
         history.push(...message.turns)
       } else if (message.content.trim() !== '' && !message.error) {
         history.push({ kind: 'assistant', text: message.content })
+      } else if (
+        !message.error &&
+        (message.status === 'stopped' || message.status === 'limited' || message.status === 'timeout')
+      ) {
+        const summary = interruptedSummary(message)
+        if (summary) history.push({ kind: 'assistant', text: summary })
       }
       continue
     }

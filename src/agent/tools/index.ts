@@ -14,6 +14,7 @@ import { newLedger, proposeEdits, proposedOutput, type Proposal, type ProposalLe
 import { fetchPage, fetchUrlSpec, type PageFetcher } from './fetch.ts'
 import { newFindingState, recordFinding, type FindingState } from '../findings.ts'
 import { newPlanState, updatePlan, type PlanState } from './plan.ts'
+import type { AgentWorkspace, WritePosition } from './workspace.ts'
 
 /** 一个请求里工具要用的东西。 */
 export interface ToolEnv {
@@ -34,9 +35,21 @@ export interface ToolEnv {
   fetches: number
   /** 同一 URL 只抓一次：缓存的是给模型看的文本。 */
   fetched: Map<string, string>
+  /** 已打开文档 / 新建文档的工作区能力（应用提供；纯测试可不传）。 */
+  workspace?: AgentWorkspace
+  /** `write_document` 未显式给 position 时用哪个落点（由任务约定 target 决定）。 */
+  defaultWritePosition?: WritePosition
+  /** 本次任务约定的目标（new_document 时 write_document 默认落到新建文档）。 */
+  taskTarget?: string
+  /** create_document 创建出的文档 id，供后续 write_document 默认使用。 */
+  newDocumentId?: string
 }
 
-export function newToolEnv(document: DocContext, canEdit: boolean): ToolEnv {
+export function newToolEnv(
+  document: DocContext,
+  canEdit: boolean,
+  workspace?: AgentWorkspace,
+): ToolEnv {
   return {
     document,
     ledger: newLedger(),
@@ -46,6 +59,8 @@ export function newToolEnv(document: DocContext, canEdit: boolean): ToolEnv {
     canEdit,
     fetches: 0,
     fetched: new Map(),
+    workspace,
+    defaultWritePosition: 'cursor',
   }
 }
 
@@ -55,9 +70,21 @@ const FETCH_URL = 'fetch_url'
 const RECORD_FINDING = 'record_finding'
 const PROPOSE_EDIT = 'propose_edit'
 const UPDATE_PLAN = 'update_plan'
+const LIST_DOCUMENTS = 'list_documents'
+const WRITE_DOCUMENT = 'write_document'
+const CREATE_DOCUMENT = 'create_document'
+
+export interface ToolSpecOptions {
+  /** 直接写入类任务（style=direct）才提供 write_document / create_document。 */
+  directWrite?: boolean
+  /** 有工作区能力时才提供 list_documents。 */
+  workspace?: boolean
+  /** 回答类任务不提供 propose_edit（只读工具仍可查文档）。 */
+  allowEdit?: boolean
+}
 
 /** 给模型的工具清单。 */
-export function toolSpecs(canEdit: boolean): ToolSpec[] {
+export function toolSpecs(canEdit: boolean, options: ToolSpecOptions = {}): ToolSpec[] {
   const specs: ToolSpec[] = [
     {
       name: READ_DOCUMENT,
@@ -73,6 +100,11 @@ export function toolSpecs(canEdit: boolean): ToolSpec[] {
           },
           start_line: { type: 'integer', description: 'First line to read, 1-based.' },
           end_line: { type: 'integer', description: 'Last line to read, inclusive.' },
+          document: {
+            type: 'string',
+            description:
+              'Optional id or name of another open document from list_documents. Omit to read the current document.',
+          },
         },
       },
     },
@@ -84,6 +116,11 @@ export function toolSpecs(canEdit: boolean): ToolSpec[] {
         type: 'object',
         properties: {
           query: { type: 'string', description: 'Text to search for in the document' },
+          document: {
+            type: 'string',
+            description:
+              'Optional id or name of another open document from list_documents. Omit to search the current document.',
+          },
         },
         required: ['query'],
       },
@@ -91,7 +128,12 @@ export function toolSpecs(canEdit: boolean): ToolSpec[] {
   ]
   specs.push(recordFindingSpec())
   specs.push(fetchUrlSpec())
-  if (canEdit) specs.push(proposeEditSpec())
+  if (options.workspace) specs.push(listDocumentsSpec())
+  if (canEdit && options.allowEdit !== false) specs.push(proposeEditSpec())
+  if (canEdit && options.directWrite && options.allowEdit !== false) {
+    specs.push(writeDocumentSpec())
+    specs.push(createDocumentSpec())
+  }
   specs.push(updatePlanSpec())
   return specs
 }
@@ -263,16 +305,76 @@ function proposeEditSpec(): ToolSpec {
       'Propose edits to the document. Each lands as a revision the user accepts or rejects \u2014 nothing changes until they decide. Every edit of the reply goes in this one call\u2019s `edits`, one item per distinct edit, in document order. ' +
       'Name the place by ids: every block starts with its id, like `[#k3f9]`, and each sentence after a paragraph\u2019s first has its own, like `[#k3f9.2]` (the first sentence goes by the block\u2019s id). Write `block` first. ' +
       'To revise prose \u2014 reword, tighten, fix words in any sentences of a paragraph or of consecutive blocks \u2014 send one `replace` with `block` (the first), `last_block` (the last, for a run) and `sentences`: only the sentences you change, each `{id, text}` with the whole sentence as it should read (`""` takes it out). Sentences you leave out stay exactly as they are \u2014 never repeat them. ' +
-      '`text` is for whole blocks: with a block\u2019s id, `replace` swaps the whole block, `delete` removes it, and `insert_before`/`insert_after` add a new block next to it. Use `replace` with `text` over a run only when the sentences cannot be kept apart: a translation, or a reorganisation. ' +
+      '`text` is for whole blocks: with a block\u2019s id, `replace` swaps the whole block, `delete` removes it, and `insert_before`/`insert_after` add a new block next to it. `append` (no block id needed) adds new blocks at the very end of the document. Use `replace` with `text` over a run only when the sentences cannot be kept apart: a translation, or a reorganisation. ' +
       'Pictures in the passage stay as they are. The ids are not part of the text: never write them in `text`. ' +
       'Write your reply in the same message as your proposals, before the call, as done ("Cut the repeated point about cost"), not as a plan.',
     parameters,
   }
 }
 
+function listDocumentsSpec(): ToolSpec {
+  return {
+    name: LIST_DOCUMENTS,
+    description:
+      'List the documents currently open in tabs, with their id, name, path, whether they are active, saved state, size and first headings. Use it when the user refers to another open document or asks to write into a specific document.',
+    parameters: { type: 'object', properties: {} },
+  }
+}
+
+function writeDocumentSpec(): ToolSpec {
+  return {
+    name: WRITE_DOCUMENT,
+    description:
+      'Directly write new Markdown into a document (for direct-write tasks only — not for revisions). By default it lands at the task target: end of the document for append tasks, cursor for insert tasks. Pass `document` to write into another open document from list_documents. For existing-text edits use propose_edit instead.',
+    parameters: {
+      type: 'object',
+      properties: {
+        text: {
+          type: 'string',
+          description: 'The Markdown to write, without block ids like [#k3f9].',
+        },
+        document: {
+          type: 'string',
+          description:
+            'Optional id or name of the target document from list_documents. Omit for the current document.',
+        },
+        position: {
+          type: 'string',
+          enum: ['end', 'cursor'],
+          description:
+            'Where to insert: `end` appends after the last block; `cursor` inserts at the user cursor (or end for an inactive document). Defaults to the task target.',
+        },
+      },
+      required: ['text'],
+    },
+  }
+}
+
+function createDocumentSpec(): ToolSpec {
+  return {
+    name: CREATE_DOCUMENT,
+    description:
+      'Create a new document tab and write Markdown into it. Use it when the user asks to write something in a new document. The new tab is created without switching the current tab, so the running conversation is not interrupted; return the new document id so later calls can target it.',
+    parameters: {
+      type: 'object',
+      properties: {
+        title: {
+          type: 'string',
+          description: 'Optional title / file name for the new document.',
+        },
+        content: {
+          type: 'string',
+          description:
+            'Markdown to put in the new document. Omit to create an empty document and write to it later with write_document.',
+        },
+      },
+    },
+  }
+}
+
 /** 这个工具该怎么跑：只读的（文档与网页）并发，其余串行。 */
 export function howToRun(name: string): ToolRun {
-  if (name === READ_DOCUMENT || name === SEARCH_DOCUMENT || name === FETCH_URL) {
+  if (name === READ_DOCUMENT || name === SEARCH_DOCUMENT || name === FETCH_URL || name === LIST_DOCUMENTS) {
     return 'concurrent'
   }
   return 'inOrder'
@@ -281,15 +383,145 @@ export function howToRun(name: string): ToolRun {
 /** 执行一个工具调用。不认识的工具如实告诉模型。
  *
  *  `fetch_url` 要走网络，所以整个入口是异步的；文档类工具仍然立即返回。 */
+function parseToolArgs(json: string): Record<string, unknown> | null {
+  try {
+    const value = JSON.parse(json) as unknown
+    return value && typeof value === 'object' && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : null
+  } catch {
+    return null
+  }
+}
+
+function documentTargetArg(args: Record<string, unknown> | null): string {
+  return typeof args?.document === 'string' ? args.document.trim() : ''
+}
+
+/** 解析一个工具要操作的文档：不给 document 参数就用当前文档；给了就查工作区。 */
+function resolveToolDocument(
+  env: ToolEnv,
+  query: string,
+): { document: DocContext } | { error: ToolOutput } {
+  if (query === '') return { document: env.document }
+  if (!env.workspace) {
+    return {
+      error: {
+        text: `Not run: no open-document workspace is available to resolve "${query}". Omit \`document\` to use the current document.`,
+        settled: false,
+        refused: true,
+      },
+    }
+  }
+  const found = env.workspace.readDocument(query)
+  if (!found) {
+    return {
+      error: {
+        text: `Not run: no open document matches "${query}". Call list_documents to see the open document ids and names.`,
+        settled: false,
+        refused: true,
+      },
+    }
+  }
+  return { document: found }
+}
+
 export async function executeTool(
   env: ToolEnv,
   call: { callId: string; name: string; arguments: string },
 ): Promise<ToolOutput> {
+  const args = parseToolArgs(call.arguments)
   switch (call.name) {
-    case READ_DOCUMENT:
-      return readDocument(env.document, call.arguments)
-    case SEARCH_DOCUMENT:
-      return searchDocument(env.document, call.arguments)
+    case READ_DOCUMENT: {
+      const target = resolveToolDocument(env, documentTargetArg(args))
+      if ('error' in target) return target.error
+      return readDocument(target.document, call.arguments)
+    }
+    case SEARCH_DOCUMENT: {
+      const target = resolveToolDocument(env, documentTargetArg(args))
+      if ('error' in target) return target.error
+      return searchDocument(target.document, call.arguments)
+    }
+    case LIST_DOCUMENTS: {
+      if (!env.workspace) {
+        return {
+          text: 'No open-document list is available in this context.',
+          settled: false,
+          refused: true,
+        }
+      }
+      const docs = env.workspace.listDocuments()
+      if (docs.length === 0) return { text: 'No documents are open.', settled: false }
+      const lines = docs.map((doc) => {
+        const where = doc.remotePath ? `remote:${doc.remotePath}` : doc.filePath ? `path:${doc.filePath}` : 'unsaved'
+        const headings = doc.headings.length > 0 ? ` headings: ${doc.headings.join(' / ')}` : ''
+        return `- ${doc.active ? '[active] ' : ''}id=${doc.id} name="${doc.name}" (${where}, ${doc.saved ? 'saved' : 'unsaved'}, ${doc.chars} chars)${headings}`
+      })
+      return {
+        text: `Open documents:\n${lines.join('\n')}\n\nUse the id or exact name as the \`document\` argument of read_document / search_document / write_document.`,
+        settled: false,
+      }
+    }
+    case WRITE_DOCUMENT: {
+      if (!env.canEdit) {
+        return {
+          text: 'Not run: this conversation cannot change documents.',
+          settled: false,
+          refused: true,
+        }
+      }
+      if (!env.workspace) {
+        return {
+          text: 'Not run: no document workspace is available to write into.',
+          settled: false,
+          refused: true,
+        }
+      }
+      const text = typeof args?.text === 'string' ? args.text : ''
+      if (text.trim() === '') {
+        return { text: 'Not run: `text` is required — the Markdown to write.', settled: false, refused: true }
+      }
+      const position: WritePosition =
+        args?.position === 'cursor' || args?.position === 'end'
+          ? args.position
+          : env.taskTarget === 'new_document'
+            ? 'end'
+            : env.defaultWritePosition ?? 'end'
+      let target = documentTargetArg(args)
+      if (target === '' && env.taskTarget === 'new_document') {
+        if (env.newDocumentId) {
+          target = env.newDocumentId
+        } else {
+          // 没有先调 create_document：直接写一个新文档，别误写进当前文档。
+          const created = env.workspace.createDocument({ content: text })
+          if (created.ok && created.id) env.newDocumentId = created.id
+          return { text: created.message, settled: false, ...(created.ok ? {} : { refused: true }) }
+        }
+      }
+      const result = env.workspace.writeDocument(target === '' ? null : target, text, position)
+      return { text: result.message, settled: false, ...(result.ok ? {} : { refused: true }) }
+    }
+    case CREATE_DOCUMENT: {
+      if (!env.canEdit) {
+        return {
+          text: 'Not run: this conversation cannot create documents.',
+          settled: false,
+          refused: true,
+        }
+      }
+      if (!env.workspace) {
+        return {
+          text: 'Not run: no document workspace is available to create a document.',
+          settled: false,
+          refused: true,
+        }
+      }
+      const title = typeof args?.title === 'string' ? args.title : undefined
+      const content = typeof args?.content === 'string' ? args.content : undefined
+      const result = env.workspace.createDocument({ title, content })
+      if (result.ok && result.id) env.newDocumentId = result.id
+      return { text: result.message, settled: false, ...(result.ok ? {} : { refused: true }) }
+    }
     case FETCH_URL:
       return fetchPage(env, call.arguments)
     case RECORD_FINDING:

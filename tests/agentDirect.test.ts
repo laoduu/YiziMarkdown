@@ -76,7 +76,11 @@ test('简单问答单步直出：正文从 text 事件流进气泡，不走路�
   assert.equal(events.some((event) => event.type === 'stepText'), false)
   assert.equal(events.some((event) => event.type === 'toolStart'), false)
   assert.equal(payloads.length, 1)
-  assert.deepEqual(payloads[0].tools, [])
+  // 回答类现在走 agent 循环，带只读工具（不含 propose_edit / 写入工具）。
+  const toolNames = (payloads[0].tools ?? []).map((tool) => tool.name)
+  assert.ok(toolNames.includes('read_document'))
+  assert.ok(!toolNames.includes('propose_edit'))
+  assert.ok(!toolNames.includes('write_document'))
 
   const done = events.find((event) => event.type === 'done')
   assert.ok(done && done.type === 'done')

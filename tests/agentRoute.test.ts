@@ -57,18 +57,42 @@ test('route 参数带任务约定：解析出 kind/style/target/outline_first', 
   assert.equal(parseRouteArguments('{"mode":"direct","kind":"compose"}')?.contract, undefined)
 })
 
-test('route 参数可带澄清问题与选项；说明缺失时不拦截', () => {
+test('route 参数可带澄清问题与结构化选项（含工具配置）；旧字符串选项兼容', () => {
   const decision = parseRouteArguments(
     JSON.stringify({
       mode: 'direct',
       needs_clarification: true,
       question: '你想处理哪一部分？',
-      options: ['润色第二段', '压缩全文', '  ', 3],
+      options: [
+        {
+          label: '新建文档写',
+          mode: 'direct',
+          kind: 'compose',
+          style: 'direct',
+          target: 'new_document',
+          outline_first: false,
+          reason: '用户想新开文档',
+        },
+        '润色第二段',
+        '  ',
+        3,
+      ],
     }),
   )
   assert.deepEqual(decision?.clarify, {
     question: '你想处理哪一部分？',
-    options: ['润色第二段', '压缩全文'],
+    options: [
+      {
+        label: '新建文档写',
+        mode: 'direct',
+        kind: 'compose',
+        style: 'direct',
+        target: 'new_document',
+        outlineFirst: false,
+        reason: '用户想新开文档',
+      },
+      { label: '润色第二段' },
+    ],
   })
   const silent = parseRouteArguments('{"mode":"direct","needs_clarification":true}')
   assert.equal(silent?.clarify, undefined)
@@ -93,11 +117,25 @@ test('route 工具 schema 的 required 在对象层', () => {
   assert.equal(parameters.properties.required, undefined)
 })
 
-test('路由提示词带提纲与三种模式，不塞全文工具规则', () => {
-  const prompt = buildRoutingPrompt(DOC)
+test('路由提示词带提纲、可用工具与已打开文档，由模型判断而不是关键词', () => {
+  const prompt = buildRoutingPrompt(DOC, {
+    canEdit: true,
+    uiLanguage: 'zh-CN',
+    tools: ['read_document', 'search_document', 'list_documents', 'propose_edit', 'write_document', 'create_document'],
+    documents: [
+      { id: 'doc1', name: '当前.md', active: true, headings: ['标题'] },
+      { id: 'doc2', name: '另一篇.md', active: false, headings: ['另一篇'] },
+    ],
+  })
   assert.match(prompt, /direct/)
   assert.match(prompt, /plan_fast/)
-  assert.match(prompt, /Document outline/)
+  assert.match(prompt, /Current document outline/)
+  assert.match(prompt, /Available tools in the execution step: .*list_documents/)
+  assert.match(prompt, /id=doc2 name="另一篇\.md"/)
+  assert.match(prompt, /new_document/)
+  assert.match(prompt, /without another routing guess/)
+  assert.match(prompt, /Classify the LATEST user message/)
+  assert.match(prompt, /Never choose target=new_document for a follow-up question/)
   assert.ok(!prompt.includes('Using the tools'))
 })
 
@@ -316,10 +354,14 @@ test('模型路由决定任务约定：关键词判错的请求也按模型判�
   assert.equal(contract.type === 'contract' ? contract.contract.kind : '', 'answer')
   assert.equal(contract.type === 'contract' ? contract.contract.style : '', 'reply')
   assert.equal(events.some((event) => event.type === 'write'), false)
-  assert.equal(events.some((event) => event.type === 'text'), true)
-  // 路由步之后直接走单步直出，不再多一轮计划/工具。
+  const done = events.find((event) => event.type === 'done')
+  assert.equal(done?.type === 'done' ? done.reply : '', '这是解释。')
+  // 路由步之后走带只读工具的回答步骤（同样一次模型调用），但不再是无工具直答。
   assert.equal(payloads.length, 2)
-  assert.deepEqual(payloads[1].tools, [])
+  const toolNames = (payloads[1].tools ?? []).map((tool) => tool.name)
+  assert.ok(toolNames.includes('read_document'))
+  assert.ok(!toolNames.includes('propose_edit'))
+  assert.ok(!toolNames.includes('write_document'))
 })
 
 test('模型路由说长篇先出提纲：即使消息本身没有关键词也走提纲流程', async () => {
@@ -430,7 +472,7 @@ test('需求不清晰：路由步先向用户提问并给选项，不执行写�
   assert.equal(done.type === 'done' ? done.reply : '', '你想让我写什么主题、给谁看？')
   assert.deepEqual(done.type === 'done' ? done.clarify : undefined, {
     question: '你想让我写什么主题、给谁看？',
-    options: ['产品介绍（面向客户）', '内部周报'],
+    options: [{ label: '产品介绍（面向客户）' }, { label: '内部周报' }],
   })
   assert.equal(done.type === 'done' ? done.turns.length : 0, 2)
 })
@@ -553,4 +595,17 @@ test('路由无效时退回关键词判断', async () => {
     'plan',
     '多件事的消息退回关键词判断，应判为 plan',
   )
+})
+
+test('路由 target 支持 new_document，提示词说明新文档目标', () => {
+  const decision = parseRouteArguments(JSON.stringify({
+    mode: 'direct', kind: 'compose', style: 'direct', target: 'new_document',
+    outline_first: false, needs_clarification: false, use_outline: false,
+    reason: '用户要求新建文档写',
+  }))
+  assert.equal(decision?.contract?.target, 'new_document')
+  const spec = routeSpec()
+  const target = (spec.parameters as any).properties.target
+  assert.ok(target.enum.includes('new_document'))
+  assert.match(buildRoutingPrompt(DOC), /new_document/)
 })

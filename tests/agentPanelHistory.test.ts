@@ -87,3 +87,25 @@ test('按轮数只取最近的消息，展开后仍是完整的一轮', () => {
 test('空消息列表不崩', () => {
   assert.deepEqual(historyFromMessages([], 5), [])
 })
+
+test('上一轮助手被中断且没有正文时，保留用户请求并用计划摘要作为助手上下文', () => {
+  const messages: ChatMessage[] = [
+    { role: 'user', content: '帮我编排 30 分钟视频结构' },
+    {
+      role: 'assistant',
+      content: '',
+      status: 'stopped',
+      plan: [
+        { title: '编排低门槛组', scope: '一至五', doneWhen: '写出时长', status: 'done', evidence: [] },
+        { title: '编排流量组', scope: '二三四', doneWhen: '写出时长', status: 'in_progress', evidence: [] },
+      ],
+    },
+  ]
+  const history = historyFromMessages(messages, 5)
+  assert.equal(history.length, 2)
+  assert.deepEqual(history[0], user('帮我编排 30 分钟视频结构'))
+  assert.equal(history[1].kind, 'assistant')
+  assert.match(history[1].kind === 'assistant' ? history[1].text : '', /Previous task was interrupted/)
+  assert.match(history[1].kind === 'assistant' ? history[1].text : '', /编排低门槛组/)
+  assert.match(history[1].kind === 'assistant' ? history[1].text : '', /in progress: 编排流量组/)
+})

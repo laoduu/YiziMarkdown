@@ -38,6 +38,7 @@ import {
 import { writeTargetOf, type AgentWriteHandle } from '../agent/writeSink.ts'
 import type { TaskContract } from '../agent/task.ts'
 import type { ReplyStatus } from '../agent/types.ts'
+import type { ClarifyOption, RouteDecision } from '../agent/route.ts'
 import AgentTrace from './AgentTrace'
 
 
@@ -65,9 +66,11 @@ interface AIChatPanelProps {
   beginAgentWrite?: (
     target: import('../agent/writeSink.ts').WriteTarget,
   ) => AgentWriteHandle | null
+  /** 已打开文档 / 新建文档的工作区能力。 */
+  workspace?: import('../agent/tools/workspace.ts').AgentWorkspace
 }
 
-export default function AIChatPanel({ open, onClose, docContent, docName, docKey, onUndoTask, onInsert, onNewDoc, onManageSkills, getDocument, canPropose, onPropose, beginAgentWrite }: AIChatPanelProps) {
+export default function AIChatPanel({ open, onClose, docContent, docName, docKey, onUndoTask, onInsert, onNewDoc, onManageSkills, getDocument, canPropose, onPropose, beginAgentWrite, workspace }: AIChatPanelProps) {
   const { t } = useI18n()
   const { aiProvider, aiModel, aiBaseUrl, aiApiFormat, aiSystemPrompt, aiDocLimit, aiContextTurns, aiChatWidth, aiPendingAction, aiAgentMode, aiWebSearch, aiProviderConfigs, updateSettings } = useSettingsStore()
   const provider = providerById(aiProvider)
@@ -113,7 +116,9 @@ export default function AIChatPanel({ open, onClose, docContent, docName, docKey
   /** 用户是否停在底部：只有是的时候才自动跟着新内容滚。 */
   const stickToBottom = useRef(true)
   /** 对话里最后出现的计划：跟着最近一条带计划的消息，不因用户再发一句就消失。 */
-  const latestPlan = [...messages].reverse().find((m) => m.role === 'assistant' && m.plan)?.plan
+  const latestPlanMessage = [...messages].reverse().find((m) => m.role === 'assistant' && m.plan)
+  const latestPlan = latestPlanMessage?.plan
+  const latestPlanStatus = latestPlanMessage?.status
   /** 同一条回复的核查结论：与计划一起停在输入框上方。 */
   const latestFindings = [...messages]
     .reverse()
@@ -808,7 +813,9 @@ export default function AIChatPanel({ open, onClose, docContent, docName, docKey
           writerRef.current?.append(event.text)
           break
         case 'writeBreak':
-          finishWriter()
+          // 逐节写入新文档时不能关闭写入句柄：关掉后下一节会再建一个新文档。
+          // 新文档整篇保留为一个写入组，结束时再统一切过去。
+          if (contractRef.current?.target !== 'new_document') finishWriter()
           break
         case 'writeRollback':
           writerRef.current?.rollback()
@@ -872,6 +879,7 @@ export default function AIChatPanel({ open, onClose, docContent, docName, docKey
   const handleSend = async (
     overrideText?: string,
     outline?: { text: string; request: string },
+    forcedRoute?: RouteDecision,
   ) => {
     const manual = overrideText === undefined
     // 先从 DOM 提取文本胶囊内容（📄 图标的是选中文本胶囊）
@@ -997,7 +1005,9 @@ export default function AIChatPanel({ open, onClose, docContent, docName, docKey
       {
         ...providerFields,
         document,
+        workspace,
         history,
+        ...(forcedRoute ? { forcedRoute } : {}),
         message: userContent,
         // 预览等模式没有编辑器，提议无处可画 —— 那时只能是只读。
         mode: canPropose?.() === false ? 'ask' : aiAgentMode,
@@ -1038,6 +1048,7 @@ export default function AIChatPanel({ open, onClose, docContent, docName, docKey
       {
         ...providerFields,
         document,
+        workspace,
         history,
         message: message.batch.instruction,
         mode: canPropose?.() === false ? 'ask' : aiAgentMode,
@@ -1343,16 +1354,35 @@ export default function AIChatPanel({ open, onClose, docContent, docName, docKey
               i === messages.length - 1 &&
               m.clarify.options.length > 0 && (
                 <div className="mb-1 mt-1 flex max-w-[85%] flex-wrap items-center gap-1.5">
-                  {m.clarify.options.map((option) => (
-                    <button
-                      key={option}
-                      type="button"
-                      onClick={() => handleSend(option)}
-                      className="rounded border border-[var(--editor-accent)] px-2 py-0.5 text-[0.6875rem] text-[var(--editor-accent)] hover:bg-[var(--editor-accent)]/10"
-                    >
-                      {option}
-                    </button>
-                  ))}
+                  {m.clarify.options.map((rawOption, optionIndex) => {
+                    const option: ClarifyOption = typeof rawOption === 'string' ? { label: rawOption } : rawOption
+                    const hasContract = Boolean(option.kind && option.style && option.target && option.mode)
+                    return (
+                      <button
+                        key={`${option.label}-${optionIndex}`}
+                        type="button"
+                        onClick={() => {
+                          if (hasContract) {
+                            handleSend(option.label, undefined, {
+                              mode: option.mode!,
+                              reason: option.reason ?? option.label,
+                              contract: {
+                                kind: option.kind!,
+                                style: option.style!,
+                                target: option.target!,
+                                outlineFirst: option.outlineFirst === true,
+                              },
+                            })
+                          } else {
+                            handleSend(option.label)
+                          }
+                        }}
+                        className="rounded border border-[var(--editor-accent)] px-2 py-0.5 text-[0.6875rem] text-[var(--editor-accent)] hover:bg-[var(--editor-accent)]/10"
+                      >
+                        {option.label}
+                      </button>
+                    )
+                  })}
                 </div>
               )}
             {m.role === 'assistant' &&
@@ -1440,7 +1470,7 @@ export default function AIChatPanel({ open, onClose, docContent, docName, docKey
       </div>
 
       {/* 计划悬浮在输入框上方：默认展开，可收折。 */}
-      <PlanDock plan={latestPlan} findings={latestFindings} t={t} />
+      <PlanDock plan={latestPlan} findings={latestFindings} planStatus={latestPlanStatus} t={t} />
 
       {/* 操作行：技能（闪电）+ 引用文档 */}
       <div className="relative flex items-center gap-3 px-4 py-1.5 border-t border-[var(--editor-border)] shrink-0" ref={skillMenuRef}>
