@@ -230,8 +230,10 @@ function Card({
   if (edit.status === 'invalid') {
     return (
       <div className="agent-pending agent-pending-invalid">
-        <div className="agent-pending-message">
-          {edit.invalidReason ?? 'This proposal no longer fits the document.'}
+        <div className="agent-pending-body">
+          <div className="agent-pending-message">
+            {edit.invalidReason ?? 'This proposal no longer fits the document.'}
+          </div>
         </div>
         <div className="agent-pending-actions">
           <button
@@ -255,36 +257,38 @@ function Card({
 
   return (
     <div className="agent-pending">
-      {edit.reason && <div className="agent-pending-reason">{edit.reason}</div>}
-      <div className="agent-pending-rows">
-        {edit.hunks.map((hunk, index) => {
-          if (hunk.kind === 'same') return null
-          const at = change++
-          return (
-            <div key={index} className="agent-pending-row">
-              {hunk.before !== '' && (
-                <span className="agent-pending-before">{hunk.before}</span>
-              )}
-              {hunk.after !== '' && (
-                <span className="agent-pending-after">{hunk.after}</span>
-              )}
-              {showToggles && (
-                <button
-                  type="button"
-                  className={`agent-pending-toggle${take[at] ?? true ? ' is-on' : ''}`}
-                  aria-pressed={take[at] ?? true}
-                  title={(take[at] ?? true) ? 'Keep this change' : 'Keep the original'}
-                  onClick={() => {
-                    decideEdit(view, edit, at, !(take[at] ?? true))
-                    onChanged()
-                  }}
-                >
-                  {(take[at] ?? true) ? '\u2713' : '\u2717'}
-                </button>
-              )}
-            </div>
-          )
-        })}
+      <div className="agent-pending-body">
+        {edit.reason && <div className="agent-pending-reason">{edit.reason}</div>}
+        <div className="agent-pending-rows">
+          {edit.hunks.map((hunk, index) => {
+            if (hunk.kind === 'same') return null
+            const at = change++
+            return (
+              <div key={index} className="agent-pending-row">
+                {hunk.before !== '' && (
+                  <span className="agent-pending-before">{hunk.before}</span>
+                )}
+                {hunk.after !== '' && (
+                  <span className="agent-pending-after">{hunk.after}</span>
+                )}
+                {showToggles && (
+                  <button
+                    type="button"
+                    className={`agent-pending-toggle${take[at] ?? true ? ' is-on' : ''}`}
+                    aria-pressed={take[at] ?? true}
+                    title={(take[at] ?? true) ? 'Keep this change' : 'Keep the original'}
+                    onClick={() => {
+                      decideEdit(view, edit, at, !(take[at] ?? true))
+                      onChanged()
+                    }}
+                  >
+                    {(take[at] ?? true) ? '\u2713' : '\u2717'}
+                  </button>
+                )}
+              </div>
+            )
+          })}
+        </div>
       </div>
       <div className="agent-pending-actions">
         <button

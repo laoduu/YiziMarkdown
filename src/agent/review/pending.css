@@ -54,12 +54,20 @@
   position: absolute;
   right: 8px;
   width: 250px;
+  max-height: calc(100% - 16px);
+  display: flex;
+  flex-direction: column;
   pointer-events: auto;
 }
 
 .agent-revision-card .agent-pending {
   margin: 0;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: hidden;
 }
 
 /* 有修订时给正文右侧留出卡片与连线的位置：卡片 250 + 边距，其余是连线槽。
@@ -96,6 +104,15 @@
   color: var(--editor-text-muted, #666);
   font-size: 0.75rem;
   margin-bottom: 6px;
+}
+
+/* 长修订只在卡片内部滚动，操作按钮固定在卡片底部，不会被挤出视口。 */
+.agent-pending-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 
 .agent-pending-rows {
@@ -144,6 +161,7 @@
 }
 
 .agent-pending-actions {
+  flex: 0 0 auto;
   display: flex;
   gap: 6px;
   margin-top: 8px;
